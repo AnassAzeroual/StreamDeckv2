@@ -17,6 +17,25 @@ that run keyboard/mouse macros or external Python/Shell/PowerShell scripts.
 
 ---
 
+## Download (GitHub Releases)
+
+Prebuilt downloads are attached to the latest GitHub Release:
+
+**https://github.com/AnassAzeroual/StreamDeckv2/releases/latest**
+
+| Platform | Asset | Notes |
+|---|---|---|
+| **Windows x64** | `StreamDeck-<version>-windows-x64-client.exe` and `StreamDeck-Server-<version>-windows-x64.exe` | Unsigned builds: SmartScreen may ask for **More info → Run anyway**. Start the server first (copy [`config/server.example.toml`](config/server.example.toml), allow UDP 41920 + 5353 on Private networks), then launch the client. |
+| **Android** | `StreamDeck-<version>-android.apk` | Debug-signed universal APK (arm64 + others); allow install from unknown sources. On Android 17+ allow **Nearby devices** for discovery. |
+| **macOS** | `StreamDeck-<version>-macos-universal.dmg` | Built by the macOS GitHub Actions workflow (`release-macos.yml`); unsigned/ad-hoc — right-click → **Open** (or `xattr -dr com.apple.quarantine /Applications/StreamDeck.app`) and grant **Accessibility** to the app. |
+| **Linux** | build from source | See [docs/configuration.md](docs/configuration.md) and the quickstart below. |
+
+Each release also includes `SHA256SUMS.txt`. Server, Windows client and Android
+APK are built from the same tag and speak **protocol v6**; download matching
+versions together. This repository is private, so sign in to GitHub to download.
+
+---
+
 ## Architecture at a glance
 
 ```

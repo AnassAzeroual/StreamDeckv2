@@ -1,0 +1,98 @@
+name: Build macOS app
+
+# Builds a universal (Apple Silicon + Intel) macOS DMG on a macOS runner and
+# attaches it to an existing GitHub Release. Tauri cannot cross-build a macOS
+# .app/.dmg from Windows/Linux, so this workflow is the supported macOS path.
+#
+# Trigger it manually (Actions → Build macOS app → Run workflow) with the tag of
+# an existing release, or from the API/CLI:
+#   gh workflow run release-macos.yml -f tag=v0.1.0
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to attach the DMG to (e.g. v0.1.0)
+        required: true
+        default: v0.1.0
+
+permissions:
+  contents: write
+
+concurrency:
+  group: macos-release-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  macos:
+    name: macOS universal DMG
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: apps/client/package-lock.json
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Add macOS Rust targets
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target"
+          key: macos-universal
+
+      - name: Install frontend dependencies
+        working-directory: apps/client
+        run: npm ci
+
+      - name: Build universal DMG
+        working-directory: apps/client
+        env:
+          CI: "true"
+        run: npm run tauri build -- --target universal-apple-darwin --bundles dmg
+
+      - name: Collect DMG and checksum
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          VERSION="${TAG#v}"
+          mkdir -p release-artifacts
+          DMG=$(find target/universal-apple-darwin/release/bundle/dmg -maxdepth 1 -name '*.dmg' | head -n 1)
+          if [ -z "$DMG" ]; then
+            echo "No DMG produced; bundle outputs:"
+            find target -name '*.dmg' -o -name '*.app' | head -n 20
+            exit 1
+          fi
+          OUT="release-artifacts/StreamDeck-${VERSION}-macos-universal.dmg"
+          cp "$DMG" "$OUT"
+          shasum -a 256 "$OUT" | awk '{print $1"  "FILENAME}' FILENAME="$(basename "$OUT")" > "$OUT.sha256"
+          echo "Built $OUT"
+          ls -lh release-artifacts
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: streamdeck-macos-universal-${{ inputs.tag }}
+          path: release-artifacts/*
+          if-no-files-found: error
+
+      - name: Attach to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          gh release view "$TAG" >/dev/null
+          gh release upload "$TAG" release-artifacts/*.dmg --clobber
+          gh release upload "$TAG" release-artifacts/*.sha256 --clobber
+          echo "Attached macOS DMG to $TAG"
