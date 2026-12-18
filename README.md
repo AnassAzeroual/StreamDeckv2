@@ -26,7 +26,7 @@ Prebuilt downloads are attached to the latest GitHub Release:
 | Platform | Asset | Notes |
 |---|---|---|
 | **Windows x64** | `StreamDeck-<version>-windows-x64-client.exe` and `StreamDeck-Server-<version>-windows-x64.exe` | Unsigned builds: SmartScreen may ask for **More info → Run anyway**. Start the server first (copy [`config/server.example.toml`](config/server.example.toml), allow UDP 41920 + 5353 on Private networks), then launch the client. |
-| **Android** | `StreamDeck-<version>-android.apk` | Debug-signed universal APK (arm64 + others); allow install from unknown sources. On Android 17+ allow **Nearby devices** for discovery. |
+| **Android** | `StreamDeck-<version>-android.apk` | arm64-v8a release-optimized APK (~12 MB), signed with the Android debug key for sideloading; allow install from unknown sources. On Android 17+ allow **Nearby devices** for discovery. |
 | **macOS** | `StreamDeck-<version>-macos-universal.dmg` | Universal (Apple Silicon + Intel), attached by the `release-macos.yml` GitHub Actions workflow and checksummed by a matching `.dmg.sha256`. Unsigned/ad-hoc — right-click → **Open** (or `xattr -dr com.apple.quarantine /Applications/StreamDeck.app`) and grant **Accessibility** to the app. Runtime not device-validated on macOS. |
 | **Linux** | build from source | See [docs/configuration.md](docs/configuration.md) and the quickstart below. |
 
