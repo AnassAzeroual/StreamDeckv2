@@ -1,4 +1,4 @@
-# StreamDeck v2 Ã¢â‚¬â€ System Architecture
+# StreamDeck v2 — System Architecture
 
 > A cross-platform virtual Stream Deck: a native Rust PC server (Windows, Linux,
 > macOS) and an Android client (Samsung S25 Ultra first, Tauri v2 + Rust core),
@@ -26,7 +26,7 @@ collected under [research/](./research/).
 | G5 | External scripts (Python/Shell/PowerShell) | Server-owned script registry with preflight checks, process-tree-safe timeout/cancellation, bounded stdout/stderr capture and logging |
 | G6 | Multi-action chaining | A flat, validated `steps` sequence per action (script / macro / wait) with per-step `delay_ms`, sequential execution, cancellation |
 | G7 | Live state feedback | Revisioned server state keyed by action + `ExecutionFinished` events; client renders active/running/success/error states |
-| G8 | Android UI with dynamic grid | Tauri v2 + React/TypeScript; CSS grid driven by validated profile geometry (15/32/40/custom up to 8Ãƒâ€”8) |
+| G8 | Android UI with dynamic grid | Tauri v2 + React/TypeScript; CSS grid driven by validated profile geometry (15/32/40/custom up to 8×8) |
 | G9 | Portable JSON profiles | Versioned `ProfileBundle` JSON for local persistence, export, import and sync; strict validation on import |
 | G10 | Strong typing and modularity | Workspace crates with one-way dependencies; validated newtypes/enums; protocol types shared by server and client; typed IPC bindings |
 | G11 | No paid plugins | 100% open-source Rust crates and open-source frontend libraries |
@@ -63,7 +63,7 @@ collected under [research/](./research/).
   ignored and no prompt appears. Verified on a Galaxy S25 Ultra running Android
   17: the runtime prompt is shown, grant enables mDNS/QUIC, and denial leaves the
   app running with guidance. Pinning `targetSdk = 36` remains a documented
-  fallback; see Ã‚Â§5.6, [android-setup.md](./android-setup.md), and
+  fallback; see §5.6, [android-setup.md](./android-setup.md), and
   [device-validation.md](./device-validation.md).
 
 ---
@@ -75,15 +75,15 @@ collected under [research/](./research/).
 | Client framework | **Tauri v2 + React/TypeScript + Rust core** | Official Android packaging; mature WebView UI for a dynamic grid; networking/mDNS/TLS stay in Rust; Iced has no first-class Android story | [0001](./adr/0001-tauri-v2-client.md) |
 | Transport | **QUIC v1 over UDP** via `quinn` + `rustls` (ring) + `rcgen` | Raw UDP would require reinventing reliability, ordering, congestion, MTU, and TLS. QUIC is UDP, has built-in TLS 1.3, streams, loss recovery, keepalive and migration, and runs on Tokio | [0002](./adr/0002-quic-over-udp.md) |
 | Discovery | **`mdns-sd` 0.23**, `_streamdeck._udp.local.` | Pure Rust, no OS daemon dependency, works with Android + MulticastLock; supports address auto-update and active verify | [0002](./adr/0002-quic-over-udp.md) |
-| Server identity | Persisted random UUID `ServerId` + configurable `DisplayName` | Renaming a PC does not break pairings; multiple PCs are distinguishable even with equal names; clients key on ID | Ã‚Â§4.2 |
+| Server identity | Persisted random UUID `ServerId` + configurable `DisplayName` | Renaming a PC does not break pairings; multiple PCs are distinguishable even with equal names; clients key on ID | §4.2 |
 | Pairing | Self-signed TLS cert pinned by SHA-256 from mDNS + six-digit PIN + server-token; optional PC-side approval | Prevents unauthenticated LAN control; no CA or paid service; mDNS alone is not trusted | [0004](./adr/0004-pairing-and-security.md) |
 | Action & profile ownership | Server executes **all** actions and owns the shared deck state: profiles (layout + bindings), active profile, and (v3) app-authored custom actions/inline scripts; clients keep a cache and portable JSON export/import | Real-time sync between Windows and Android; one-file export/import restores runnable actions. Custom actions are executable content, so paired clients and imported bundles are trusted inputs; execution stays server-side | [0003](./adr/0003-profile-action-split.md), [0006](./adr/0006-realtime-shared-profiles.md), [0007](./adr/0007-in-app-actions-and-inline-scripts.md) |
-| Action authoring | Typed `CustomAction` steps (inline script, hotkey, text, open URL, launch, wait, switch profile) compiled into the engine registry at runtime; `CatalogChanged` broadcast | Stream DeckÃ¢â‚¬â€œstyle per-key actions and in-app script editing without editing TOML/external files, while reusing state/toggle/concurrency/timeout hardening | [0007](./adr/0007-in-app-actions-and-inline-scripts.md) |
-| State model | Authoritative server state keyed by `ActionId`, monotonic `StateRevision`, snapshot on connect + deltas; idempotent `RequestId` | Multiple clients converge; reconnect repairs missed events; retries never double-run actions | Ã‚Â§5.6, Ã‚Â§7 |
-| Input | One dedicated OS thread owning `enigo`; whole macro executes atomically | `enigo` is blocking and `!Sync`; serialization prevents chord interleaving and protects Tokio workers | Ã‚Â§5.4 |
-| Scripts | Server-owned registry; process group/Job Object; bounded capture; timeout/cancel kills tree | Shell/Python/PowerShell scripts frequently spawn children; a naive `kill_on_drop` only kills the direct child | Ã‚Â§5.5 |
+| Action authoring | Typed `CustomAction` steps (inline script, hotkey, text, open URL, launch, wait, switch profile) compiled into the engine registry at runtime; `CatalogChanged` broadcast | Stream Deck–style per-key actions and in-app script editing without editing TOML/external files, while reusing state/toggle/concurrency/timeout hardening | [0007](./adr/0007-in-app-actions-and-inline-scripts.md) |
+| State model | Authoritative server state keyed by `ActionId`, monotonic `StateRevision`, snapshot on connect + deltas; idempotent `RequestId` | Multiple clients converge; reconnect repairs missed events; retries never double-run actions | §5.6, §7 |
+| Input | One dedicated OS thread owning `enigo`; whole macro executes atomically | `enigo` is blocking and `!Sync`; serialization prevents chord interleaving and protects Tokio workers | §5.4 |
+| Scripts | Server-owned registry; process group/Job Object; bounded capture; timeout/cancel kills tree | Shell/Python/PowerShell scripts frequently spawn children; a naive `kill_on_drop` only kills the direct child | §5.5 |
 | Typing | Validated Rust newtypes/enums in `streamdeck-protocol`; typed Tauri IPC via `tauri-specta` v2 RC over a narrow DTO layer; strict TypeScript | Compile-time safety at domain boundaries; one source of truth for IPC; secrets never reach the WebView | [0005](./adr/0005-strong-typing.md) |
-| Profiles & bundles | One `ProfileBundle` JSON format for local cache, export/import, bootstrap, and the server's shared deck (profiles + custom actions + inline code); live `ProfilesChanged`/`CatalogChanged` broadcasts | Same layout/actions on every client, one-file portable backup that restores runnable actions, strict validation/size caps, all-or-nothing import | Ã‚Â§5.5, Ã‚Â§6.5, [protocol.md](./protocol.md), [ADR-0006](./adr/0006-realtime-shared-profiles.md), [ADR-0007](./adr/0007-in-app-actions-and-inline-scripts.md) |
+| Profiles & bundles | One `ProfileBundle` JSON format for local cache, export/import, bootstrap, and the server's shared deck (profiles + custom actions + inline code); live `ProfilesChanged`/`CatalogChanged` broadcasts | Same layout/actions on every client, one-file portable backup that restores runnable actions, strict validation/size caps, all-or-nothing import | §5.5, §6.5, [protocol.md](./protocol.md), [ADR-0006](./adr/0006-realtime-shared-profiles.md), [ADR-0007](./adr/0007-in-app-actions-and-inline-scripts.md) |
 
 ### Rejected alternatives (summary)
 
@@ -131,7 +131,7 @@ flowchart LR
         QUIC{{"QUIC/UDP 41920<br/>TLS 1.3 + pinning"}}
     end
 
-    subgraph AND["Android client Ã¢â‚¬â€ Tauri v2"]
+    subgraph AND["Android client — Tauri v2"]
         UI[React UI<br/>server picker + deck grid + editor]
         TS[Tauri commands/events<br/>typed bindings]
         CORE[streamdeck-client-core<br/>discovery cache + supervisor + profiles]
@@ -205,9 +205,9 @@ item/tray wrapper is a packaging task, not a separate daemon design.
 | Item | Rule |
 |---|---|
 | `ServerId` | Random UUID v4 generated once, persisted at `<data>/identity.json`; stable across restarts and IP changes. Drives pairing records, TLS identity, and discovery dedupe. |
-| Display name | User-configurable in `[identity] name`; validated `DisplayName` (1Ã¢â‚¬â€œ48 chars, no control chars, trimmed). Can be changed without invalidating pairings. |
+| Display name | User-configurable in `[identity] name`; validated `DisplayName` (1–48 chars, no control chars, trimmed). Can be changed without invalidating pairings. |
 | mDNS instance | `<name> [<id8>]`, e.g. `Streaming Rig [3f9a1c02]`. The bracketed suffix disambiguates equal names. A trailing ` (N)` is avoided because `mdns-sd` interprets it as its own conflict counter. Truncated to the 63-byte DNS-SD label limit at a UTF-8 boundary. |
-| mDNS host | `sd-<uuid-simple>.local.` Ã¢â‚¬â€ deliberately not the OS hostname, which can collide with the OS responder or another server instance. |
+| mDNS host | `sd-<uuid-simple>.local.` — deliberately not the OS hostname, which can collide with the OS responder or another server instance. |
 | TLS identity | Self-signed ECDSA certificate with SAN `<uuid-simple>.streamdeck.local`; cert/key DER persisted under `<data>/tls/`, SHA-256 fingerprint advertised in TXT. Rotation requires re-pairing. |
 | Pairings | `<data>/paired_clients.json`: client ID, display name, token SHA-256 (not plaintext), paired timestamp. Restrictive file permissions where supported. |
 | State | Action toggle state is in memory for v1, initialized from config. It resets on server restart; scripts remain the source of truth for real device state. Persisting inferred state is a roadmap consideration. |
@@ -229,7 +229,7 @@ Exact paths and CLI behavior are in [configuration.md](./configuration.md).
 - A stale server IP is removed by TTL or flushed by mDNS conflict/verify logic; the
   client never relies on mDNS as a security primitive.
 
-Client discovery details are in Ã‚Â§6.3. Naming and TXT semantics are specified in
+Client discovery details are in §6.3. Naming and TXT semantics are specified in
 [protocol.md](./protocol.md).
 
 ### 4.4 Transport and sessions
@@ -290,7 +290,7 @@ pairing requests per IP. Pairing codes and tokens never appear in mDNS TXT, logs
 or error messages. Removal/re-pair behavior and fixed/open-access modes were
 validated on the S25 Ultra (see [device-validation.md](./device-validation.md)).
 
-Threat model and residual risks are in Ã‚Â§8.
+Threat model and residual risks are in §8.
 
 ### 4.6 Action engine
 
@@ -383,7 +383,7 @@ and the request ID; everything else is server config.
   paths resolving outside the canonical root are rejected. The script root should
   be writable only by trusted users (TOCTOU caveat documented).
 - Interpreters resolve from explicit config overrides or OS defaults:
-  - Python: Windows `py -3` Ã¢â€ â€™ `python` Ã¢â€ â€™ `python3`; Unix `python3` Ã¢â€ â€™ `python`;
+  - Python: Windows `py -3` → `python` → `python3`; Unix `python3` → `python`;
     invoked with `-u`.
   - Shell: `sh` / `bash` (on Windows only if provided by Git Bash/WSL).
   - PowerShell: `pwsh` (any OS) or Windows PowerShell 5.1
@@ -521,7 +521,7 @@ Iced client or CLI that reuses the core.
   with backoff. If the selected server was paired, token auth is automatic.
 - **IP change:** server republishes addresses; client re-resolves and reconnects.
   A client Wi-Fi change triggers `Endpoint::rebind`/reconnect on Android resume.
-  The client shows "ReconnectingÃ¢â‚¬Â¦" rather than dropping user context.
+  The client shows "Reconnecting…" rather than dropping user context.
 - **Server switching:** tapping another server cancels/awaits teardown of the
   current supervisor, clears transient deck state, starts a new session, and maps
   the server to its last active profile. Pairings are per server.
@@ -532,20 +532,20 @@ Iced client or CLI that reuses the core.
 ### 5.4 Deck UI and dynamic grid
 
 - The grid is driven by the active profile's validated `GridLayout`
-  (`columns` Ãƒâ€” `rows`), with presets 3Ãƒâ€”5 (15), 4Ãƒâ€”8 (32), 5Ãƒâ€”8 (40) and custom up to
-  8Ãƒâ€”8 (64). Keys are sorted by `slot`; missing slots are empty.
+  (`columns` × `rows`), with presets 3×5 (15), 4×8 (32), 5×8 (40) and custom up to
+  8×8 (64). Keys are sorted by `slot`; missing slots are empty.
 - CSS grid fills the safe-area-aware viewport: `grid-template-columns:
   repeat(var(--cols), minmax(0, 1fr))`, equal rows, container-relative font/icon
   sizing, and `100dvh`; no scrolling for supported presets on a Galaxy S25 Ultra.
   Portrait is primary; landscape reflow is a layout option, not a separate schema.
 - Key visual state precedence:
-  1. **Offline/missing action** Ã¢â‚¬â€ dimmed, disabled, badge ("Offline", "Not on this PC").
-  2. **Running/queued** Ã¢â‚¬â€ animated ring/pulse; optimistic immediately on tap, cleared
+  1. **Offline/missing action** — dimmed, disabled, badge ("Offline", "Not on this PC").
+  2. **Running/queued** — animated ring/pulse; optimistic immediately on tap, cleared
      by `ExecutionFinished` or snapshot.
-  3. **Active** Ã¢â‚¬â€ illuminated accent/glow for toggle actions.
-  4. **Success flash** Ã¢â‚¬â€ brief green glow/border after `Succeeded`; **error flash** Ã¢â‚¬â€
+  3. **Active** — illuminated accent/glow for toggle actions.
+  4. **Success flash** — brief green glow/border after `Succeeded`; **error flash** —
      red shake/glow with a short message toast; auto-reset after ~1 s.
-  5. **Idle** Ã¢â‚¬â€ base tile with label/icon/color.
+  5. **Idle** — base tile with label/icon/color.
 - Labels/icons fall back to the action catalog; profile overrides win. Actions
   unknown to the connected server render as unavailable; they are never silently
   rebound. Placeholder tiles (label without action) are non-executable.
@@ -597,7 +597,7 @@ client data), export files, and bootstrap, so backup/restore remains lossless.
   moves all clients connected to that server; switching to a different server
   loads that server's shared active/profile set.
 - **Validation:** parse with unknown-field rejection, size cap 2 MiB, schema
-  version 1, profile count (Ã¢â€°Â¤100), custom action count (Ã¢â€°Â¤64), unique IDs, grid
+  version 1, profile count (≤100), custom action count (≤64), unique IDs, grid
   bounds, unique/in-range slots, non-empty bindings, step limits, active profile
   must exist, switch-profile targets must exist, and action IDs must not collide
   with config actions. A compiler-backed pre-commit validator rejects invalid
@@ -682,7 +682,7 @@ sequenceDiagram
     CC->>MDNS: browse _streamdeck._udp.local.
     MDNS-->>CC: ServiceResolved (addresses, port, TXT)
     CC->>UI: server card (name, host, pv)
-    UI->>CC: tap server Ã¢â€ â€™ connect
+    UI->>CC: tap server → connect
     CC->>SRV: QUIC TLS, pin SHA-256 = TXT.fp, ALPN streamdeck/6
     CC->>SRV: Hello(protocol_version=6, client, token=null)
     SRV-->>CC: AuthRequired(pairing=pin)
@@ -760,9 +760,9 @@ sequenceDiagram
     participant UI as UI
 
     CC->>SRV: existing QUIC path (old IP) fails / idle timeout
-    CC->>UI: ReconnectingÃ¢â‚¬Â¦
+    CC->>UI: Reconnecting…
     CC->>MDNS: verify(fullname) / fresh browse
-    SRV->>MDNS: addr_auto sees new IP Ã¢â€ â€™ announce A/AAAA
+    SRV->>MDNS: addr_auto sees new IP → announce A/AAAA
     MDNS-->>CC: ServiceResolved(new addresses, same id/fp)
     CC->>CC: merge addresses; validate fingerprint unchanged
     CC->>SRV: reconnect on new address (token auth)
@@ -771,16 +771,16 @@ sequenceDiagram
 ```
 
 If the server is truly offline, the client keeps the server card with an offline
-badge, retries with exponential backoff + jitter (250 ms Ã¢â€ â€™ 5 s) while the server
+badge, retries with exponential backoff + jitter (250 ms → 5 s) while the server
 remains discovered, and stops hammering on explicit removal.
 
 ### 6.5 Profile export and import
 
-1. **Export:** UI Ã¢â€ â€™ Tauri command `export_profiles` Ã¢â€ â€™ local cache validates and
-   serializes `ProfileBundle` JSON Ã¢â€ â€™ UI writes via file dialog/fs capability.
+1. **Export:** UI → Tauri command `export_profiles` → local cache validates and
+   serializes `ProfileBundle` JSON → UI writes via file dialog/fs capability.
    Export works offline; while connected the cache equals the shared server set.
-2. **Import:** UI picks file Ã¢â€ â€™ reads text (size cap) Ã¢â€ â€™ Tauri command
-   `import_profiles(json, mode)` Ã¢â€ â€™ client parses/validates Ã¢â€ â€™ server
+2. **Import:** UI picks file → reads text (size cap) → Tauri command
+   `import_profiles(json, mode)` → client parses/validates → server
    `profiles_import` applies merge/replace atomically, increments revision,
    persists, broadcasts `profiles_changed`, and returns `profiles_accepted` with
    `added`/`replaced`. A malformed or newer-schema file changes nothing and
@@ -798,15 +798,15 @@ remains discovered, and stops hammering on explicit removal.
 
 | Leg | Expected | Notes |
 |---|---|---|
-| Touch Ã¢â€ â€™ UI optimistic state | < 16 ms | Local React state update |
-| Execute frame Ã¢â€ â€™ server admission | ~1 LAN RTT + < 1 ms frame handling | QUIC stream, no app-level ack |
+| Touch → UI optimistic state | < 16 ms | Local React state update |
+| Execute frame → server admission | ~1 LAN RTT + < 1 ms frame handling | QUIC stream, no app-level ack |
 | Macro step | OS call + per-op `delay_ms` + queue wait | enigo; Windows SendInput fast; X11 default 12 ms per raw event |
-| Script step | Interpreter startup + script runtime | PowerShell startup ~100Ã¢â‚¬â€œ200 ms; Python lower; unavoidable |
-| State delta/feedback Ã¢â€ â€™ UI | ~1 LAN RTT | Event stream, ordered |
-| First mDNS discovery | ~1Ã¢â‚¬â€œ2 s | mdns-sd probe (~750 ms) + announcements + resolve |
+| Script step | Interpreter startup + script runtime | PowerShell startup ~100–200 ms; Python lower; unavoidable |
+| State delta/feedback → UI | ~1 LAN RTT | Event stream, ordered |
+| First mDNS discovery | ~1–2 s | mdns-sd probe (~750 ms) + announcements + resolve |
 | Reconnect with cached address | ~1 RTT + auth + snapshot | Keepalive 5 s, idle 15 s detect dead paths |
 | Profile import/export | Local file + parse; import RPC to server | Bounded 2 MiB; one LAN RTT; broadcast to all clients |
-| Shared deck broadcast | Server Ã¢â€ â€™ all sessions after mutation | One event frame (Ã¢â€°Â¤4 MiB, typically a few KiB); UI updates without reconnect |
+| Shared deck broadcast | Server → all sessions after mutation | One event frame (≤4 MiB, typically a few KiB); UI updates without reconnect |
 | Custom action compile + catalog swap | Validate/compile + materialize inline script files + engine registry swap | Milliseconds for typical decks; inline script start then follows normal interpreter cost |
 | Inline script execution | Same runner as config scripts | Python/PowerShell startup cost; timeout/output caps apply |
 
@@ -818,7 +818,7 @@ remains discovered, and stops hammering on explicit removal.
 | Script fails / times out / preflight fails | `ExecutionFinished::Failed` with bounded message; no toggle; logs contain detail | Error flash + toast; server logs for detail |
 | Input permission unavailable | Macro step fails fast with bounded message; health visible in logs | Error flash; actionable toast if surfaced |
 | QUIC loss | QUIC retransmits; keepalive/idle detects dead path | Reconnect/re-resolve; snapshot resync |
-| Server crash/restart | Pairing + cert persist; action state resets; scripts may have been interrupted | Offline Ã¢â€ â€™ reconnect when advertised; pending cleared |
+| Server crash/restart | Pairing + cert persist; action state resets; scripts may have been interrupted | Offline → reconnect when advertised; pending cleared |
 | IP change | Wildcard bind + `addr_auto` announce | `verify()` + reconnect |
 | mDNS blocked/AP isolation | Server logs degraded discovery | Manual connect fallback + saved server direct reconnect |
 | Pairing PIN expired/attempts exceeded | Random PIN rotated; fixed PIN locks for `pairing_pin_ttl_secs`; rate-limited | Prompt for current PIN; error clearly stated |
@@ -835,7 +835,7 @@ remains discovered, and stops hammering on explicit removal.
 - State snapshots + revision; reconnect repairs divergence; stale UI cleared.
 - Bounded frames, catalog size, action count, steps, delays, text, output capture,
   connections, queues, and script concurrency.
-- Cancellation hierarchy (server Ã¢â€ â€™ session Ã¢â€ â€™ run Ã¢â€ â€™ child script) and process-tree
+- Cancellation hierarchy (server → session → run → child script) and process-tree
   kill.
 - No `unwrap`/`expect` in production paths; `unsafe_code = "forbid"`; typed errors
   mapped at boundaries; configuration validated before use.
@@ -865,7 +865,7 @@ remains discovered, and stops hammering on explicit removal.
 | Rogue client on LAN tries to trigger macros | Pairing required by default; token auth; unauthenticated requests limited to Hello/Pair; rate limits; optional PC-side approval |
 | Passive sniffing | TLS 1.3 via QUIC; tokens/PINs never sent in clear; script output stays on server |
 | Fake server / mDNS spoofing | Certificate fingerprint in TXT + pinned on first pair and remembered; changed fingerprint for a known server ID is blocked and surfaced; PC approval on pairing; QR/PAKE planned to eliminate first-pair relay risk |
-| Malicious/imported bundle or custom action | Size/step/code caps, unknown-field rejection, schema+step validation, action-ID/script-ID collision checks, switch-target checks, all-or-nothing import, UI trust warning. Bundles can contain executable code by design (v3) Ã¢â‚¬â€ only import trusted files |
+| Malicious/imported bundle or custom action | Size/step/code caps, unknown-field rejection, schema+step validation, action-ID/script-ID collision checks, switch-target checks, all-or-nothing import, UI trust warning. Bundles can contain executable code by design (v3) — only import trusted files |
 | Paired client authoring code | Same pairing/token gate as control; custom actions run only on the server with timeouts/tree-kill/output caps; paired devices are trusted. Roles/per-action approval are planned hardening |
 | Malicious config script | Server-owned trusted config; root containment, no remote paths/args, preflight, tree kill, timeouts, bounded output |
 | Path traversal into arbitrary scripts | Server-owned script registry; root containment + canonicalization; no remote path/args |
@@ -909,12 +909,12 @@ remains discovered, and stops hammering on explicit removal.
 
 ```
 <data>/
-  identity.json          # { server_id } Ã¢â‚¬â€ stable UUID
+  identity.json          # { server_id } — stable UUID
   tls/cert.der           # self-signed certificate (DER)
   tls/key.der            # PKCS#8 private key (DER), restricted permissions
   tls/identity.txt       # server ID + cert fingerprint metadata (consistency check)
   paired_clients.json    # [{ client_id, name, token_sha256, paired_at_ms }]
-  shared_profiles.json   # { revision, active_profile_id, profiles, custom_actions } Ã¢â‚¬â€ synced live
+  shared_profiles.json   # { revision, active_profile_id, profiles, custom_actions } — synced live
   custom_scripts/        # managed inline script files materialized from custom actions
   logs/server.log        # append-only structured log (rotate externally; no built-in rotation in v1)
   logs/scripts/<run>.log # per-run captured stdout/stderr + metadata
@@ -1055,20 +1055,20 @@ Windows-added key was migrated to Android, and key/profile changes were validate
 live in both directions (see
 [profile-sync validation](./device-validation.md#follow-up-profile-sync-2026-12-17)).
 Protocol v3 added **app-authored actions and inline scripts** with a
-Stream DeckÃ¢â‚¬â€œstyle action list/editor, live catalog recompilation, and one-file
+Stream Deck–style action list/editor, live catalog recompilation, and one-file
 export/import restoring runnable actions (see
 [action-builder validation](./device-validation.md#follow-up-action-builder-and-inline-scripts-2026-12-17)).
-Remaining Phase 4Ã¢â‚¬â€œ6 work: two physical PCs/DHCP/Wi-Fi roam, long soak/Doze,
+Remaining Phase 4–6 work: two physical PCs/DHCP/Wi-Fi roam, long soak/Doze,
 folders/pages/press modes/plugin actions, authoring roles, release signing/AAB,
 QR/PAKE and token-at-rest hardening, packaging/CI.
 
 ## 14. Further reading
 
-- [protocol.md](./protocol.md) Ã¢â‚¬â€ wire format, handshake, state, profiles, mDNS.
-- [configuration.md](./configuration.md) Ã¢â‚¬â€ server TOML, actions, macros, scripts, preflight, CLI.
-- [workspace.md](./workspace.md) Ã¢â‚¬â€ folders, crates, dependency graph, Cargo dependencies and rationale.
-- [roadmap.md](./roadmap.md) Ã¢â‚¬â€ step-by-step build plan and acceptance tests.
-- [android-setup.md](./android-setup.md) Ã¢â‚¬â€ Android toolchain, permissions, MulticastLock, build/run.
-- [device-validation.md](./device-validation.md) Ã¢â‚¬â€ S25 Ultra / Android 17 on-device results, screenshots, observations, and remaining checks.
-- [adr/](./adr/) Ã¢â‚¬â€ architecture decision records.
-- [research/](./research/) Ã¢â‚¬â€ verified crate research and API pitfalls.
+- [protocol.md](./protocol.md) — wire format, handshake, state, profiles, mDNS.
+- [configuration.md](./configuration.md) — server TOML, actions, macros, scripts, preflight, CLI.
+- [workspace.md](./workspace.md) — folders, crates, dependency graph, Cargo dependencies and rationale.
+- [roadmap.md](./roadmap.md) — step-by-step build plan and acceptance tests.
+- [android-setup.md](./android-setup.md) — Android toolchain, permissions, MulticastLock, build/run.
+- [device-validation.md](./device-validation.md) — S25 Ultra / Android 17 on-device results, screenshots, observations, and remaining checks.
+- [adr/](./adr/) — architecture decision records.
+- [research/](./research/) — verified crate research and API pitfalls.

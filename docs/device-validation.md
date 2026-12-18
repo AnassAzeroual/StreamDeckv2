@@ -1,16 +1,16 @@
-# On-Device Validation Ã¢â‚¬â€ Samsung S25 Ultra (2026-12-17)
+# On-Device Validation — Samsung S25 Ultra (2026-12-17)
 
 This is the first real-device validation of the StreamDeck v2 Android client,
 debug APK, and two live PC servers on the same LAN. It exercises the complete
-user path over Wi-Fi: discovery Ã¢â€ â€™ pairing Ã¢â€ â€™ token auth Ã¢â€ â€™ profiles Ã¢â€ â€™ action
-execution Ã¢â€ â€™ live state/feedback Ã¢â€ â€™ multi-PC switching Ã¢â€ â€™ reconnect Ã¢â€ â€™ profile
+user path over Wi-Fi: discovery → pairing → token auth → profiles → action
+execution → live state/feedback → multi-PC switching → reconnect → profile
 export/import, plus the Android 17 local-network permission flow.
 
 ## Result at a glance
 
 **Passed** for all core flows listed below, the follow-up pairing controls
 (fixed PIN, no-PIN/open access, remove/re-pair, server-side unpair), the
-protocol-v2 **real-time profile sync** pass (WindowsÃ¢â€ â€Android keys and active
+protocol-v2 **real-time profile sync** pass (Windows↔Android keys and active
 profile, server persistence), and the protocol-v3 **app-authored actions /
 inline scripts** pass (in-app script editor, live catalog sync, one-file
 export/import restoring runnable actions, multi-action, delete). No app crash,
@@ -47,7 +47,7 @@ validated on Windows and Android.
 |---|---|
 | Phone | Samsung Galaxy S25 Ultra (`SM-S938B`, codename `pa3q`), serial `R5CY42DCQAX` |
 | Android | **Android 17**, API **37**, build `CP2A.260605.016.S938BXXSEDZL1` |
-| Display / density | 1440 Ãƒâ€” 3120 px, 600 dpi (~480 Ãƒâ€” 1040 dp), 4096-byte page size |
+| Display / density | 1440 × 3120 px, 600 dpi (~480 × 1040 dp), 4096-byte page size |
 | Phone network | Wi-Fi `wlan0`, `192.168.1.52/24` |
 | PC | Windows, Ethernet `192.168.1.28/24`, Private network profile |
 | APK | `app-universal-debug.apk` (`arm64-v8a`), version 0.1.0, targetSdk 37, minSdk 24, debug-signed; rebuilt for protocol v5 in the folder follow-up (earlier passes: v3 action builder, hotkey recorder, wait-before, v4 countdown) |
@@ -65,10 +65,10 @@ mode. In the first pass both used `pairing = "pin"` with a random rotating PIN
 (TTL 600 s) and `pairing_approval = "auto"`; for the follow-up pairing-controls
 pass they were changed to:
 
-- `config/server.local.toml` Ã¢â‚¬â€ identity **Streaming Rig**, port **41920**,
+- `config/server.local.toml` — identity **Streaming Rig**, port **41920**,
   fixed `pairing_pin = "246810"`, `pairing_approval = "auto"`, data dir
   `.streamdeck-device/`.
-- `config/server2.local.toml` Ã¢â‚¬â€ identity **Editing Station**, port **41921**,
+- `config/server2.local.toml` — identity **Editing Station**, port **41921**,
   `pairing = "disabled"` (open access), `pairing_approval = "auto"`, data dir
   `.streamdeck-device2/`.
 
@@ -96,51 +96,51 @@ target\release\streamdeck-server.exe --config config\server2.local.toml --data-d
 
 | Flow | Result | Evidence |
 |---|---|---|
-| Debug APK installs and launches on Android 17 / S25 Ultra | Ã¢Å“â€¦ Pass | `adb install -r` Ã¢â€ â€™ Success; launcher Ã¢â€ â€™ StreamDeck UI; no crash |
-| Android 17 `ACCESS_LOCAL_NETWORK` runtime prompt | Ã¢Å“â€¦ Pass | System Ã¢â‚¬Å“Allow StreamDeck to find and connect to nearby devicesÃ¢â‚¬Â¦?Ã¢â‚¬Â dialog shown at first launch (French locale); grant works; API 37-only guarded |
-| Permission denial UX | Ã¢Å“â€¦ Pass | Revoked permission + Back-dismissed prompt Ã¢â€ â€™ permission stays denied, native Toast shown, picker guidance visible; re-grant restores discovery |
-| `WifiManager.MulticastLock` lifecycle | Ã¢Å“â€¦ Pass | Foreground: `Multicaster{streamdeck-mdns uid=10030}`; backgrounded: lock absent; resumed: lock reacquired |
-| mDNS discovery of multiple servers | Ã¢Å“â€¦ Pass | Both **Streaming Rig** (ID `e6f1af5d`, `192.168.1.28:41920`) and **Editing Station** (ID `81eddeed`, `192.168.1.28:41921`) listed with fingerprint and pairing state |
-| First-time pairing with PIN + auto approval | Ã¢Å“â€¦ Pass | Phone entered 6-digit PIN; server logged `pairing approved; token issued` and `session authenticated`; deck loaded |
-| Pairing token persistence | Ã¢Å“â€¦ Pass | Switching back to Streaming Rig authenticated without a PIN; after server restart, reconnect used the token and `paired_clients=1` was loaded |
-| Grid layouts 15 / 32 / 40 keys | Ã¢Å“â€¦ Pass | 3Ãƒâ€”5, 4Ãƒâ€”8, 5Ãƒâ€”8 all rendered with no scroll on the S25 Ultra; placeholders visible; profile selector shows all three |
-| Profile per server | Ã¢Å“â€¦ Pass | Streaming Rig opened **Studio 32** on return; Editing Station opened **Streaming 15** |
-| Multi-PC one-tap switch | Ã¢Å“â€¦ Pass | Switch sheet listed both online PCs; tapping Editing Station closed the old session and paired; switching back used the stored token |
-| Action execution Ã¢â‚¬â€ Python script | Ã¢Å“â€¦ Pass | `demo.python` Ã¢â€ â€™ server `run succeeded`; per-run log `logs/scripts/<run_id>.log`; key flashed green/DONE; toast Ã¢â‚¬Å“Action completed.Ã¢â‚¬Â |
-| Action execution Ã¢â‚¬â€ PowerShell script | Ã¢Å“â€¦ Pass | `demo.powershell` Ã¢â€ â€™ `hello from Windows PowerShell 5.1Ã¢â‚¬Â¦`; run succeeded |
-| Toggle feedback (active / inactive) | Ã¢Å“â€¦ Pass | `obs.record.toggle` Ã¢â€ â€™ active illumination after success; second press toggled off; state persisted across profile switch; server restart snapshot reset it to inactive |
-| Preflight failure feedback | Ã¢Å“â€¦ Pass | `demo.shell` failed before spawn (`sh` unavailable on Windows): red FAILED badge + bounded toast; no script launched |
-| Script failure feedback | Ã¢Å“â€¦ Pass | `demo.fail` exit 1 Ã¢â€ â€™ FAILED badge + Ã¢â‚¬Å“script 'fail_demo' exited with code 1Ã¢â‚¬Â; stdout/stderr stayed in server logs, not on the wire |
-| Keyboard macro path (`enigo`) | Ã¢Å“â€¦ Pass | `volume.down` and `volume.up` ran successfully (Ã¢â€°Ë†41 ms each) through the input worker; volume restored |
-| Profile export (full JSON bundle) | Ã¢Å“â€¦ Pass | Export Ã¢â€ â€™ Android save picker Ã¢â€ â€™ `Download/streamdeck-profiles.json` (12,368 bytes); valid `format=streamdeck.profiles`, `schema_version=1`, 3 profiles, no token |
-| Profile import (merge) | Ã¢Å“â€¦ Pass | Imported test bundle with one new profile: Ã¢â‚¬Å“Imported: 1 added, 3 replaced, 4 total.Ã¢â‚¬Â; test profile then deleted |
-| Reconnect after server loss | Ã¢Å“â€¦ Pass | Force-killed server; after QUIC idle detection (~20 s) the app showed **ConnectingÃ¢â‚¬Â¦**; restarting the server auto-authenticated with the token and restored the deck; state snapshot reset the toggle |
-| Background / resume | Ã¢Å“â€¦ Pass | Home Ã¢â€ â€™ lock released; relaunch Ã¢â€ â€™ lock reacquired; existing session remained connected; Studio 32 and header intact |
-| App stability | Ã¢Å“â€¦ Pass | No crash/ANR in logcat; force-stop/reopen only produced a cosmetic server-side close classification (below) |
+| Debug APK installs and launches on Android 17 / S25 Ultra | ✅ Pass | `adb install -r` → Success; launcher → StreamDeck UI; no crash |
+| Android 17 `ACCESS_LOCAL_NETWORK` runtime prompt | ✅ Pass | System “Allow StreamDeck to find and connect to nearby devices…?” dialog shown at first launch (French locale); grant works; API 37-only guarded |
+| Permission denial UX | ✅ Pass | Revoked permission + Back-dismissed prompt → permission stays denied, native Toast shown, picker guidance visible; re-grant restores discovery |
+| `WifiManager.MulticastLock` lifecycle | ✅ Pass | Foreground: `Multicaster{streamdeck-mdns uid=10030}`; backgrounded: lock absent; resumed: lock reacquired |
+| mDNS discovery of multiple servers | ✅ Pass | Both **Streaming Rig** (ID `e6f1af5d`, `192.168.1.28:41920`) and **Editing Station** (ID `81eddeed`, `192.168.1.28:41921`) listed with fingerprint and pairing state |
+| First-time pairing with PIN + auto approval | ✅ Pass | Phone entered 6-digit PIN; server logged `pairing approved; token issued` and `session authenticated`; deck loaded |
+| Pairing token persistence | ✅ Pass | Switching back to Streaming Rig authenticated without a PIN; after server restart, reconnect used the token and `paired_clients=1` was loaded |
+| Grid layouts 15 / 32 / 40 keys | ✅ Pass | 3×5, 4×8, 5×8 all rendered with no scroll on the S25 Ultra; placeholders visible; profile selector shows all three |
+| Profile per server | ✅ Pass | Streaming Rig opened **Studio 32** on return; Editing Station opened **Streaming 15** |
+| Multi-PC one-tap switch | ✅ Pass | Switch sheet listed both online PCs; tapping Editing Station closed the old session and paired; switching back used the stored token |
+| Action execution — Python script | ✅ Pass | `demo.python` → server `run succeeded`; per-run log `logs/scripts/<run_id>.log`; key flashed green/DONE; toast “Action completed.” |
+| Action execution — PowerShell script | ✅ Pass | `demo.powershell` → `hello from Windows PowerShell 5.1…`; run succeeded |
+| Toggle feedback (active / inactive) | ✅ Pass | `obs.record.toggle` → active illumination after success; second press toggled off; state persisted across profile switch; server restart snapshot reset it to inactive |
+| Preflight failure feedback | ✅ Pass | `demo.shell` failed before spawn (`sh` unavailable on Windows): red FAILED badge + bounded toast; no script launched |
+| Script failure feedback | ✅ Pass | `demo.fail` exit 1 → FAILED badge + “script 'fail_demo' exited with code 1”; stdout/stderr stayed in server logs, not on the wire |
+| Keyboard macro path (`enigo`) | ✅ Pass | `volume.down` and `volume.up` ran successfully (≈41 ms each) through the input worker; volume restored |
+| Profile export (full JSON bundle) | ✅ Pass | Export → Android save picker → `Download/streamdeck-profiles.json` (12,368 bytes); valid `format=streamdeck.profiles`, `schema_version=1`, 3 profiles, no token |
+| Profile import (merge) | ✅ Pass | Imported test bundle with one new profile: “Imported: 1 added, 3 replaced, 4 total.”; test profile then deleted |
+| Reconnect after server loss | ✅ Pass | Force-killed server; after QUIC idle detection (~20 s) the app showed **Connecting…**; restarting the server auto-authenticated with the token and restored the deck; state snapshot reset the toggle |
+| Background / resume | ✅ Pass | Home → lock released; relaunch → lock reacquired; existing session remained connected; Studio 32 and header intact |
+| App stability | ✅ Pass | No crash/ANR in logcat; force-stop/reopen only produced a cosmetic server-side close classification (below) |
 
 ## Screenshots
 
 | | |
 |---|---|
-| ![Server picker with discovered PC](assets/validation/01-server-picker.jpg) **01 Ã¢â‚¬â€ Discovered PC** (mDNS, fingerprint, ID, pairing state) | ![Pairing PIN screen](assets/validation/02-pairing-pin.jpg) **02 Ã¢â‚¬â€ Pairing** (6-digit PIN, Android 17 guidance) |
-| ![15-key deck](assets/validation/03-deck-15.jpg) **03 Ã¢â‚¬â€ Streaming 15** (3Ãƒâ€”5) | ![Success feedback](assets/validation/04-success-feedback.jpg) **04 Ã¢â‚¬â€ Success** (green flash, DONE, toast) |
-| ![Persistent active toggle](assets/validation/05-active-toggle.jpg) **05 Ã¢â‚¬â€ Active toggle** | ![Preflight error](assets/validation/06-error-preflight.jpg) **06 Ã¢â‚¬â€ Preflight failure** |
-| ![Fail Demo error](assets/validation/07-fail-demo.jpg) **07 Ã¢â‚¬â€ Script failure** | ![32-key deck](assets/validation/08-deck-32.jpg) **08 Ã¢â‚¬â€ Studio 32** (4Ãƒâ€”8 + placeholders) |
-| ![40-key deck](assets/validation/09-deck-40.jpg) **09 Ã¢â‚¬â€ Control 40** (5Ãƒâ€”8) | ![Two PCs](assets/validation/10-two-pcs-switch.jpg) **10 Ã¢â‚¬â€ Two PCs** (paired, one-tap switch) |
-| ![Android 17 permission prompt](assets/validation/11-android17-permission.jpg) **11 Ã¢â‚¬â€ Android 17 prompt** | ![Permission denied UX](assets/validation/12-permission-denied.jpg) **12 Ã¢â‚¬â€ Denial** (Toast + guidance) |
-| ![Export success](assets/validation/13-export-success.jpg) **13 Ã¢â‚¬â€ Export** (SAF save) | ![Import result](assets/validation/14-import-result.jpg) **14 Ã¢â‚¬â€ Import** (merge result) |
-| ![Reconnecting](assets/validation/15-reconnecting.jpg) **15 Ã¢â‚¬â€ Reconnecting** | ![Reconnected](assets/validation/16-reconnected.jpg) **16 Ã¢â‚¬â€ Reconnected** (token auth, state reset) |
+| ![Server picker with discovered PC](assets/validation/01-server-picker.jpg) **01 — Discovered PC** (mDNS, fingerprint, ID, pairing state) | ![Pairing PIN screen](assets/validation/02-pairing-pin.jpg) **02 — Pairing** (6-digit PIN, Android 17 guidance) |
+| ![15-key deck](assets/validation/03-deck-15.jpg) **03 — Streaming 15** (3×5) | ![Success feedback](assets/validation/04-success-feedback.jpg) **04 — Success** (green flash, DONE, toast) |
+| ![Persistent active toggle](assets/validation/05-active-toggle.jpg) **05 — Active toggle** | ![Preflight error](assets/validation/06-error-preflight.jpg) **06 — Preflight failure** |
+| ![Fail Demo error](assets/validation/07-fail-demo.jpg) **07 — Script failure** | ![32-key deck](assets/validation/08-deck-32.jpg) **08 — Studio 32** (4×8 + placeholders) |
+| ![40-key deck](assets/validation/09-deck-40.jpg) **09 — Control 40** (5×8) | ![Two PCs](assets/validation/10-two-pcs-switch.jpg) **10 — Two PCs** (paired, one-tap switch) |
+| ![Android 17 permission prompt](assets/validation/11-android17-permission.jpg) **11 — Android 17 prompt** | ![Permission denied UX](assets/validation/12-permission-denied.jpg) **12 — Denial** (Toast + guidance) |
+| ![Export success](assets/validation/13-export-success.jpg) **13 — Export** (SAF save) | ![Import result](assets/validation/14-import-result.jpg) **14 — Import** (merge result) |
+| ![Reconnecting](assets/validation/15-reconnecting.jpg) **15 — Reconnecting** | ![Reconnected](assets/validation/16-reconnected.jpg) **16 — Reconnected** (token auth, state reset) |
 
 ## Detailed observations
 
 ### Android 17 local-network permission
 
 - The first launch displayed the system prompt (observed in the phone's French
-  locale: Ã¢â‚¬Å“Autoriser StreamDeck ÃƒÂ  dÃƒÂ©tecter les appareils ÃƒÂ  proximitÃƒÂ©, s'y
-  connecter et dÃƒÂ©terminer leur position relative ?Ã¢â‚¬Â).
+  locale: “Autoriser StreamDeck à détecter les appareils à proximité, s'y
+  connecter et déterminer leur position relative ?”).
 - With the permission granted, mDNS and QUIC work. When revoked and the prompt
   dismissed, the app stays functional but cannot discover/connect; `MainActivity`
-  shows a native Toast (Ã¢â‚¬Å“Local network access is needed to find and control PCsÃ¢â‚¬Â¦Ã¢â‚¬Â)
+  shows a native Toast (“Local network access is needed to find and control PCs…”)
   and the picker repeats the Nearby-devices guidance. Granting again (or
   `pm grant`) restores discovery.
 - This confirms the targetSdk 37 decision: **do not ship targetSdk 37 without
@@ -161,8 +161,8 @@ target\release\streamdeck-server.exe --config config\server2.local.toml --data-d
   all worked with the real binary and phone.
 - Server logs contained no PIN or token; `paired_clients.json` stores only
   `token_sha256` and metadata.
-- The default client name is Ã¢â‚¬Å“Android PhoneÃ¢â‚¬Â. Using the device model
-  (Ã¢â‚¬Å“Galaxy S25 UltraÃ¢â‚¬Â) would require a small native model bridge; cosmetic.
+- The default client name is “Android Phone”. Using the device model
+  (“Galaxy S25 Ultra”) would require a small native model bridge; cosmetic.
 
 ### Execution, state, and feedback
 
@@ -187,7 +187,7 @@ target\release\streamdeck-server.exe --config config\server2.local.toml --data-d
   validates locally and contains no tokens, fingerprints, or preferences.
 - Import used the system open picker (content URI), then the app's Rust-side
   validation. A test bundle with one new profile produced
-  Ã¢â‚¬Å“Imported: 1 added, 3 replaced, 4 total.Ã¢â‚¬Â (merge). Deleting the test profile
+  “Imported: 1 added, 3 replaced, 4 total.” (merge). Deleting the test profile
   worked.
 - SAF picker showed `0 octets` metadata for the freshly saved file in one
   DocumentsUI view while the actual file was 12,368 bytes and import read it
@@ -200,7 +200,7 @@ target\release\streamdeck-server.exe --config config\server2.local.toml --data-d
 
 - Forcing the server process down did not immediately notify the phone (UDP);
   the app detected loss after the QUIC idle window (~20 s total) and moved to a
-  **ConnectingÃ¢â‚¬Â¦** screen. Restarting the server re-authenticated automatically
+  **Connecting…** screen. Restarting the server re-authenticated automatically
   with the stored token and restored the deck (state reset).
 - A graceful server shutdown sends mDNS goodbye and `ServerShutdown`, so
   detection is faster in normal operation.
@@ -216,12 +216,12 @@ target\release\streamdeck-server.exe --config config\server2.local.toml --data-d
    peer/connection-lost stream resets as a normal disconnect would clean up logs.
 2. **Reconnect detection latency:** abrupt server loss is detected only after the
    QUIC idle timeout (~15 s) plus client loop/backoff. Tuning idle/keepalive or
-   probing on app resume could shorten the Ã¢â‚¬Å“still shows connectedÃ¢â‚¬Â window.
-3. **Client display name:** defaults to Ã¢â‚¬Å“Android PhoneÃ¢â‚¬Â; deriving `Build.MODEL`
-   would show Ã¢â‚¬Å“Galaxy S25 UltraÃ¢â‚¬Â in pairing prompts and logs.
-4. **Profile summary wording:** the manager shows Ã¢â‚¬Å“32 bound keysÃ¢â‚¬Â for Studio 32,
+   probing on app resume could shorten the “still shows connected” window.
+3. **Client display name:** defaults to “Android Phone”; deriving `Build.MODEL`
+   would show “Galaxy S25 Ultra” in pairing prompts and logs.
+4. **Profile summary wording:** the manager shows “32 bound keys” for Studio 32,
    counting the 16 label-only placeholders along with 16 action bindings.
-   Displaying Ã¢â‚¬Å“16 actions Ã‚Â· 16 placeholdersÃ¢â‚¬Â (or Ã¢â‚¬Å“32 keysÃ¢â‚¬Â) would be clearer.
+   Displaying “16 actions · 16 placeholders” (or “32 keys”) would be clearer.
 5. **Force-stopping the app** closes the session without a QUIC close frame;
    this is expected for `am force-stop` and only affects server log severity.
 
@@ -237,7 +237,7 @@ same S25 Ultra (Android 17 / API 37), rebuilt debug APK, and release server:
   `pairing_pin_ttl_secs`).
 - **No PIN required:** `[security].pairing = "disabled"` or `--pairing disabled`
   (open access on the LAN; no PIN prompt, no token).
-- **Remove and re-pair:** **Switch PC Ã¢â€ â€™ Remove pairing** on the client; server
+- **Remove and re-pair:** **Switch PC → Remove pairing** on the client; server
   `--list-paired` / `--unpair <uuid|all>` offline with a restart.
 - **Client visibility:** open-access PCs now show **No PIN required** with a
   **Connect** action; paired PCs offer **Remove pairing** with a confirmation.
@@ -249,22 +249,22 @@ reinstalled (`adb install -r`). PIN values here are test-only.
 
 | Flow | Result | Evidence |
 |---|---|---|
-| Config validation and `--check` | Ã¢Å“â€¦ Pass | Fixed PIN parses; `--check --pairing-pin` shows `fixed PIN set` and never prints the PIN; `--pairing disabled --pairing-pin Ã¢â‚¬Â¦` exits 2 with a clear error |
-| Pair with fixed PIN from config (246810) | Ã¢Å“â€¦ Pass | Pairing screen Ã¢â€ â€™ PIN Ã¢â€ â€™ `pairing approved; token issued` Ã¢â€ â€™ deck `Streaming 15` |
-| Remove pairing on the client | Ã¢Å“â€¦ Pass | Confirm dialog Ã¢â€ â€™ toast (legacy copy Ã¢â‚¬Å“Pairing forgotten. You can pair this PC again.Ã¢â‚¬Â; current build says Ã¢â‚¬Å“Pairing removed.Ã¢â‚¬Â) Ã¢â€ â€™ card shows **Not paired**; server logged `session closed Ã¢â‚¬Â¦ exit=Disconnected` |
-| Re-pair after removal with the same fixed PIN | Ã¢Å“â€¦ Pass | Same PIN accepted; server logged `pairing approved`; no rotation; deck loaded |
-| Fixed PIN via CLI override (`--pairing-pin 482913`) | Ã¢Å“â€¦ Pass | Editing Station started with a disabled config + CLI override Ã¢â€ â€™ pairing screen Ã¢â€ â€™ 482913 accepted Ã¢â€ â€™ session authenticated |
-| Server-side list/unpair | Ã¢Å“â€¦ Pass | `--list-paired` showed the phone; `--unpair <uuid>` removed it; restart loaded `paired_clients=0`; reconnect with old token logged `hello presented a token that is not paired; requesting pairing` and the app showed the PIN screen |
-| Reconnect after server-side unpair | Ã¢Å“â€¦ Pass | Entered the fixed PIN 246810 again Ã¢â€ â€™ approved Ã¢â€ â€™ session authenticated |
-| No-PIN mode (`--pairing disabled`) | Ã¢Å“â€¦ Pass | Server banner `pairing: DISABLED`; no PIN printed; card showed **No PIN required**; tapping connected with no PIN screen; server logged `session authenticated` with no pairing |
-| No-PIN reconnect/switch | Ã¢Å“â€¦ Pass | Switched to the paired Streaming Rig (token auth), then back to Editing Station (no PIN) Ã¢â‚¬â€ both reconnected |
-| Existing flows/tests | Ã¢Å“â€¦ Pass | `cargo test --workspace --exclude streamdeck-client` green (server lib 36, loopback 2 + 1 ignored, console e2e 1); `cargo fmt --all --check` clean; frontend and APK builds green |
+| Config validation and `--check` | ✅ Pass | Fixed PIN parses; `--check --pairing-pin` shows `fixed PIN set` and never prints the PIN; `--pairing disabled --pairing-pin …` exits 2 with a clear error |
+| Pair with fixed PIN from config (246810) | ✅ Pass | Pairing screen → PIN → `pairing approved; token issued` → deck `Streaming 15` |
+| Remove pairing on the client | ✅ Pass | Confirm dialog → toast (legacy copy “Pairing forgotten. You can pair this PC again.”; current build says “Pairing removed.”) → card shows **Not paired**; server logged `session closed … exit=Disconnected` |
+| Re-pair after removal with the same fixed PIN | ✅ Pass | Same PIN accepted; server logged `pairing approved`; no rotation; deck loaded |
+| Fixed PIN via CLI override (`--pairing-pin 482913`) | ✅ Pass | Editing Station started with a disabled config + CLI override → pairing screen → 482913 accepted → session authenticated |
+| Server-side list/unpair | ✅ Pass | `--list-paired` showed the phone; `--unpair <uuid>` removed it; restart loaded `paired_clients=0`; reconnect with old token logged `hello presented a token that is not paired; requesting pairing` and the app showed the PIN screen |
+| Reconnect after server-side unpair | ✅ Pass | Entered the fixed PIN 246810 again → approved → session authenticated |
+| No-PIN mode (`--pairing disabled`) | ✅ Pass | Server banner `pairing: DISABLED`; no PIN printed; card showed **No PIN required**; tapping connected with no PIN screen; server logged `session authenticated` with no pairing |
+| No-PIN reconnect/switch | ✅ Pass | Switched to the paired Streaming Rig (token auth), then back to Editing Station (no PIN) — both reconnected |
+| Existing flows/tests | ✅ Pass | `cargo test --workspace --exclude streamdeck-client` green (server lib 36, loopback 2 + 1 ignored, console e2e 1); `cargo fmt --all --check` clean; frontend and APK builds green |
 
 | | |
 |---|---|
-| ![Fixed PIN pairing](assets/validation/17-fixed-pin-pairing.jpg) **17 Ã¢â‚¬â€ Fixed PIN pairing** | ![Remove pairing confirmation](assets/validation/18-remove-pairing-confirm.jpg) **18 Ã¢â‚¬â€ Remove pairing** |
-| ![Pairing removed](assets/validation/19-pairing-removed.jpg) **19 Ã¢â‚¬â€ Removed** (toast + Not paired) | ![Server unpair requires re-pairing](assets/validation/20-server-unpair-requires-repair.jpg) **20 Ã¢â‚¬â€ Server-side unpair** (old token rejected Ã¢â€ â€™ PIN screen) |
-| ![No PIN required](assets/validation/21-no-pin-required.jpg) **21 Ã¢â‚¬â€ No PIN required** (open access) | ![No-PIN connected](assets/validation/22-no-pin-connected.jpg) **22 Ã¢â‚¬â€ Connected without PIN** |
+| ![Fixed PIN pairing](assets/validation/17-fixed-pin-pairing.jpg) **17 — Fixed PIN pairing** | ![Remove pairing confirmation](assets/validation/18-remove-pairing-confirm.jpg) **18 — Remove pairing** |
+| ![Pairing removed](assets/validation/19-pairing-removed.jpg) **19 — Removed** (toast + Not paired) | ![Server unpair requires re-pairing](assets/validation/20-server-unpair-requires-repair.jpg) **20 — Server-side unpair** (old token rejected → PIN screen) |
+| ![No PIN required](assets/validation/21-no-pin-required.jpg) **21 — No PIN required** (open access) | ![No-PIN connected](assets/validation/22-no-pin-connected.jpg) **22 — Connected without PIN** |
 
 Notes:
 
@@ -276,8 +276,8 @@ Notes:
   (`fixed_pin_locks_after_wrong_attempts_then_recovers`), not by deliberately
   locking out the real device. The `--check`/`--unpair`/`--list-paired` CLI paths
   were exercised both offline and against the live phone.
-- The pairing-controls screenshots show the legacy toast copy Ã¢â‚¬Å“Pairing
-  forgotten.Ã¢â‚¬Â; the current build (profile-sync pass) uses Ã¢â‚¬Å“Pairing removed.Ã¢â‚¬Â Ã¢â‚¬â€
+- The pairing-controls screenshots show the legacy toast copy “Pairing
+  forgotten.”; the current build (profile-sync pass) uses “Pairing removed.” —
   a copy-only change validated by the frontend build.
 - Previously installed app pairing data was absent at the start of this follow-up
   (both servers showed **Not paired**), so pairing was performed fresh; the
@@ -288,8 +288,8 @@ Notes:
 **Reported issue:** a key added in the Windows app did not appear in the Android
 app. Root cause confirmed from the data: profiles were client-owned, so the
 Windows edit lived only in `%APPDATA%\com.streamdeck.client\profiles.json`
-(Streaming 15 changed to 5Ãƒâ€”8 with an added `Placeholder` key) while Android still
-had the original 3Ãƒâ€”5 Streaming 15. The server had no profile state to broadcast.
+(Streaming 15 changed to 5×8 with an added `Placeholder` key) while Android still
+had the original 3×5 Streaming 15. The server had no profile state to broadcast.
 Action state, pairing, and execution were unaffected.
 
 **Fix (protocol v2):** server-authoritative shared profiles per PC server.
@@ -309,32 +309,32 @@ streamdeck-server --import-profiles target\user-windows-profiles-backup.json --d
 streamdeck-server --import-profiles target\user-windows-profiles-backup.json --data-dir .streamdeck-device
 ```
 
-Both servers loaded 3 shared profiles, revision 1, active Streaming 15 (5Ãƒâ€”8,
+Both servers loaded 3 shared profiles, revision 1, active Streaming 15 (5×8,
 16 keys: 15 actions + the added placeholder).
 
 | Flow | Result | Evidence |
 |---|---|---|
-| Migration of the Windows-added key to Android | Ã¢Å“â€¦ Pass | Android connected to Editing Station and showed **Streaming 15 Ã‚Â· 5Ãƒâ€”8** with the added Placeholder key; no edit was needed on the phone |
-| Shared active profile: Android Ã¢â€ â€™ Windows | Ã¢Å“â€¦ Pass | Android selected Studio 32; server rev 2; Windows automatically switched to Studio 32 (no reconnect) and updated its preferences |
-| Shared active profile: Windows Ã¢â€ â€™ Android | Ã¢Å“â€¦ Pass | Windows selected Studio 32 via the UI; server rev 5; Android automatically switched to Studio 32 |
-| Live key add: Android Ã¢â€ â€™ Windows | Ã¢Å“â€¦ Pass | Android added a placeholder key (slot 17) and saved; server rev 4; Windows `profiles.json` changed 16 Ã¢â€ â€™ 17 keys and its deck rendered the new key live; no reconnect |
-| Live key add: Windows Ã¢â€ â€™ Android | Ã¢Å“â€¦ Pass | Windows added a Ã¢â‚¬Å“From WindowsÃ¢â‚¬Â placeholder (slot 18) and saved; server rev 7; Android displayed it immediately (18 keys, 5Ãƒâ€”8) |
-| Live key removal | Ã¢Å“â€¦ Pass | Windows cleared both test keys; server rev 8; Android removed them live, leaving the user's original placeholder |
-| Server restart persistence | Ã¢Å“â€¦ Pass | Editing Station restarted; loaded `shared_profiles=3 profiles_revision=8`; Windows and Android reconnected and retained the same set/active profile |
-| Local caches converge | Ã¢Å“â€¦ Pass | After sync, both clients' `profiles.json` contain Streaming 15 (5Ãƒâ€”8, 16 keys), Studio 32, Control 40; server-specific active profile is Streaming 15 |
-| Existing behavior/tests | Ã¢Å“â€¦ Pass | `cargo test --workspace --exclude streamdeck-client` green (protocol 40+1, server 42 + 3 loopback + 1 console e2e, client-core 36, engine 46); frontend/Windows/APK builds green |
+| Migration of the Windows-added key to Android | ✅ Pass | Android connected to Editing Station and showed **Streaming 15 · 5×8** with the added Placeholder key; no edit was needed on the phone |
+| Shared active profile: Android → Windows | ✅ Pass | Android selected Studio 32; server rev 2; Windows automatically switched to Studio 32 (no reconnect) and updated its preferences |
+| Shared active profile: Windows → Android | ✅ Pass | Windows selected Studio 32 via the UI; server rev 5; Android automatically switched to Studio 32 |
+| Live key add: Android → Windows | ✅ Pass | Android added a placeholder key (slot 17) and saved; server rev 4; Windows `profiles.json` changed 16 → 17 keys and its deck rendered the new key live; no reconnect |
+| Live key add: Windows → Android | ✅ Pass | Windows added a “From Windows” placeholder (slot 18) and saved; server rev 7; Android displayed it immediately (18 keys, 5×8) |
+| Live key removal | ✅ Pass | Windows cleared both test keys; server rev 8; Android removed them live, leaving the user's original placeholder |
+| Server restart persistence | ✅ Pass | Editing Station restarted; loaded `shared_profiles=3 profiles_revision=8`; Windows and Android reconnected and retained the same set/active profile |
+| Local caches converge | ✅ Pass | After sync, both clients' `profiles.json` contain Streaming 15 (5×8, 16 keys), Studio 32, Control 40; server-specific active profile is Streaming 15 |
+| Existing behavior/tests | ✅ Pass | `cargo test --workspace --exclude streamdeck-client` green (protocol 40+1, server 42 + 3 loopback + 1 console e2e, client-core 36, engine 46); frontend/Windows/APK builds green |
 
 | | |
 |---|---|
-| ![Windows profile with added key before sync](assets/validation/23-windows-before-sync.jpg) **23 Ã¢â‚¬â€ Before:** Windows had the added key | ![Android before sync](assets/validation/24-android-before-sync.jpg) **24 Ã¢â‚¬â€ Before:** Android still had 3Ãƒâ€”5 |
-| ![Android after sync](assets/validation/25-android-after-sync.jpg) **25 Ã¢â‚¬â€ After migration:** the Windows-added key appears on Android | ![Android-added key live in Windows](assets/validation/26-android-key-live-in-windows.jpg) **26 Ã¢â‚¬â€ Android Ã¢â€ â€™ Windows:** the added key appears live on the Windows deck |
-| ![Windows-added key live in Android](assets/validation/27-windows-key-live-in-android.jpg) **27 Ã¢â‚¬â€ Windows Ã¢â€ â€™ Android:** Ã¢â‚¬Å“From WindowsÃ¢â‚¬Â appears live | ![Active profile switch synced](assets/validation/28-profile-switch-synced.jpg) **28 Ã¢â‚¬â€ Shared active profile:** Windows followed Android to Studio 32 |
-| ![Shared profile editor](assets/validation/29-shared-profile-editor.jpg) **29 Ã¢â‚¬â€ Shared editor:** Android profile editor with sync copy | ![After server restart](assets/validation/30-sync-after-server-restart.jpg) **30 Ã¢â‚¬â€ After restart:** persisted profile and user's original key |
+| ![Windows profile with added key before sync](assets/validation/23-windows-before-sync.jpg) **23 — Before:** Windows had the added key | ![Android before sync](assets/validation/24-android-before-sync.jpg) **24 — Before:** Android still had 3×5 |
+| ![Android after sync](assets/validation/25-android-after-sync.jpg) **25 — After migration:** the Windows-added key appears on Android | ![Android-added key live in Windows](assets/validation/26-android-key-live-in-windows.jpg) **26 — Android → Windows:** the added key appears live on the Windows deck |
+| ![Windows-added key live in Android](assets/validation/27-windows-key-live-in-android.jpg) **27 — Windows → Android:** “From Windows” appears live | ![Active profile switch synced](assets/validation/28-profile-switch-synced.jpg) **28 — Shared active profile:** Windows followed Android to Studio 32 |
+| ![Shared profile editor](assets/validation/29-shared-profile-editor.jpg) **29 — Shared editor:** Android profile editor with sync copy | ![After server restart](assets/validation/30-sync-after-server-restart.jpg) **30 — After restart:** persisted profile and user's original key |
 
 **How the Windows side was exercised.** The Windows client was built, launched,
 and driven through WebView2's remote-debugging port (CDP) for the profile-sync
 pass: connect, open the editor, add/remove keys, save, and switch active profile.
-Its rendered window was captured with `PrintWindow` (screenshots 23, 26Ã¢â‚¬â€œ28).
+Its rendered window was captured with `PrintWindow` (screenshots 23, 26–28).
 Remote debugging was enabled only for testing (env
 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`); the client was relaunched without it at
 handoff. The Windows UI proved it receives and sends live updates through the
@@ -366,7 +366,7 @@ restores runnable actions.
 **Implemented (protocol v3):**
 
 - Grouped Action list in the profile editor: saved **Custom actions**, config
-  **Server actions**, and **Create** categories Ã¢â‚¬â€ Script (inline
+  **Server actions**, and **Create** categories — Script (inline
   Python/PowerShell/sh/bash), Multi-action, Hotkey, Text, Open website, Open
   application/file, Wait, Close window (Alt+F4), Play/pause, Next/previous track,
   Volume up/down, Mute, and Switch profile.
@@ -387,20 +387,20 @@ restores runnable actions.
 
 | Flow | Result | Evidence |
 |---|---|---|
-| Action list/options | Ã¢Å“â€¦ Pass | Inspector showed `<optgroup>` groups: Custom actions, Server actions (16), and Create groups with 15 templates; selecting Script created a draft bound to slot 17 |
-| Inline script editor + save | Ã¢Å“â€¦ Pass | Created **Inline Script Demo** (Python) in the Windows editor, saved; server rev 10Ã¢â€ â€™11, catalog recompiled, key appeared; pressing ran the PC script (`ui-inline-ok`, exit 0, toast Ã¢â‚¬Å“Action completed.Ã¢â‚¬Â) |
-| Live sync to Android | Ã¢Å“â€¦ Pass | Rebuilt protocol-v3 APK connected to Editing Station and displayed **Inline Script Demo** on Streaming 15 without edits; pressing the Android key ran the same PC script |
-| One-file export includes code | Ã¢Å“â€¦ Pass | `Profiles Ã¢â€ â€™ Export` produced a 13,167-byte JSON with 3 profiles + `custom_actions`; the action's `steps[0].code` contained the inline Python source (screenshot 32) |
-| Import restores runnable actions | Ã¢Å“â€¦ Pass | Windows switched to **Streaming Rig** (fixed PIN `246810`), imported the exported bundle via Profiles Ã¢â€ â€™ Import (Merge); Streaming Rig rev 2 installed **Inline Script Demo** + 17-key Streaming 15; pressing the imported key executed the script on that server |
-| Multi-action builder | Ã¢Å“â€¦ Pass | Built **Multi-action Demo** on Streaming Rig (script A + wait 200 ms + script B), saved, pressed; both outputs written (`multi-a-ok`, `multi-b-ok`) and run succeeded |
-| Delete custom action | Ã¢Å“â€¦ Pass | Created a temporary Wait action on Editing Station, then deleted it from the inspector; server rev 15, catalog/custom list dropped it, bound key cleared, profile auto-saved |
-| Persistence/recompile | Ã¢Å“â€¦ Pass | Automated loopback test covers bootstrap Ã¢â€ â€™ save Ã¢â€ â€™ execute Ã¢â€ â€™ import Ã¢â€ â€™ save Ã¢â€ â€™ delete Ã¢â€ â€™ server restart Ã¢â€ â€™ execute; 43 server unit + 8 loopback tests green |
-| Regressions | Ã¢Å“â€¦ Pass | Existing macro/script/toggle/pairing/profile tests green; frontend + Windows + Android builds green |
+| Action list/options | ✅ Pass | Inspector showed `<optgroup>` groups: Custom actions, Server actions (16), and Create groups with 15 templates; selecting Script created a draft bound to slot 17 |
+| Inline script editor + save | ✅ Pass | Created **Inline Script Demo** (Python) in the Windows editor, saved; server rev 10→11, catalog recompiled, key appeared; pressing ran the PC script (`ui-inline-ok`, exit 0, toast “Action completed.”) |
+| Live sync to Android | ✅ Pass | Rebuilt protocol-v3 APK connected to Editing Station and displayed **Inline Script Demo** on Streaming 15 without edits; pressing the Android key ran the same PC script |
+| One-file export includes code | ✅ Pass | `Profiles → Export` produced a 13,167-byte JSON with 3 profiles + `custom_actions`; the action's `steps[0].code` contained the inline Python source (screenshot 32) |
+| Import restores runnable actions | ✅ Pass | Windows switched to **Streaming Rig** (fixed PIN `246810`), imported the exported bundle via Profiles → Import (Merge); Streaming Rig rev 2 installed **Inline Script Demo** + 17-key Streaming 15; pressing the imported key executed the script on that server |
+| Multi-action builder | ✅ Pass | Built **Multi-action Demo** on Streaming Rig (script A + wait 200 ms + script B), saved, pressed; both outputs written (`multi-a-ok`, `multi-b-ok`) and run succeeded |
+| Delete custom action | ✅ Pass | Created a temporary Wait action on Editing Station, then deleted it from the inspector; server rev 15, catalog/custom list dropped it, bound key cleared, profile auto-saved |
+| Persistence/recompile | ✅ Pass | Automated loopback test covers bootstrap → save → execute → import → save → delete → server restart → execute; 43 server unit + 8 loopback tests green |
+| Regressions | ✅ Pass | Existing macro/script/toggle/pairing/profile tests green; frontend + Windows + Android builds green |
 
 | | |
 |---|---|
-| ![Action builder editor](assets/validation/31-action-builder-editor.jpg) **31 Ã¢â‚¬â€ Action builder:** streaming keys, grouped Action list, custom action editor, Delete action | ![Export includes inline script](assets/validation/32-export-includes-inline-script.jpg) **32 Ã¢â‚¬â€ One-file export:** `custom_actions` with inline `code` included |
-| ![Android live custom action](assets/validation/33-android-live-custom-action.jpg) **33 Ã¢â‚¬â€ Live on Android:** Windows-authored inline script key appears and runs | |
+| ![Action builder editor](assets/validation/31-action-builder-editor.jpg) **31 — Action builder:** streaming keys, grouped Action list, custom action editor, Delete action | ![Export includes inline script](assets/validation/32-export-includes-inline-script.jpg) **32 — One-file export:** `custom_actions` with inline `code` included |
+| ![Android live custom action](assets/validation/33-android-live-custom-action.jpg) **33 — Live on Android:** Windows-authored inline script key appears and runs | |
 
 **What is and is not covered from the Stream Deck action reference:**
 
@@ -413,7 +413,7 @@ restores runnable actions.
   soundboard (play/stop sound), hardware/system controls (timer, brightness,
   sleep, show/hide virtual deck), custom image icons, press/hold/release or
   double-tap triggers, per-key parameters, third-party plugin/marketplace
-  actions, and an in-app Ã¢â‚¬Å“TestÃ¢â‚¬Â button or log viewer.
+  actions, and an in-app “Test” button or log viewer.
 
 **Notes and limits:**
 
@@ -429,11 +429,11 @@ restores runnable actions.
   and 18); remove them from the editor via **Delete action** if desired. The
   user's original `Placeholder` remains at slot 16 on both servers.
 - The exported bundle was saved from the UI to `target/ui-export-utf8.json` for
-  inspection. Revision trail: Editing Station rev 9 Ã¢â€ â€™ 10 Ã¢â€ â€™ 11 (script action +
-  profile) Ã¢â€ â€™ 13 (temporary Wait action + profile) Ã¢â€ â€™ 15 (Wait deleted) Ã¢â€ â€™ 16 Ã¢â€ â€™ 17
-  (user deleted Inline Script Demo) Ã¢â€ â€™ 18 Ã¢â€ â€™ 19 (user created/ran Open website) Ã¢â€ â€™
-  20 Ã¢â€ â€™ 21 (Hotkey recorder test action + profile) Ã¢â€ â€™ 22 Ã¢â€ â€™ 23 (Hotkey action
-  deleted; Open website preserved); Streaming Rig rev 1 Ã¢â€ â€™ 2 (import) Ã¢â€ â€™ 4
+  inspection. Revision trail: Editing Station rev 9 → 10 → 11 (script action +
+  profile) → 13 (temporary Wait action + profile) → 15 (Wait deleted) → 16 → 17
+  (user deleted Inline Script Demo) → 18 → 19 (user created/ran Open website) →
+  20 → 21 (Hotkey recorder test action + profile) → 22 → 23 (Hotkey action
+  deleted; Open website preserved); Streaming Rig rev 1 → 2 (import) → 4
   (multi-action + profile).
 - Config `[actions]`/`[[scripts]]` still need a server restart; app-authored
   actions compile and sync live (this closes the earlier catalog hot-reload gap
@@ -449,12 +449,12 @@ click **Save**; the Save click must not become part of the combination.
 
 - The **Key chord** field is now a button; clicking it opens a dedicated
   **Record hotkey** listening modal (nested above the profile editor) with a
-  pulsing *Listening for keysâ€¦* area, live modifier preview (`Ctrl + Shift + â€¦`),
+  pulsing *Listening for keys…* area, live modifier preview (`Ctrl + Shift + …`),
   captured chord preview (`Ctrl + Shift + F9` + canonical `ctrl+shift+f9`), and
   **Cancel** / **Save**.
 - Keys are captured from `keydown` with capture-phase listeners and mapped from
   `KeyboardEvent.code`/`key` to the app's chord vocabulary: letters, digits,
-  F1â€“F20, numpad, arrows, Space/Tab/Enter/Backspace/Delete, Home/End/Page,
+  F1–F20, numpad, arrows, Space/Tab/Enter/Backspace/Delete, Home/End/Page,
   CapsLock, punctuation, media keys, and volume keys. Browser shortcuts are
   suppressed while listening. Modifier-only input keeps Save disabled. Esc
   cancels the recorder without closing the profile editor.
@@ -464,20 +464,20 @@ click **Save**; the Save click must not become part of the combination.
   also be activated with Enter/Space after tabbing to it; those keys are ignored
   for capture.
 - Unsupported keys show an inline message and keep the previous capture. OS-level
-  combinations (Alt+Tab, Alt+F4, Win+L, Ctrl+Alt+Del, â€¦) are intercepted before
+  combinations (Alt+Tab, Alt+F4, Win+L, Ctrl+Alt+Del, …) are intercepted before
   the WebView sees them and cannot be recorded; the modal says so. Android needs
   a hardware keyboard for recording (the modal notes this).
 
 | Flow | Result | Evidence |
 |---|---|---|
-| Open recorder | âœ… Pass | Clicking **Key chord** opened **Record hotkey**; focus moved to the listening area; **Save** disabled until a key was captured; current `ctrl+shift+s` shown as context |
-| Modifier-only input | âœ… Pass | Holding Ctrl showed `Ctrl + â€¦` (listening preview) and kept **Save** disabled |
-| Capture combination | âœ… Pass | Ctrl+Shift+F9 produced `Ctrl + Shift + F9` / `ctrl+shift+f9`; Save enabled |
-| Save click excluded | âœ… Pass | Pressing Enter with the Save button as event target left the preview unchanged (`Ctrl + Shift + F9`); clicking Save closed the modal and the field showed only `Ctrl + Shift + F9` â€” no `enter`, `space`, or mouse tokens |
-| Esc cancels safely | âœ… Pass | With focus on the listening area, Esc closed only the recorder; the profile editor remained open and unsaved state intact |
-| Persisted/compiled chord | âœ… Pass | Saving the profile stored the Hotkey action with `steps[0].key = "ctrl+shift+f9"` and compiled it into the catalog (server rev 21); the temporary test action was then deleted (rev 23) |
-| Regression/cleanup | âœ… Pass | The user-created **Open website** action (slot 17, `https://google.com`) was preserved and executed via `open_url`; final Editing Station state has no recorder test artifacts |
-| Builds/tests | âœ… Pass | TypeScript/build green; Windows/Android rebuilt; Rust tests/format unchanged and green |
+| Open recorder | ✅ Pass | Clicking **Key chord** opened **Record hotkey**; focus moved to the listening area; **Save** disabled until a key was captured; current `ctrl+shift+s` shown as context |
+| Modifier-only input | ✅ Pass | Holding Ctrl showed `Ctrl + …` (listening preview) and kept **Save** disabled |
+| Capture combination | ✅ Pass | Ctrl+Shift+F9 produced `Ctrl + Shift + F9` / `ctrl+shift+f9`; Save enabled |
+| Save click excluded | ✅ Pass | Pressing Enter with the Save button as event target left the preview unchanged (`Ctrl + Shift + F9`); clicking Save closed the modal and the field showed only `Ctrl + Shift + F9` — no `enter`, `space`, or mouse tokens |
+| Esc cancels safely | ✅ Pass | With focus on the listening area, Esc closed only the recorder; the profile editor remained open and unsaved state intact |
+| Persisted/compiled chord | ✅ Pass | Saving the profile stored the Hotkey action with `steps[0].key = "ctrl+shift+f9"` and compiled it into the catalog (server rev 21); the temporary test action was then deleted (rev 23) |
+| Regression/cleanup | ✅ Pass | The user-created **Open website** action (slot 17, `https://google.com`) was preserved and executed via `open_url`; final Editing Station state has no recorder test artifacts |
+| Builds/tests | ✅ Pass | TypeScript/build green; Windows/Android rebuilt; Rust tests/format unchanged and green |
 
 ![Hotkey recorder](assets/validation/34-hotkey-recorder.jpg)
 

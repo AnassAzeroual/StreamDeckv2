@@ -1,4 +1,4 @@
-# StreamDeck v2 â€” Step-by-Step Build Roadmap
+# StreamDeck v2 — Step-by-Step Build Roadmap
 
 This is the implementation and validation sequence from the current working base
 to a reliable, fully validated cross-platform release. Each phase has concrete
@@ -11,7 +11,7 @@ Status legend: `[x]` done in this repository, `[~]` in progress/scaffold,
 
 ---
 
-## Phase 0 â€” Architecture and workspace foundation (this deliverable)
+## Phase 0 — Architecture and workspace foundation (this deliverable)
 
 **Goal:** a coherent, typed foundation and executable specifications that a team
 can build on without re-deciding fundamentals.
@@ -37,7 +37,7 @@ all architecture decisions have an owner and a testable contract.
 
 ---
 
-## Phase 1 â€” Low-level execution & transport libraries
+## Phase 1 — Low-level execution & transport libraries
 
 **Goal:** independently testable building blocks with no server/client coupling.
 
@@ -46,7 +46,7 @@ all architecture decisions have an owner and a testable contract.
 - [x] `streamdeck-script`: registry, interpreter resolution, preflight checks,
       process-tree execution, bounded capture, timeout/cancel, run results;
       5 unit + 21 integration tests (Python/PowerShell/sh/timeout tree-kill/cancel/cap).
-- [x] `streamdeck-discovery`: advertiser/browser/verify, TXT â†” type, address
+- [x] `streamdeck-discovery`: advertiser/browser/verify, TXT ↔ type, address
       merge, Wi-Fi-only filter; 12 tests + 2 ignored multicast loopback tests
       (pass with `--ignored --test-threads=1` on the dev host).
 - [x] `streamdeck-transport`: identity load/generate, pinned QUIC endpoints,
@@ -71,7 +71,7 @@ for Android (first tested in Phase 4); enigo Wayland limitations (documented).
 
 ---
 
-## Phase 2 â€” Action engine and PC server (desktop end-to-end)
+## Phase 2 — Action engine and PC server (desktop end-to-end)
 
 **Goal:** a PC server that discovers, pairs, authenticates, executes scripts/macros
 and streams state.
@@ -103,7 +103,7 @@ and streams state.
    reports actions/scripts/interpreter resolution; invalid config exits 2.
 2. [x] Loopback QUIC client (real TLS identity, engine, script runner) pairs,
    authenticates, receives `hello_accepted` + `snapshot`, executes fixture scripts,
-   observes final state â†’ `execution_finished`, toggle-only-on-success, dedupe,
+   observes final state → `execution_finished`, toggle-only-on-success, dedupe,
    reconnect/token persistence, and session replacement (`tests/loopback.rs`).
 3. [x] Duplicate `Execute` with the same `RequestId` does not run twice; fresh IDs
    obey concurrency policies (engine tests + loopback).
@@ -126,7 +126,7 @@ across test restarts (temp data dirs).
 
 ---
 
-## Phase 3 â€” Client core and Tauri UI (desktop + Android-ready)
+## Phase 3 — Client core and Tauri UI (desktop + Android-ready)
 
 **Goal:** the full phone UX wired to real server behavior.
 
@@ -158,13 +158,13 @@ across test restarts (temp data dirs).
 - [x] Protocol v2 real-time shared profiles: server-authoritative set +
       active profile persisted in `shared_profiles.json`; live broadcast; client
       bootstrap/cache update; UI "synced live" copy; offline CLI
-      `--import-profiles`; Windowsâ†”Android key/active sync validated on device.
+      `--import-profiles`; Windows↔Android key/active sync validated on device.
 - [x] Protocol v3 app-authored actions + inline scripts: Stream Deck-style
       grouped Action list/Create templates (inline script, multi-action, hotkey,
       text, website, application, wait, close, multimedia, switch profile);
       in-app script editor and dynamic multi-step builder; live compile/catalog
       swap; one-file export/import with code; action delete; validated on
-      Windows + Android (script run, live catalog sync, exportâ†’importâ†’execute,
+      Windows + Android (script run, live catalog sync, export→import→execute,
       multi-action, persisted restart). Config `[actions]` hot reload remains
       future work.
 - [x] Protocol v4 on-key countdown: server `ActionCountdown` events + snapshot
@@ -178,14 +178,14 @@ across test restarts (temp data dirs).
 
 **Acceptance / current status:**
 
-1. [x] Server protocol does the full pair â†’ connect â†’ execute â†’ state/feedback â†’
+1. [x] Server protocol does the full pair → connect → execute → state/feedback →
    reconnect flow against a real loopback client, and the React UI was exercised
    live from the S25 Ultra against two real servers. The desktop Tauri window
    itself was not visually launched (phone UI validated instead).
 2. [x] Profile tests cover store/cache validation, atomic writes, size caps,
    merge/replace, round-trip export/import, server shared-profile save/delete/
    activate/import/bootstrap, two-client broadcast, and offline mutation refusal;
-   UI import/export and editor key add are validated; real-time Windowsâ†”Android
+   UI import/export and editor key add are validated; real-time Windows↔Android
    sync is validated on device/desktop.
 3. [x] Client supervisor/state projection/reconnect logic is unit-tested (snapshot
    and delta ordering, revision handling, optimistic execute, stale-generation
@@ -204,7 +204,7 @@ against real server, not just mocks).
 
 ---
 
-## Phase 4 â€” Android build and S25 Ultra validation
+## Phase 4 — Android build and S25 Ultra validation
 
 **Goal:** a signed debug/release APK running on the target phone over real Wi-Fi.
 
@@ -219,13 +219,13 @@ against real server, not just mocks).
 - [x] Validate on device: mDNS discovery + foreground MulticastLock; API 37
       `ACCESS_LOCAL_NETWORK` prompt, grant, denial Toast/guidance, re-grant; PIN
       pairing + token reconnect; Python/PowerShell scripts; preflight and script
-      failure feedback; toggle active/inactive; 15 (3Ã—5), 32 (4Ã—8), 40 (5Ã—8)
+      failure feedback; toggle active/inactive; 15 (3×5), 32 (4×8), 40 (5×8)
       grids; profile export/import (SAF + fs); two-server one-tap switch;
       reconnect after server loss; background/resume lock lifecycle; volume
       macros via enigo.
 - [x] Pairing controls on device: fixed PIN (config + CLI override), no-PIN open
-      access, **Remove pairing** â†’ re-pair, server `--list-paired`/`--unpair
-      <uuid>` â†’ restart â†’ old token rejected â†’ PIN prompt, confirm dialogs, and
+      access, **Remove pairing** → re-pair, server `--list-paired`/`--unpair
+      <uuid>` → restart → old token rejected → PIN prompt, confirm dialogs, and
       the new **No PIN required** card state.
 - [x] Profile sync on device/desktop: Windows-added key migrated to Android;
       Android-added key appeared live on Windows; Windows-added key appeared live
@@ -253,14 +253,14 @@ background/resume. No app crash/ANR. Remaining: two physical PCs, DHCP/Wi-Fi
 roam, long soak/Doze, release AAB/keystore, on-device editor/custom layout and
 text macros. See [device-validation.md](./device-validation.md).
 
-**Risks:** Windowsâ†’Android ring build/toolchain and Gradle/JVM DNS environment
+**Risks:** Windows→Android ring build/toolchain and Gradle/JVM DNS environment
 (worked around and documented); Android 17 permission prompt now verified, but
 OEM/OS updates can change wording/behavior; multicast behavior on other Wi-Fi
 networks; background throttling/Doze; release signing not yet configured.
 
 ---
 
-## Phase 5 â€” Hardening, security, and UX polish
+## Phase 5 — Hardening, security, and UX polish
 
 - [ ] Pairing hardening: QR code (fingerprint + one-time code) and/or SPAKE2;
       PC approval verification; pairing audit log. Token encryption at rest
@@ -284,7 +284,7 @@ networks; background throttling/Doze; release signing not yet configured.
 - [ ] Stream Deck parity: folders/pages, multi-action switch, random action/key
       logic, soundboard, timer/brightness/sleep/show-hide, custom image icons,
       press/hold/release/double-tap triggers, per-key parameters, plugin model.
-- [ ] Performance: measure touchâ†’execute and stateâ†’render latency; tune grid
+- [ ] Performance: measure touch→execute and state→render latency; tune grid
       animation/re-render; keep control messages small; optional QUIC datagrams
       only if justified.
 - [ ] Robustness: fuzz/property tests for frames and profiles; clock injection
@@ -298,7 +298,7 @@ fuzzing clean; first-pair MITM mitigation decided and tested; UX review on devic
 
 ---
 
-## Phase 6 â€” Packaging, CI, and release
+## Phase 6 — Packaging, CI, and release
 
 - [ ] CI (GitHub Actions or equivalent): rustfmt/clippy, workspace tests, protocol
       binding drift check, frontend lint/typecheck/build; optional Android build
@@ -324,7 +324,7 @@ writing:
   implemented; shipped config and starter profiles are demo-free (the demo catalog lives only in apps/server/tests/fixtures/demo/ for tests).
 - **Libraries:** protocol (47+1 tests), input (23), script (5 unit + 21
   integration), discovery (12 + 2 ignored loopback), transport (13 + doctest),
-  engine (47) â€” all green on Windows; Linux `cargo check` was performed for
+  engine (47) — all green on Windows; Linux `cargo check` was performed for
   input/script by their owner; other crates are Rust-portable but only
   Windows-tested here.
 - **Server:** config/`--check`, identity/TLS, mDNS, QUIC sessions, Hello/Pair/
@@ -333,7 +333,7 @@ writing:
   `--list-paired`/`--unpair`, shared deck store (profiles + custom actions) +
   bootstrap/broadcast + `--import-profiles`, runtime custom-action compile and
   catalog broadcast, inline script execution, open-url/launch/switch-profile
-  system steps â€” 48 unit + 9 QUIC loopback + 1 console e2e tests green; mDNS
+  system steps — 48 unit + 9 QUIC loopback + 1 console e2e tests green; mDNS
   advertise test `#[ignore]` by default (passes with `--ignored` on the dev host).
 - **Client:** `streamdeck-client-core` (37 tests), Tauri shell with 23 typed
   commands + 7 events and committed bindings, React UI; `npm run build` and
@@ -367,22 +367,22 @@ writing:
 |---|---|---|---|---|
 | mDNS discover (same Wi-Fi) | required | required | required | required |
 | Pair PIN + approval, reconnect token | required | required | required | required |
-| Script (Python) + args/preflight | required | required | required | â€” |
-| PowerShell script | required | optional (pwsh) | optional (pwsh) | â€” |
-| Shell script | optional (Git Bash/WSL) | required | required | â€” |
-| Macro keys/mouse | required | X11 required; Wayland documented | required (Accessibility) | â€” |
-| Multi-action delays + fail-fast | required | required | required | â€” |
+| Script (Python) + args/preflight | required | required | required | — |
+| PowerShell script | required | optional (pwsh) | optional (pwsh) | — |
+| Shell script | optional (Git Bash/WSL) | required | required | — |
+| Macro keys/mouse | required | X11 required; Wayland documented | required (Accessibility) | — |
+| Multi-action delays + fail-fast | required | required | required | — |
 | Toggle active + success/error flash | required | required | required | required |
 | Multiple clients + shared state | required | required | required | required |
 | Multi-PC switching | required (two PCs/instances) | required | required | required |
 | DHCP/IP change, Wi-Fi drop/resume | required | required | required | required |
 | AP isolation/manual fallback | roadmap | roadmap | roadmap | roadmap |
-| Permission denial (Android 17) | â€” | â€” | â€” | required |
-| 16 KB page alignment | â€” | â€” | â€” | required |
+| Permission denial (Android 17) | — | — | — | required |
+| 16 KB page alignment | — | — | — | required |
 
 ## Definition of done for v1
 
-1. All Phase 0â€“4 acceptance checks pass; Phase 5 security essentials (QR/PAKE or
+1. All Phase 0–4 acceptance checks pass; Phase 5 security essentials (QR/PAKE or
    documented approval gate, token protection, revocation) decided/implemented.
 2. S25 Ultra can discover, pair, switch between at least two PCs, run script and
    macro actions, display active/running/success/error states, and import/export

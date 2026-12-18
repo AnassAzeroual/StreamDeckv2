@@ -1,4 +1,4 @@
-# StreamDeck v2 Ã¢â‚¬â€ Workspace, Crate Map, and Cargo Dependencies
+# StreamDeck v2 — Workspace, Crate Map, and Cargo Dependencies
 
 This document explains how the repository is organized, why each crate exists,
 and why each dependency/version was chosen. The manifests are the executable
@@ -11,53 +11,53 @@ npm on 2026-12-17 and are locked in `Cargo.lock` / `package-lock.json`.
 
 ```
 StreamDeckv2/
-Ã¢â€Å“Ã¢â€â‚¬ Cargo.toml                       # Workspace, shared versions/features/lints, release profile
-Ã¢â€Å“Ã¢â€â‚¬ Cargo.lock                       # Committed; reproducible builds + Android builds
-Ã¢â€Å“Ã¢â€â‚¬ rust-toolchain.toml              # Dev toolchain 1.98.1 (MSRV 1.95 in Cargo.toml)
-Ã¢â€Å“Ã¢â€â‚¬ rustfmt.toml, .editorconfig, .gitignore
-Ã¢â€Å“Ã¢â€â‚¬ LICENSE-MIT, LICENSE-APACHE       # Dual-licensed workspace
-Ã¢â€Å“Ã¢â€â‚¬ README.md                        # Overview + quickstart + delivery status
-Ã¢â€Å“Ã¢â€â‚¬ assets/
-Ã¢â€â€š  Ã¢â€â€Ã¢â€â‚¬ icon.png                      # Master app icon used to generate Tauri/Android icons
-Ã¢â€Å“Ã¢â€â‚¬ config/
-Ã¢â€â€š  Ã¢â€Å“Ã¢â€â‚¬ server.example.toml           # Complete annotated server config (no demo actions/scripts)
-Ã¢â€â€š  Ã¢â€â€Ã¢â€â‚¬ profiles/
-Ã¢â€â€š     Ã¢â€â€Ã¢â€â‚¬ starter.json               # Importable empty 15/32/40 layout presets (no demo keys)
-Ã¢â€Å“Ã¢â€â‚¬ scripts/
-Ã¢â€â€š  Ã¢â€â€Ã¢â€â‚¬ README.md                     # Your server-owned scripts folder (starts empty)
-Ã¢â€Å“Ã¢â€â‚¬ crates/
-Ã¢â€â€š  Ã¢â€Å“Ã¢â€â‚¬ streamdeck-protocol/          # Pure shared domain + wire + profile + mDNS TXT types
-Ã¢â€â€š  Ã¢â€Å“Ã¢â€â‚¬ streamdeck-discovery/         # mdns-sd advertiser + browser wrapper
-Ã¢â€â€š  Ã¢â€Å“Ã¢â€â‚¬ streamdeck-transport/         # TLS identity, pinned QUIC endpoints, frame I/O
-Ã¢â€â€š  Ã¢â€Å“Ã¢â€â‚¬ streamdeck-input/             # Typed macro DSL + enigo worker thread
-Ã¢â€â€š  Ã¢â€Å“Ã¢â€â‚¬ streamdeck-script/            # Script config, preflight checks, process runner
-Ã¢â€â€š  Ã¢â€Å“Ã¢â€â‚¬ streamdeck-engine/            # Actions, state, concurrency, execution
-Ã¢â€â€š  Ã¢â€â€Ã¢â€â‚¬ streamdeck-client-core/       # Discovery cache, connection supervisor, profiles, state projection
-Ã¢â€â€š     Ã¢â€â€Ã¢â€â‚¬ starter_profiles.json      # Copy of config/profiles/starter.json (seeded first-run presets)
-Ã¢â€Å“Ã¢â€â‚¬ apps/
-Ã¢â€â€š  Ã¢â€Å“Ã¢â€â‚¬ server/                       # Binary: streamdeck-server
-Ã¢â€â€š  Ã¢â€â€š  Ã¢â€Å“Ã¢â€â‚¬ Cargo.toml
-Ã¢â€â€š  Ã¢â€â€š  Ã¢â€Å“Ã¢â€â‚¬ src/                       # CLI, config, data, pairing, sessions, runtime, exec, logging
-Ã¢â€â€š  Ã¢â€â€š  Ã¢â€â€Ã¢â€â‚¬ tests/                     # QUIC loopback + console e2e; fixtures/demo holds test-only demo scripts/actions
-Ã¢â€â€š  Ã¢â€â€Ã¢â€â‚¬ client/                       # Android/desktop Tauri app
-Ã¢â€â€š     Ã¢â€Å“Ã¢â€â‚¬ package.json, package-lock.json, vite.config.ts, tsconfig*.json, index.html
-Ã¢â€â€š     Ã¢â€Å“Ã¢â€â‚¬ src/                       # React + TypeScript UI, generated bindings.ts
-Ã¢â€â€š     Ã¢â€â€Ã¢â€â‚¬ src-tauri/                 # Tauri shell: Cargo.toml, tauri.conf.json, capabilities, icons, src/
-Ã¢â€â€š        Ã¢â€Å“Ã¢â€â‚¬ android-overlay/        # Source-of-truth Manifest + MainActivity (permissions/MulticastLock)
-Ã¢â€â€š        Ã¢â€â€Ã¢â€â‚¬ gen/android/            # Generated Tauri Android project (targetSdk 37); keep in version control
-Ã¢â€Å“Ã¢â€â‚¬ tools/                           # generate_icon.py
-Ã¢â€Å“Ã¢â€â‚¬ docs/
-Ã¢â€â€š  Ã¢â€Å“Ã¢â€â‚¬ architecture.md               # System design, flows, security, testing, limitations
-Ã¢â€â€š  Ã¢â€Å“Ã¢â€â‚¬ protocol.md                   # Wire protocol + profile schema
-Ã¢â€â€š  Ã¢â€Å“Ã¢â€â‚¬ configuration.md              # Server TOML, actions, macros, scripts, preflight, CLI
-Ã¢â€â€š  Ã¢â€Å“Ã¢â€â‚¬ workspace.md                  # This document
-Ã¢â€â€š  Ã¢â€Å“Ã¢â€â‚¬ roadmap.md                    # Step-by-step build phases + acceptance criteria
-Ã¢â€â€š  Ã¢â€Å“Ã¢â€â‚¬ android-setup.md              # Android toolchain, permissions, build/run, device checks
-Ã¢â€â€š  Ã¢â€Å“Ã¢â€â‚¬ device-validation.md          # 2026-12-17 S25 Ultra / Android 17 validation report
-Ã¢â€â€š  Ã¢â€Å“Ã¢â€â‚¬ assets/validation/            # Screenshots referenced by the validation report
-Ã¢â€â€š  Ã¢â€Å“Ã¢â€â‚¬ adr/                          # Decision records (Tauri, QUIC/UDP, trust split, security, typing)
-Ã¢â€â€š  Ã¢â€â€Ã¢â€â‚¬ research/                     # Verified crate research and API pitfalls
-Ã¢â€â€Ã¢â€â‚¬ .github/ (roadmap)               # CI: workspace checks, frontend build, optional Android build
+├─ Cargo.toml                       # Workspace, shared versions/features/lints, release profile
+├─ Cargo.lock                       # Committed; reproducible builds + Android builds
+├─ rust-toolchain.toml              # Dev toolchain 1.98.1 (MSRV 1.95 in Cargo.toml)
+├─ rustfmt.toml, .editorconfig, .gitignore
+├─ LICENSE-MIT, LICENSE-APACHE       # Dual-licensed workspace
+├─ README.md                        # Overview + quickstart + delivery status
+├─ assets/
+│  └─ icon.png                      # Master app icon used to generate Tauri/Android icons
+├─ config/
+│  ├─ server.example.toml           # Complete annotated server config (no demo actions/scripts)
+│  └─ profiles/
+│     └─ starter.json               # Importable empty 15/32/40 layout presets (no demo keys)
+├─ scripts/
+│  └─ README.md                     # Your server-owned scripts folder (starts empty)
+├─ crates/
+│  ├─ streamdeck-protocol/          # Pure shared domain + wire + profile + mDNS TXT types
+│  ├─ streamdeck-discovery/         # mdns-sd advertiser + browser wrapper
+│  ├─ streamdeck-transport/         # TLS identity, pinned QUIC endpoints, frame I/O
+│  ├─ streamdeck-input/             # Typed macro DSL + enigo worker thread
+│  ├─ streamdeck-script/            # Script config, preflight checks, process runner
+│  ├─ streamdeck-engine/            # Actions, state, concurrency, execution
+│  └─ streamdeck-client-core/       # Discovery cache, connection supervisor, profiles, state projection
+│     └─ starter_profiles.json      # Copy of config/profiles/starter.json (seeded first-run presets)
+├─ apps/
+│  ├─ server/                       # Binary: streamdeck-server
+│  │  ├─ Cargo.toml
+│  │  ├─ src/                       # CLI, config, data, pairing, sessions, runtime, exec, logging
+│  │  └─ tests/                     # QUIC loopback + console e2e; fixtures/demo holds test-only demo scripts/actions
+│  └─ client/                       # Android/desktop Tauri app
+│     ├─ package.json, package-lock.json, vite.config.ts, tsconfig*.json, index.html
+│     ├─ src/                       # React + TypeScript UI, generated bindings.ts
+│     └─ src-tauri/                 # Tauri shell: Cargo.toml, tauri.conf.json, capabilities, icons, src/
+│        ├─ android-overlay/        # Source-of-truth Manifest + MainActivity (permissions/MulticastLock)
+│        └─ gen/android/            # Generated Tauri Android project (targetSdk 37); keep in version control
+├─ tools/                           # generate_icon.py
+├─ docs/
+│  ├─ architecture.md               # System design, flows, security, testing, limitations
+│  ├─ protocol.md                   # Wire protocol + profile schema
+│  ├─ configuration.md              # Server TOML, actions, macros, scripts, preflight, CLI
+│  ├─ workspace.md                  # This document
+│  ├─ roadmap.md                    # Step-by-step build phases + acceptance criteria
+│  ├─ android-setup.md              # Android toolchain, permissions, build/run, device checks
+│  ├─ device-validation.md          # 2026-12-17 S25 Ultra / Android 17 validation report
+│  ├─ assets/validation/            # Screenshots referenced by the validation report
+│  ├─ adr/                          # Decision records (Tauri, QUIC/UDP, trust split, security, typing)
+│  └─ research/                     # Verified crate research and API pitfalls
+└─ .github/ (roadmap)               # CI: workspace checks, frontend build, optional Android build
 ```
 
 Generated/build artifacts (`target/`, `node_modules/`, `dist/`, `gen/schemas/`,
@@ -122,7 +122,7 @@ Rules:
 | Crate | Kind | Responsibility | Key deps |
 |---|---|---|---|
 | `streamdeck-protocol` | lib | IDs, validated names/colors, icons, action catalog/state, request/reply/event wire types, frame codec, profile bundle, mDNS TXT schema + naming helpers | serde, serde_json, uuid, thiserror, hex |
-| `streamdeck-discovery` | lib | Advertise/browse `_streamdeck._udp.local.`, TXT Ã¢â€ â€ `DiscoveryTxt`, address merge, verify, Android Wi-Fi interface filter | mdns-sd, tokio, tracing |
+| `streamdeck-discovery` | lib | Advertise/browse `_streamdeck._udp.local.`, TXT ↔ `DiscoveryTxt`, address merge, verify, Android Wi-Fi interface filter | mdns-sd, tokio, tracing |
 | `streamdeck-transport` | lib | Persisted self-signed TLS identity, pinned cert verifier, QUIC server/client endpoints, keepalive/idle config, async frame read/write; `server`/`client` features | quinn, rustls, rcgen (server), sha2, tokio |
 | `streamdeck-input` | lib | Typed key/chord/mouse macro DSL, validation, enigo mapping, single-thread atomic input worker, health/cancellation | enigo, tokio, tokio-util, serde |
 | `streamdeck-script` | lib | Script registry/validation, interpreter resolution, preflight checks, process-tree-safe execution, bounded capture, timeout/cancel | process-wrap, which, tokio, tokio-util, serde, windows (Win only) |
@@ -335,7 +335,7 @@ npm run tauri android build -- --apk --target aarch64
   permissions, pairing controls, real-time profile sync with the Windows client,
   and protocol-v3 app-authored actions/inline scripts (created in the Windows
   editor, executed from Android, exported/imported with source, multi-action and
-  delete). See [android-setup.md Ã‚Â§ Verification](./android-setup.md#verification)
+  delete). See [android-setup.md § Verification](./android-setup.md#verification)
   and [device-validation.md](./device-validation.md) for the JVM-DNS env workaround
   and full results.
 
@@ -367,7 +367,7 @@ npm run tauri android build -- --apk --target aarch64
   `todo` warn; `missing_docs` warn in libraries. `cargo clippy --workspace` is
   recommended before merging.
 
-### 5.2 Typed IPC (Rust Ã¢â€ â€ TypeScript)
+### 5.2 Typed IPC (Rust ↔ TypeScript)
 
 - The Tauri shell defines narrow `Serialize + Deserialize + specta::Type` DTOs:
   IDs as strings, plain enums, view models for servers/actions/keys/profiles/
@@ -380,7 +380,7 @@ npm run tauri android build -- --apk --target aarch64
   `#[derive(Event)]`. Initial state is fetched via commands, deltas via events.
   Events emitted before the UI subscribes are covered by the initial snapshot.
 - **Secrets boundary:** pairing tokens, PINs (after input), TLS private keys, and
-  script details never appear in DTOs/events. PIN entry goes UI Ã¢â€ â€™ command Ã¢â€ â€™ core;
+  script details never appear in DTOs/events. PIN entry goes UI → command → core;
   token acquisition/storage is core-only.
 - The WebView cannot open raw sockets; all networking is client-core. Capabilities
   grant only `core:default`, `dialog`, and the fs read/write permissions used for
