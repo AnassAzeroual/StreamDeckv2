@@ -1314,8 +1314,9 @@ download).
 | `StreamDeck-0.1.0-windows-x64-client.exe` | 15.5 MB | Windows desktop client (unsigned; SmartScreen → More info → Run anyway). |
 | `StreamDeck-Server-0.1.0-windows-x64.exe` | 8.2 MB | Windows PC server (unsigned). |
 | `StreamDeck-0.1.0-android.apk` | 11.5 MB | arm64-v8a **release-optimized** APK built with `npm run android:apk`, zipaligned, signed with the Android debug key (v2+v3 signature) for sideloading. |
-| `StreamDeck-0.1.0-macos-universal.dmg` | — | Built by the `.github/workflows/release-macos.yml` workflow on a macOS runner; attached to the release when the run completes (see below). |
+| `StreamDeck-0.1.0-macos-universal.dmg` | 9.1 MB | Universal (Apple Silicon + Intel) DMG built by the `.github/workflows/release-macos.yml` workflow; run 50213262324 succeeded and attached it. Unsigned/ad-hoc; runtime not device-validated. |
 | `SHA256SUMS.txt` | 310 B | SHA-256 for the Windows client/server and Android APK. |
+| `StreamDeck-0.1.0-macos-universal.dmg.sha256` | 91 B | SHA-256 for the macOS DMG (`629ba263…6095`). |
 
 Android APK verified:
 - `aapt2 dump badging`: `com.streamdeck.client`, versionName `0.1.0`, minSdk
@@ -1340,9 +1341,13 @@ Android APK verified:
 **macOS:** Tauri cannot cross-build a `.app`/`.dmg` from Windows, so the
 macOS artifact is produced by the committed `release-macos.yml` GitHub Actions
 workflow (manual `workflow_dispatch` with the release tag; universal
-`aarch64` + `x86_64`, DMG, checksum, uploads to the release). **Workflow
-status at handoff: see the note below.** Linux has no prebuilt artifact; build
-from source.
+`aarch64` + `x86_64`, DMG, checksum, uploads to the release). The workflow run
+[50213262324](https://github.com/AnassAzeroual/StreamDeckv2/actions/runs/50213262324)
+completed successfully (build universal DMG, collect DMG + checksum, upload
+artifact, attach to release), attaching the DMG and `.dmg.sha256`.
+Checksum: `629ba263a249b0ca781252b8b959f785efe7fa080f57804fd4ca25bd619a6095`.
+The DMG is unsigned/ad-hoc and was **not runtime-tested on a Mac**; Linux has no
+prebuilt artifact (build from source).
 
 **Release notes / limitations:** both Windows binaries are unsigned; the
 Android APK is debug-key signed and arm64-only; the macOS DMG is unsigned/ad-hoc

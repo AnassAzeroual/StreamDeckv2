@@ -27,11 +27,11 @@ Prebuilt downloads are attached to the latest GitHub Release:
 |---|---|---|
 | **Windows x64** | `StreamDeck-<version>-windows-x64-client.exe` and `StreamDeck-Server-<version>-windows-x64.exe` | Unsigned builds: SmartScreen may ask for **More info → Run anyway**. Start the server first (copy [`config/server.example.toml`](config/server.example.toml), allow UDP 41920 + 5353 on Private networks), then launch the client. |
 | **Android** | `StreamDeck-<version>-android.apk` | Debug-signed universal APK (arm64 + others); allow install from unknown sources. On Android 17+ allow **Nearby devices** for discovery. |
-| **macOS** | `StreamDeck-<version>-macos-universal.dmg` | Built by the macOS GitHub Actions workflow (`release-macos.yml`); unsigned/ad-hoc — right-click → **Open** (or `xattr -dr com.apple.quarantine /Applications/StreamDeck.app`) and grant **Accessibility** to the app. |
+| **macOS** | `StreamDeck-<version>-macos-universal.dmg` | Universal (Apple Silicon + Intel), attached by the `release-macos.yml` GitHub Actions workflow and checksummed by a matching `.dmg.sha256`. Unsigned/ad-hoc — right-click → **Open** (or `xattr -dr com.apple.quarantine /Applications/StreamDeck.app`) and grant **Accessibility** to the app. Runtime not device-validated on macOS. |
 | **Linux** | build from source | See [docs/configuration.md](docs/configuration.md) and the quickstart below. |
 
-Each release also includes `SHA256SUMS.txt`. Server, Windows client and Android
-APK are built from the same tag and speak **protocol v6**; download matching
+Each release also includes `SHA256SUMS.txt` and a macOS `.dmg.sha256`. Server,
+Windows client, Android APK and macOS DMG speak **protocol v6**; download matching
 versions together. This repository is private, so sign in to GitHub to download.
 
 ---
