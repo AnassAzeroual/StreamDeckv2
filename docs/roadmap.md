@@ -81,7 +81,7 @@ and streams state.
       sequential steps/delays; toggle on success; cancellation; final state before
       `execution_finished`; event broadcast; wait countdown start/end and snapshot remaining; 47 tests with fake/real executors.
 - [x] Server config: TOML schema, defaults, `--check`, path/action/script
-      validation, sample config/scripts (16 actions, 9 scripts).
+      validation, clean sample config (0 demo actions/scripts; the 16-action/9-script demo catalog lives under apps/server/tests/fixtures/demo/ for tests).
 - [x] Identity/data: UUID, TLS cert/key/identity.txt, paired clients (hashed
       tokens), atomic writes, permissions.
 - [x] Auth/pairing: PIN rotation/TTL/attempts, console approval/auto, token
@@ -102,7 +102,7 @@ and streams state.
 1. [x] `streamdeck-server --check --config config/server.example.toml` exits 0 and
    reports actions/scripts/interpreter resolution; invalid config exits 2.
 2. [x] Loopback QUIC client (real TLS identity, engine, script runner) pairs,
-   authenticates, receives `hello_accepted` + `snapshot`, executes demo scripts,
+   authenticates, receives `hello_accepted` + `snapshot`, executes fixture scripts,
    observes final state â†’ `execution_finished`, toggle-only-on-success, dedupe,
    reconnect/token persistence, and session replacement (`tests/loopback.rs`).
 3. [x] Duplicate `Execute` with the same `RequestId` does not run twice; fresh IDs
@@ -239,7 +239,7 @@ against real server, not just mocks).
       catalog removal; restarted server and confirmed custom actions still run.
 - [~] Remaining device checks: two physical PCs; DHCP/IP change and Wi-Fi
       drop/roam; 16 KB-page hardware (phone reports 4 KB pages); long soak/Doze;
-      profile editor/custom layout save; `multi.demo`/text macros. Touch targets,
+      profile editor/custom layout save; multi-action/text macros. Touch targets,
       safe areas, edge-to-edge, keyboard handling, and back behavior looked good
       in the captured flows; screen-keep-on is not implemented.
 - [ ] Release signing (keystore outside repo), AAB build, smoke test.
@@ -321,7 +321,7 @@ See [README.md](../README.md#delivery-status) for the quick table. At the time o
 writing:
 
 - **Architecture, protocol, workspace, ADRs, research, config/profile samples:**
-  implemented and cross-checked (`tools/check_samples.py`).
+  implemented; shipped config and starter profiles are demo-free (the demo catalog lives only in apps/server/tests/fixtures/demo/ for tests).
 - **Libraries:** protocol (47+1 tests), input (23), script (5 unit + 21
   integration), discovery (12 + 2 ignored loopback), transport (13 + doctest),
   engine (47) â€” all green on Windows; Linux `cargo check` was performed for
@@ -333,7 +333,7 @@ writing:
   `--list-paired`/`--unpair`, shared deck store (profiles + custom actions) +
   bootstrap/broadcast + `--import-profiles`, runtime custom-action compile and
   catalog broadcast, inline script execution, open-url/launch/switch-profile
-  system steps â€” 45 unit + 8 QUIC loopback + 1 console e2e tests green; mDNS
+  system steps â€” 46 unit + 8 QUIC loopback + 1 console e2e tests green; mDNS
   advertise test `#[ignore]` by default (passes with `--ignored` on the dev host).
 - **Client:** `streamdeck-client-core` (37 tests), Tauri shell with 23 typed
   commands + 7 events and committed bindings, React UI; `npm run build` and
@@ -353,7 +353,7 @@ writing:
   Native library verified 16 KB-aligned. Details and screenshots:
   [device-validation.md](./device-validation.md).
 - **Not yet validated:** two physically separate PCs; DHCP/IP change and Wi-Fi
-  drop/roam; a 16 KB-page device; long soak/Doze; `multi.demo`/text macros;
+  drop/roam; a 16 KB-page device; long soak/Doze; multi-action/text macros;
   folders/pages/press modes/plugin actions; config action-catalog hot reload;
   release signing/AAB.
 - **Remaining phases:** Phase 4 leftovers (above), Phase 5 hardening (QR/PAKE,

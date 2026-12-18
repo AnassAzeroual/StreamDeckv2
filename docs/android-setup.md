@@ -229,7 +229,7 @@ version**:
   it carries the manifest/MainActivity overlay and Gradle targetSdk 37.
 - `apps/client/src-tauri/android-overlay/**` â€” source-of-truth copies for regenerating `gen/android`.
 - `crates/streamdeck-client-core/**` (including the embedded `starter_profiles.json`, a copy of
-  `config/profiles/starter.json`).
+  `config/profiles/starter.json` — empty 15/32/40 layout presets, no demo keys).
 - Do not commit build outputs, keystores, `*.pem`/`*.key`, `node_modules`, `dist`, `target`,
   `src-tauri/gen/schemas`.
 
@@ -317,7 +317,7 @@ Not run / not verified in this session:
 - Two physically separate PCs; DHCP/IP change and Wi-Fi drop/roam while connected.
 - A 16 KB-page device (the S25 Ultra reports 4 KB pages; alignment is statically verified).
 - The Windows desktop client exe was **built and launched** (window/responsiveness verified) but not screenshot-reviewed; the phone UI was fully exercised.
-- On-device profile editor/custom-layout save, profile replace mode, cancel-pairing flow, `multi.demo`/text
+- On-device profile editor/custom-layout save, profile replace mode, cancel-pairing flow, multi-action/text
   macros (avoided to not inject input into the desktop), and `Control 40` interactions beyond layout rendering.
 - Long soak/Doze/process-death behavior, background execution beyond pause/resume, and battery profiling.
 - Release signing/keystore, Play AAB upload, and app-store metadata.
@@ -369,4 +369,5 @@ Not run / not verified in this session:
   placeholders as â€œbound keysâ€; SAF may report `0 octets` metadata for a freshly saved export while the file is
   complete and importable.
 - `starter_profiles.json` is a copy of the root `config/profiles/starter.json` (embedded so first launch works
-  offline); if the root starter bundle changes, update the copy to keep first-launch decks in sync.
+  offline); it now contains empty 15/32/40 layout presets with no demo keys. If the root starter bundle changes,
+  update the copy to keep first-launch decks in sync.

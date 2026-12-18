@@ -20,11 +20,11 @@ StreamDeckv2/
 Ã¢â€Å“Ã¢â€â‚¬ assets/
 Ã¢â€â€š  Ã¢â€â€Ã¢â€â‚¬ icon.png                      # Master app icon used to generate Tauri/Android icons
 Ã¢â€Å“Ã¢â€â‚¬ config/
-Ã¢â€â€š  Ã¢â€Å“Ã¢â€â‚¬ server.example.toml           # Complete annotated server config (actions + scripts)
+Ã¢â€â€š  Ã¢â€Å“Ã¢â€â‚¬ server.example.toml           # Complete annotated server config (no demo actions/scripts)
 Ã¢â€â€š  Ã¢â€â€Ã¢â€â‚¬ profiles/
-Ã¢â€â€š     Ã¢â€â€Ã¢â€â‚¬ starter.json               # Importable ProfileBundle (15/32/40-key layouts)
+Ã¢â€â€š     Ã¢â€â€Ã¢â€â‚¬ starter.json               # Importable empty 15/32/40 layout presets (no demo keys)
 Ã¢â€Å“Ã¢â€â‚¬ scripts/
-Ã¢â€â€š  Ã¢â€â€Ã¢â€â‚¬ examples/                     # Demo Python / PowerShell / sh / failure scripts
+Ã¢â€â€š  Ã¢â€â€Ã¢â€â‚¬ README.md                     # Your server-owned scripts folder (starts empty)
 Ã¢â€Å“Ã¢â€â‚¬ crates/
 Ã¢â€â€š  Ã¢â€Å“Ã¢â€â‚¬ streamdeck-protocol/          # Pure shared domain + wire + profile + mDNS TXT types
 Ã¢â€â€š  Ã¢â€Å“Ã¢â€â‚¬ streamdeck-discovery/         # mdns-sd advertiser + browser wrapper
@@ -38,14 +38,14 @@ StreamDeckv2/
 Ã¢â€â€š  Ã¢â€Å“Ã¢â€â‚¬ server/                       # Binary: streamdeck-server
 Ã¢â€â€š  Ã¢â€â€š  Ã¢â€Å“Ã¢â€â‚¬ Cargo.toml
 Ã¢â€â€š  Ã¢â€â€š  Ã¢â€Å“Ã¢â€â‚¬ src/                       # CLI, config, data, pairing, sessions, runtime, exec, logging
-Ã¢â€â€š  Ã¢â€â€š  Ã¢â€â€Ã¢â€â‚¬ tests/                     # QUIC loopback + console-approval e2e
+Ã¢â€â€š  Ã¢â€â€š  Ã¢â€â€Ã¢â€â‚¬ tests/                     # QUIC loopback + console e2e; fixtures/demo holds test-only demo scripts/actions
 Ã¢â€â€š  Ã¢â€â€Ã¢â€â‚¬ client/                       # Android/desktop Tauri app
 Ã¢â€â€š     Ã¢â€Å“Ã¢â€â‚¬ package.json, package-lock.json, vite.config.ts, tsconfig*.json, index.html
 Ã¢â€â€š     Ã¢â€Å“Ã¢â€â‚¬ src/                       # React + TypeScript UI, generated bindings.ts
 Ã¢â€â€š     Ã¢â€â€Ã¢â€â‚¬ src-tauri/                 # Tauri shell: Cargo.toml, tauri.conf.json, capabilities, icons, src/
 Ã¢â€â€š        Ã¢â€Å“Ã¢â€â‚¬ android-overlay/        # Source-of-truth Manifest + MainActivity (permissions/MulticastLock)
 Ã¢â€â€š        Ã¢â€â€Ã¢â€â‚¬ gen/android/            # Generated Tauri Android project (targetSdk 37); keep in version control
-Ã¢â€Å“Ã¢â€â‚¬ tools/                           # generate_icon.py, generate_starter_profiles.py, check_samples.py
+Ã¢â€Å“Ã¢â€â‚¬ tools/                           # generate_icon.py
 Ã¢â€Å“Ã¢â€â‚¬ docs/
 Ã¢â€â€š  Ã¢â€Å“Ã¢â€â‚¬ architecture.md               # System design, flows, security, testing, limitations
 Ã¢â€â€š  Ã¢â€Å“Ã¢â€â‚¬ protocol.md                   # Wire protocol + profile schema
@@ -467,7 +467,7 @@ npm run tauri android build -- --apk --target aarch64
   `ClientCore`, `ClientEvent`/
   `CoreSnapshot`. 37 tests.
 - `apps/server`: `streamdeck-server` binary; config, data, pairing, profiles,
-  deck compiler, session, runtime, exec, system, logging, app-list modules; 45 unit + 8
+  deck compiler, session, runtime, exec, system, logging, app-list modules; 46 unit + 8
   loopback + 1 console e2e tests (`tests/loopback.rs`, `tests/console_e2e.rs`;
   mDNS advertise test ignored). Shared deck lives in
   `<data>/shared_profiles.json`; inline scripts materialize under

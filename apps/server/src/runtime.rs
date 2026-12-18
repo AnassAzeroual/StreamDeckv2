@@ -1121,11 +1121,12 @@ mod tests {
     use std::path::Path;
 
     fn repo_config() -> PathBuf {
+        // Test fixture with the 16 fixture actions / 9 fixture scripts.
         Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("..")
-            .join("..")
-            .join("config")
-            .join("server.example.toml")
+            .join("tests")
+            .join("fixtures")
+            .join("demo")
+            .join("server.toml")
     }
 
     #[test]

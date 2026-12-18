@@ -27,40 +27,12 @@ fn starter_bundle_is_valid() {
         assert_eq!(profile.name.as_str(), name);
         assert_eq!(profile.layout.columns(), columns);
         assert_eq!(profile.layout.rows(), rows);
-        assert_eq!(profile.keys.len(), profile.layout.slot_count());
+        // Clean starter presets: layouts only, no demo keys/actions.
         assert!(
-            profile
-                .keys
-                .iter()
-                .any(|binding| binding.action_id.is_some())
+            profile.keys.is_empty(),
+            "starter profiles must not bind demo actions"
         );
     }
-
-    // 15-key profile binds 15 actions; 32/40 include demo.fail plus placeholders.
-    assert_eq!(
-        bundle.profiles[0]
-            .keys
-            .iter()
-            .filter(|binding| binding.action_id.is_some())
-            .count(),
-        15
-    );
-    assert_eq!(
-        bundle.profiles[1]
-            .keys
-            .iter()
-            .filter(|binding| binding.action_id.is_some())
-            .count(),
-        16
-    );
-    assert_eq!(
-        bundle.profiles[2]
-            .keys
-            .iter()
-            .filter(|binding| binding.action_id.is_some())
-            .count(),
-        16
-    );
 
     // Export must round-trip without validation drift.
     let exported = bundle.to_json_pretty().expect("re-export starter bundle");

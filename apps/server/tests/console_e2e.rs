@@ -136,7 +136,15 @@ impl LineReader {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn binary_console_approval_pair_execute_and_logs() {
     let repo = repo_root();
-    let scripts = repo.join("scripts").to_string_lossy().replace('\\', "/");
+    let scripts = repo
+        .join("apps")
+        .join("server")
+        .join("tests")
+        .join("fixtures")
+        .join("demo")
+        .join("scripts")
+        .to_string_lossy()
+        .replace('\\', "/");
     let data_dir = temp_dir("data");
     let config_dir = temp_dir("config");
     std::fs::create_dir_all(&config_dir).expect("config dir");

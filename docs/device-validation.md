@@ -15,26 +15,23 @@ profile, server persistence), and the protocol-v3 **app-authored actions /
 inline scripts** pass (in-app script editor, live catalog sync, one-file
 export/import restoring runnable actions, multi-action, delete). No app crash,
 ANR, or protocol desync was observed. At handoff the Android and Windows clients
-are both connected to **Editing Station** and show the same Streaming 15 deck
-(5×8, 21 keys: the 15 demo actions, the user's original Placeholder, the
-user-created Open website at slot 17, Mute at slot 18, the **Level 1** folder key
-at slot 19, **Android Studio** (an installed-application Launch action) at slot
-20, and **My Script Hello** at slot 21). Level 1 contains Open website
-and the nested **Folder 2**; Folder 2 is two levels deep and shows fixed **Back**
-(cell 1) and **Home** (cell 2), where Home returns to the root deck. The editor
-supports hold-drag move/swap of keys with mouse and touch. **My Script Hello** is
-an inline **bash** action (`echo "Hello, World!"`, `sleep 3`); it runs through Git
-for Windows' bash, exits 0, and opens a visible Git Bash console at run start
-showing waiting status, the transcript and exit code. The **Open application /
-file** step now has an installed-app picker: the PC reported **121 applications**
-(Start-menu exes + packaged apps), search and selection filled target/args, and a
-chosen app launched successfully from a temporary key. Picking an app now also
-renames the action/key after the app: re-picking Android Studio renamed the
-user's key from **Open application** to **Android Studio**. Protocol-v4
-countdowns, protocol-v5 folders, hotkey recording, wait-before delays, key
-counts, drag/drop, nested Home, the bash console, the application picker, and
-app-name-on-key were validated on Windows; the Android APK was rebuilt with the
-same UI and connected.
+are both connected to **Editing Station** and show the clean Streaming 15 deck
+(5×8, **6 keys**, `6 / 40 keys`): the user's Placeholder, Open website, Mute,
+**Level 1** folder, **Android Studio** and **My Script Hello**. All demo actions,
+demo scripts, demo keys and the demo-only Streaming Rig server have been removed
+(the shipped config has 0 actions/0 scripts; profiles are Streaming 15, Level 1
+and Folder 2; all six user custom actions are intact). Level 1 contains Open
+website and the nested **Folder 2**; Folder 2 is two levels deep and shows fixed
+**Back** (cell 1) and **Home** (cell 2), where Home returns to the root deck. The
+editor supports hold-drag move/swap of keys with mouse and touch. **My Script
+Hello** is an inline **bash** action (`echo "Hello, World!"`, `sleep 3`); it runs
+through Git for Windows' bash, exits 0, and opens a visible Git Bash console at
+run start. The **Open application / file** step has a searchable installed-app
+picker (121 applications reported by the PC), and picking an app renames the
+action/key after it (Android Studio). Protocol-v4 countdowns, protocol-v5
+folders, hotkey recording, wait-before delays, key counts, drag/drop, nested Home,
+the bash console, the application picker, app-name-on-key, and demo removal were
+validated on Windows and Android.
 
 ## Environment
 
@@ -1007,6 +1004,69 @@ app name will be the name used on the key."
   (it does not rename other steps).
 - App icons are unchanged; only the key text/name follows the selected app.
 
+## Follow-up: demo content removed (2026-12-18)
+
+**Request:** "remove all demo actions script or keys, no demo needed anymore."
+
+**What was removed:**
+
+- **Demo catalog/actions:** the 16 built-in demo actions (`mic.toggle`,
+  `obs.record.toggle`, `obs.replay.save`, `scene.next`, `brb.toggle`,
+  `volume.down`, `volume.up`, `media.play_pause`, `macro.copy`, `macro.paste`,
+  `macro.text`, `demo.python`, `demo.powershell`, `demo.shell`, `multi.demo`,
+  `demo.fail`) and their 9 demo scripts are no longer part of the shipped config
+  or action list. `config/server.example.toml` now ships with **0 actions and 0
+  scripts**; the local Editing Station config was cleaned the same way.
+- **Demo scripts:** `scripts/examples/` was removed; the folder is now an empty
+  user-scripts location documented by `scripts/README.md`. The demo scripts were
+  moved to `apps/server/tests/fixtures/demo/` and are used **only by automated
+  tests** (never installed/advertised by a normal server). `tools/check_samples.py`
+  and `tools/generate_starter_profiles.py` were removed with them.
+- **Demo profiles/keys in the live deck:** Streaming 15's 15 demo keys were
+  removed; the **Studio 32** and **Control 40** demo profiles were deleted. The
+  user's keys were compacted to the top in their original order:
+  `Placeholder` (user's own, kept), `Open website`, `Mute`, **Level 1** folder,
+  **Android Studio**, `My Script Hello`. Level 1 / Folder 2 and all six custom
+  actions are unchanged.
+- **Starter presets:** `config/profiles/starter.json` and the embedded
+  `crates/streamdeck-client-core/starter_profiles.json` are now **empty 15/32/40
+  layout presets** (no demo bindings), so fresh installs start clean.
+- **Streaming Rig demo server:** stopped; its demo-only data and local config
+  were archived under `target/demo-archive-20261218-015740/` and removed from the
+  live setup, so only **Editing Station** remains in discovery.
+- **Tests:** loopback/config/runtime/console tests now load the dedicated fixture
+  `apps/server/tests/fixtures/demo/server.toml` (16 actions / 9 scripts). The
+  product `--check` validates the clean config (0 actions/0 scripts). Server unit
+  tests are now **46** (new fixture test); other suites unchanged.
+
+| Check | Result | Evidence |
+|---|---|---|
+| Catalog is demo-free | ✅ Pass | Editing Station starts with `actions: 0`, `scripts: 0`; the action dropdown lists only `Empty slot`, `Placeholder (label only)`, the six user custom actions, and the **Create** templates (Script, Multi-action, Hotkey, Text, Open website, Open application, Wait, Close window, media/volume, Folder, Switch profile) — no Mic/Record/Replay/Python/Shell/Multi/Fail Demo. |
+| Demo keys removed | ✅ Pass | Streaming 15 now has **6 keys**: Placeholder, Open website, Mute, Level 1, Android Studio, My Script Hello (slots 1–6), header `6 / 40 keys`. Studio 32 and Control 40 are gone; profiles are Streaming 15, Level 1, Folder 2. |
+| User data preserved | ✅ Pass | All six custom actions and their keys/values are intact (Open website URL, Mute hotkey + wait-before, Level 1/Folder 2 folders, My Script Hello bash script, Android Studio target). Revision 85 → **86**. |
+| Mobile + desktop agree | ✅ Pass | Windows and Android both show the clean 6-key Streaming 15 deck; Android's server picker lists only **Editing Station** (Streaming Rig demo server gone). |
+| Fresh-install starter | ✅ Pass | Starter bundle and embedded copy contain 3 empty 15/32/40 presets; `starter_bundle` test asserts no bindings; client-core seed test still passes. |
+| Tests/builds | ✅ Pass | Server 46 unit + 8 loopback + 1 ignored + 1 console e2e; protocol 47+1; engine 47; client-core 37; script 5+21; fmt clean; Windows/Android rebuilt with clean starter; `--check` clean for product config and fixture. |
+| Backups | ✅ Pass | Pre-cleanup state/configs are in `target/demo-archive-20261218-015740/` (git-ignored); git history still contains the previous version. |
+
+![Clean Windows deck: 6 user keys, no demos](assets/validation/51-clean-deck-windows.jpg)
+
+![Clean Android deck: 6 user keys, no demos](assets/validation/52-clean-deck-android.jpg)
+
+**Notes / limits:**
+
+- The **Placeholder** key is the user's own original tile (no action bound) and
+  was kept; say the word if it should go too.
+- User keys were moved from slots 16–21 to slots 1–6 as part of removing the
+  demo rows; their order and settings are unchanged.
+- The demo fixture (`apps/server/tests/fixtures/demo/`) still contains the old
+  demo actions/scripts **for tests only**. It is not referenced by the shipped
+  config, starter bundle or a normal server run.
+- Historical sections/screenshots below still describe the earlier demo-based
+  validation; they are kept as a record. Streaming Rig no longer runs.
+- If you want a second PC server later, copy `config/server.example.toml` (clean)
+  and run it; the app can still author actions on it.
+
 ## Remaining validation (not covered by this session)
 
 - Two physically separate PCs (only two server instances on one host were
@@ -1040,56 +1100,47 @@ app name will be the name used on the key."
 
 ## Current machine state at handoff
 
-- Test servers are still running (release build, protocol v5 with app-list
-  discovery, Git Bash detection, visible bash console, drag/drop, Home-key,
-  app-picker/app-name and script-hint clients, countdowns, wait-before,
-  git-ignored test configs):
-  - PID **47944** — Streaming Rig (`config/server.local.toml`, fixed PIN
-    **246810**, auto approval, `.streamdeck-device/`; shared state at **revision
-    4**, 3 profiles, 2 custom actions (`Inline Script Demo`, `Multi-action
-    Demo`), Streaming 15 has 18 keys: the user's placeholder + the two demo
-    actions)
-  - PID **46804** — Editing Station (`config/server2.local.toml`,
+- Test server still running (release build, protocol v5, clean demo-free config,
+  app-list discovery, Git Bash detection, visible bash console, drag/drop,
+  Home-key, app-picker/app-name and script-hint clients, countdowns, wait-before,
+  git-ignored local config):
+  - PID **15352** — Editing Station (`config/server2.local.toml`,
     `pairing = "disabled"` — no PIN required, auto approval,
-    `.streamdeck-device2/`; shared state at **revision 85**, 5 profiles:
-    Streaming 15 (**21 keys**: demos + placeholder + Open website at slot 17 +
-    Mute at slot 18 + Level 1 at slot 19 + **Android Studio** at slot 20 + **My
-    Script Hello** at slot 21), Studio 32, Control 40, **Level 1** folder page
-    (2 keys: Open website, Folder 2), and **Folder 2** nested folder page
-    (0 keys); custom actions: `Open website`, `Mute` (Hotkey `mute`, wait-before
-    `5000` ms), `Level 1` (folder), `Folder 2` (nested folder), `My Script Hello`
-    (`language: bash`, `echo "Hello, World!"`, `sleep 3`, `exit 0`), and
-    `Android Studio` (Launch target
-    `C:\Program Files\Android\Android Studio\bin\studio64.exe`; renamed from
-    `Open application` when Android Studio was re-picked). Header count
-    `21 / 40 keys`. The temporary app-picker test action at slot 22 was deleted;
-    no test artifacts remain; the user's folders, keys, bash script and
-    Android Studio action are preserved. Console `console/` transcripts/viewer
-    and app-list cache (60 s TTL) are runtime data under the git-ignored data
-    dirs.
-- The S25 Ultra has the final protocol-v5 debug APK installed (installed-app
-  picker + app-name-on-key, bash console hint, drag/drop, nested Home, full
-  folder grid, script-language warning, countdown, wait-before, hotkey recorder,
-  live sync), is connected to **Editing Station** with `Streaming 15` active at
-  the root deck. Its `profiles.json` cache matches the server (5 profiles, 21
-  root keys). The app is foregrounded; `svc power stayon` is restored after
-  testing.
+    `.streamdeck-device2/`; shared state at **revision 86**, **3 profiles**:
+    Streaming 15 (**6 keys**: Placeholder, Open website, Mute, Level 1, Android
+    Studio, My Script Hello), **Level 1** folder page (2 keys: Open website,
+    Folder 2), **Folder 2** nested folder page (0 keys); custom actions:
+    `Open website`, `Mute` (Hotkey `mute`, wait-before `5000` ms), `Level 1`
+    (folder), `Folder 2` (nested folder), `My Script Hello` (`language: bash`,
+    `echo "Hello, World!"`, `sleep 3`, `exit 0`), and `Android Studio` (Launch
+    target `C:\Program Files\Android\Android Studio\bin\studio64.exe`).
+    Header count `6 / 40 keys`; catalog has **0** config actions/scripts — only
+    the user's six custom actions plus **Create** templates are in the action
+    list. Console `console/` transcripts/viewer and app-list cache (60 s TTL) are
+    runtime data under the git-ignored data dir.
+  - **Streaming Rig removed:** demo server stopped; its local config
+    (`config/server.local.toml`) and data (`.streamdeck-device/`) were archived
+    to `target/demo-archive-20261218-015740/` and removed from the live setup.
+    Only Editing Station is advertised/listed.
+- The S25 Ultra has the final protocol-v5 debug APK installed (clean starter
+  presets, installed-app picker + app-name-on-key, bash console hint, drag/drop,
+  nested Home, full folder grid, script-language warning, countdown, wait-before,
+  hotkey recorder, live sync), is connected to **Editing Station** with the clean
+  Streaming 15 deck (`6 / 40 keys`). Its `profiles.json` cache matches the server
+  (3 profiles, 6 root keys). The app is foregrounded; `svc power stayon` is
+  restored after testing.
 - The Windows desktop client is open and connected to **Editing Station**
-  (PID **40620**, window “StreamDeck”), showing Streaming 15 with the `21 / 40
-  keys` count, **Android Studio** at slot 20, My Script Hello at slot 21, nested
-  Back/Home support and the installed-app picker (121 applications reported by
-  the PC). Its `profiles.json` and server-specific active preference match the
-  server. It is a clean relaunch without the temporary WebView2 remote-debugging
-  flag (CDP port 9222 is closed); it remains paired with Streaming Rig as well
-  (from the import test).
-- Stop the test servers with `Stop-Process -Id 47944,46804`; stop the Windows
-  client with `Stop-Process -Id 40620`.
-- The test configs/data dirs are git-ignored. For normal use, start with
-  `config/server.example.toml` (random rotating PIN + console approval). The
-  current local test configs deliberately demonstrate fixed PIN, open access,
-  shared profiles/actions, and demo actions; do not reuse them on a shared
-  network. Streaming Rig's `Inline Script Demo` and `Multi-action Demo` entries
-  are test artifacts; use **Edit profile → select key → Delete action** to
-  remove them. Editing Station's `Open website`, `Mute`, `Level 1` (with
-  `Folder 2`), `Folder 2`, `My Script Hello`, and `Android Studio` are the
-  user's own actions/pages and should be kept.
+  (PID **36392**, window “StreamDeck”), showing Streaming 15 with the `6 / 40
+  keys` count, the six user keys, nested Back/Home support, the installed-app
+  picker (121 applications reported by the PC) and the demo-free action list. Its
+  `profiles.json` and server-specific active preference match the server. It is a
+  clean relaunch without the WebView2 remote-debugging flag (CDP port 9222 is
+  closed).
+- Stop the test server with `Stop-Process -Id 15352`; stop the Windows client
+  with `Stop-Process -Id 36392`.
+- The local test config/data dir is git-ignored. For normal use, start with
+  `config/server.example.toml` (random rotating PIN + console approval; clean, no
+  demo actions/scripts) and create your own keys in the app. Do not reuse the
+  current test config on a shared network. Editing Station's `Placeholder`,
+  `Open website`, `Mute`, `Level 1` (with `Folder 2`), `Android Studio`, and
+  `My Script Hello` are the user's own keys and should be kept.

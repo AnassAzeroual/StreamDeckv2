@@ -556,12 +556,21 @@ mod tests {
     use super::*;
 
     fn repo_config() -> PathBuf {
-        // apps/server -> repo root -> config/server.example.toml
+        // apps/server -> repo root -> config/server.example.toml (shipped config)
         Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("..")
             .join("..")
             .join("config")
             .join("server.example.toml")
+    }
+
+    fn fixture_config() -> PathBuf {
+        // Server test fixture: the only place the old demo scripts/actions live.
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests")
+            .join("fixtures")
+            .join("demo")
+            .join("server.toml")
     }
 
     #[test]
@@ -575,10 +584,18 @@ mod tests {
             loaded.config.security.pairing_approval,
             PairingApproval::Console
         );
+        // Shipped config is demo-free: users add their own actions via the app or
+        // server-owned [[scripts]]/[[actions]]. The test fixture below is the only
+        // place the old demo catalog is loaded.
+        assert_eq!(loaded.registry.len(), 0);
+        assert_eq!(loaded.runner.script_ids().count(), 0);
+    }
+
+    #[test]
+    fn fixture_config_keeps_demo_catalog_for_loopback_tests() {
+        let loaded = load_config(&fixture_config()).expect("fixture config must validate");
         assert_eq!(loaded.registry.len(), 16);
         assert_eq!(loaded.runner.script_ids().count(), 9);
-
-        // Every action referenced by the starter profiles exists.
         for id in [
             "mic.toggle",
             "obs.record.toggle",
@@ -641,7 +658,7 @@ mod tests {
     #[test]
     fn pairing_overrides_apply_without_touching_the_config_file() {
         let pin = PairingPin::new("246810").expect("valid pin");
-        let mut loaded = load_config(&repo_config()).expect("example config");
+        let mut loaded = load_config(&fixture_config()).expect("fixture config");
         apply_pairing_overrides(
             &mut loaded,
             &PairingOverrides {
@@ -669,7 +686,7 @@ mod tests {
             PairingApproval::Auto
         );
 
-        let mut loaded = load_config(&repo_config()).expect("example config");
+        let mut loaded = load_config(&fixture_config()).expect("fixture config");
         let error = apply_pairing_overrides(
             &mut loaded,
             &PairingOverrides {
@@ -687,8 +704,8 @@ mod tests {
     }
 
     #[test]
-    fn example_config_has_file_exists_and_command_preflight_demos() {
-        let loaded = load_config(&repo_config()).expect("example config");
+    fn fixture_config_has_file_exists_and_command_preflight_demos() {
+        let loaded = load_config(&fixture_config()).expect("fixture config");
         let mut kinds = std::collections::BTreeSet::new();
         for script in &loaded.config.scripts {
             for check in &script.preflight {

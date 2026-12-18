@@ -84,9 +84,10 @@ pub enum ProfileStoreError {
 }
 
 /// Starter profile bundle bundled with the client. This is a copy of the
-/// repository-root `config/profiles/starter.json` (example server demo actions),
-/// embedded so first launch works offline on Android. IDs match the root starter
-/// so importing it merges (replaces) rather than duplicates.
+/// repository-root `config/profiles/starter.json` (empty 15/32/40 layout presets,
+/// no demo bindings), embedded so first launch works offline on Android. IDs
+/// match the root starter so importing it merges (replaces) rather than
+/// duplicates.
 const STARTER_PROFILES_JSON: &str = include_str!("../starter_profiles.json");
 
 /// Load the bundled starter profiles (15/32/40-key presets). If the embedded

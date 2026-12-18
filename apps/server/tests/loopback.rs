@@ -41,14 +41,16 @@ use tokio_util::sync::CancellationToken;
 // ---------------------------------------------------------------------------
 
 fn repo_config_path() -> PathBuf {
+    // Dedicated server test fixture (kept out of the shipped config and scripts):
+    // 16 fixture actions + 9 fixture scripts under tests/fixtures/demo/.
     Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("..")
-        .join("..")
-        .join("config")
-        .join("server.example.toml")
+        .join("tests")
+        .join("fixtures")
+        .join("demo")
+        .join("server.toml")
 }
 
-/// Load the checked-in example config and override only what a loopback test
+/// Load the checked-in demo test fixture and override only what a loopback test
 /// must change: bind on an ephemeral loopback port, disable mDNS, use auto
 /// pairing approval, and keep logs in the per-test data dir.
 fn loopback_loaded(tag: &str, pairing: PairingMode) -> LoadedConfig {

@@ -162,12 +162,12 @@ Full details: [docs/architecture.md](docs/architecture.md) Ã‚Â·
 Ã¢â€â€š  Ã¢â€Å“Ã¢â€â‚¬ streamdeck-engine/       # action catalog, execution, concurrency, state
 Ã¢â€â€š  Ã¢â€â€Ã¢â€â‚¬ streamdeck-client-core/  # discovery cache, connection supervisor, profiles, state projection
 Ã¢â€Å“Ã¢â€â‚¬ config/
-Ã¢â€â€š  Ã¢â€Å“Ã¢â€â‚¬ server.example.toml  # annotated server config with 16 demo actions / 9 scripts
-Ã¢â€â€š  Ã¢â€â€Ã¢â€â‚¬ profiles/starter.json# importable profile bundle (15/32/40-key layouts)
-Ã¢â€Å“Ã¢â€â‚¬ scripts/examples/       # demo Python / PowerShell / shell / failure scripts
+Ã¢â€â€š  Ã¢â€Å“Ã¢â€â‚¬ server.example.toml  # annotated server config (no demo actions; add your own)
+Ã¢â€â€š  Ã¢â€â€Ã¢â€â‚¬ profiles/starter.json# empty 15/32/40 layout presets (no demo keys)
+Ã¢â€Å“Ã¢â€â‚¬ scripts/README.md      # your server-owned scripts folder (demo scripts moved to tests)
 Ã¢â€Å“Ã¢â€â‚¬ docs/                   # architecture, protocol, configuration, workspace, roadmap, android setup, ADRs, research
 Ã¢â€Å“Ã¢â€â‚¬ assets/icon.png         # master app icon (tools/generate_icon.py)
-Ã¢â€â€Ã¢â€â‚¬ tools/                  # icon/profile generators + sample cross-check script
+Ã¢â€â€Ã¢â€â‚¬ tools/                  # icon generator
 ```
 
 Crate boundaries and dependency graph: [docs/workspace.md](docs/workspace.md).
@@ -184,13 +184,13 @@ acceptance criteria.
 | Architecture, protocol spec, ADRs, research, roadmap | **Done** | Complete blueprint and verified crate research |
 | Cargo workspace + pinned dependencies + lints | **Done** | 7 libraries + server + Tauri client; `Cargo.lock` + `package-lock.json` |
 | `streamdeck-protocol` (wire v5, frames, shared deck state, custom actions, folder steps, countdowns, TXT, validation) | **Done** | 47 unit + 1 starter-bundle integration test |
-| Example server config + demo scripts | **Done** | 16 actions, 9 scripts; `--check` passes (one expected `sh` warning on Windows) |
-| Starter profile bundle (15/32/40) | **Done** | 3 profiles, 16 bindings; validated + cross-checked against config |
+| Example server config | **Done** | Clean shipped config: 0 demo actions/scripts, `--check` passes; add your own `[[scripts]]`/`[[actions]]` or create actions in the app. The old 16-action/9-script demo catalog now lives only in `apps/server/tests/fixtures/demo/`. |
+| Starter profile bundle (15/32/40) | **Done** | 3 empty layout presets (15/32/40), no demo keys/actions; validated |
 | `streamdeck-input` (macro DSL + enigo worker) | **Implemented** | 23 unit tests + doctest; no OS input injected in tests |
 | `streamdeck-script` (preflight + process-tree runner) | **Implemented** | 5 unit + 21 integration tests (Python/PowerShell/timeout/cancel/cap) |
 | `streamdeck-discovery` + `streamdeck-transport` | **Implemented** | 12 + 13 tests (+doctests); 2 mDNS loopback tests are `#[ignore]` by default |
 | `streamdeck-engine` | **Implemented** | 47 tests: steps/delays, fail-fast, toggle, concurrency, dedupe, cancellation, state ordering |
-| `streamdeck-server` | **Implemented (PC server)** | 45 unit + 8 QUIC loopback + 1 console-approval e2e tests; `--check`, mDNS, QUIC, pairing/token, fixed/no-PIN modes, remove/re-pair, `--unpair`, shared deck state (profiles + custom actions), live catalog recompile/broadcast, inline script execution, `--import-profiles`, execute, state, logs, shutdown |
+| `streamdeck-server` | **Implemented (PC server)** | 46 unit + 8 QUIC loopback + 1 console-approval e2e tests; `--check`, mDNS, QUIC, pairing/token, fixed/no-PIN modes, remove/re-pair, `--unpair`, shared deck state (profiles + custom actions), live catalog recompile/broadcast, inline script execution, `--import-profiles`, execute, state, logs, shutdown |
 | `streamdeck-client-core` | **Implemented** | 37 tests: shared deck cache/apply/bootstrap, online mutation gating, custom action export/import, storage/pairing, discovery cache, state projection, supervisor |
 | Tauri shell + React UI + typed IPC | **Implemented; phone and Windows UI validated** | 23 commands, 7 events, generated bindings; `npm run build` green; Windows release exe built/launched (`target\release\streamdeck-client.exe`); action builder, inline script editor, export/import and sync flows validated on S25 Ultra + Windows |
 | Android `gen/android` + overlay + debug APK | **Built and validated on S25 Ultra (Android 17)** | targetSdk 37, API 37 `ACCESS_LOCAL_NETWORK` prompt/denial verified, MulticastLock lifecycle, 16 KB-aligned native lib |
@@ -242,14 +242,13 @@ acceptance criteria.
 cargo test -p streamdeck-protocol
 cargo test --workspace --exclude streamdeck-client   # libraries + real-QUIC server loopback tests
 cargo run -p streamdeck-server -- --check --config config/server.example.toml
-python tools/check_samples.py                         # actions/scripts/profiles cross-check
 ```
 
 The mDNS multicast loopback tests are `#[ignore]` by default (they need a
 multicast-capable host); run them with
 `cargo test -p streamdeck-discovery -- --ignored --test-threads=1` and
 `cargo test -p streamdeck-server -- --ignored`. The server's full test suite is
-green on the Windows dev host (45 unit + 8 QUIC loopback + 1 console-approval
+green on the Windows dev host (46 unit + 8 QUIC loopback + 1 console-approval
 e2e); client core has 37 tests, the protocol 47+1, input 23, script 26, engine
 47, discovery 12, transport 13 (+doctests). The real-QUIC loopback suite was
 stress-run 15 times after fixing an accept-control-stream/extra-stream rejector
@@ -265,8 +264,10 @@ cargo run -p streamdeck-server -- --config config/server.example.toml --check
 cargo run -p streamdeck-server -- --config config/server.example.toml
 ```
 
-The example config runs demo scripts and macros; replace them with your own
-actions. See [docs/configuration.md](docs/configuration.md) and
+The example config contains **no demo actions or scripts**. Keys are created in
+the app (inline scripts, hotkeys, text, websites, applications, waits, folders,
+switch-profile) or added as server-owned [[scripts]]/[[actions]] in the
+config. See [docs/configuration.md](docs/configuration.md) and
 [config/server.example.toml](config/server.example.toml).
 
 ### Build the client UI (desktop dev)
@@ -382,8 +383,8 @@ setup guide).
 Profiles and app-authored actions are **shared live per PC server** (protocol v5).
 Both Windows and Android connected to the same server show the same keys, custom
 actions, and active profile; edits added in the profile editor propagate in real
-time. The client seeds equivalent 15-, 32-, and 40-key profiles locally on first
-launch; the first client connecting to a server with no shared set publishes them
+time. The client seeds empty 15-, 32-, and 40-key layout presets locally on first
+launch (no demo bindings); the first client connecting to a server with no shared set publishes them
 as the initial shared deck. Later clients adopt the server state.
 
 **Writing a script on a key:** open **Edit profile**, select a free slot, open the
@@ -414,8 +415,8 @@ shared set, stop the server and run:
 .\target\release\streamdeck-server.exe --data-dir .streamdeck-data --import-profiles .\streamdeck-profiles.json
 ```
 
-It binds the demo action IDs in `config/server.example.toml`; bindings for actions
-not exposed by a connected server show as unavailable. Adding/changing server
+The shipped config has no demo actions; bindings for actions not exposed by a
+connected server show as unavailable. Adding/changing server
 **actions** in `[actions]`/`[[scripts]]` still requires a server restart; profile
 and key changes do not.
 
@@ -459,8 +460,8 @@ and key changes do not.
 | [docs/device-validation.md](docs/device-validation.md) | 2026-12-17 S25 Ultra / Android 17 validation results, screenshots, observations, pairing controls, real-time profile sync, and what remains untested |
 | [docs/adr/](docs/adr/) | Tauri vs Iced, QUIC/UDP, profile/action trust split, pairing/security, strong typing, real-time shared profiles (ADR-0006), in-app actions/inline scripts (ADR-0007) |
 | [docs/research/](docs/research/) | Verified API research: mDNS/QUIC, Tauri Android, enigo/process-wrap |
-| [config/server.example.toml](config/server.example.toml) | Authoritative annotated server config + demo actions |
-| [config/profiles/starter.json](config/profiles/starter.json) | Starter profile bundle |
+| [config/server.example.toml](config/server.example.toml) | Authoritative annotated server config (clean; add your own actions/scripts) |
+| [config/profiles/starter.json](config/profiles/starter.json) | Empty 15/32/40 layout presets |
 
 ---
 
@@ -581,7 +582,7 @@ Full threat model and residual risks: [architecture Ã‚Â§8](docs/architectur
 - Still untested on device: two **physically separate** PCs (two server instances
   on one host were validated), DHCP/IP change and Wi-Fi drop/roam while connected,
   a 16 KB-page device (the S25 Ultra reports 4 KB pages; the library is
-  statically 16 KB-aligned), release signing/AAB, `multi.demo`/text macros,
+  statically 16 KB-aligned), release signing/AAB, multi-action/text macros,
   long soak/Doze, and Android 15/16.
 - Minor observations from the device pass: force-stopping the app makes the
   server log a cosmetic `ProtocolError` close; abrupt server loss is detected

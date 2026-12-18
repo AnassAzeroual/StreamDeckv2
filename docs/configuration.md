@@ -5,10 +5,15 @@ actions, macro steps, script paths, arguments, environment, timeouts, and
 preflight checks. The Android client only receives an action **catalog**
 (IDs, names, icons, colors, feedback mode) and sends action IDs back.
 
-A complete, validated example lives at
-[`config/server.example.toml`](../config/server.example.toml) with demo scripts
-under [`scripts/examples/`](../scripts/examples/). A matching starter profile
-bundle is at [`config/profiles/starter.json`](../config/profiles/starter.json).
+A complete, validated server configuration lives at
+[`config/server.example.toml`](../config/server.example.toml). It ships with
+**no demo actions or scripts**: add your own `[[scripts]]`/`[[actions]]` below,
+or create keys in the app (inline scripts, hotkeys, text, websites,
+applications, waits, folders, switch-profile). The starter profile bundle at
+[`config/profiles/starter.json`](../config/profiles/starter.json) contains three
+empty 15/32/40 layout presets. The old demo scripts used by the automated tests
+live only in `apps/server/tests/fixtures/demo/` and are never installed or
+advertised by a normal server.
 The wire protocol is specified in [protocol.md](./protocol.md).
 
 ---
@@ -384,22 +389,22 @@ arguments out of actions and allows reuse.
 
 ```toml
 [[scripts]]
-id = "hello_python"                    # required, unique ScriptId
-display_name = "Hello Python"          # optional, for diagnostics/--check
+id = "my_script"                       # required, unique ScriptId
+display_name = "My Script"             # optional, for diagnostics/--check
 runner = "python"                      # "python" | "sh" | "bash" | "pwsh" | "powershell"
-path = "examples/hello_python.py"      # relative to runner.script_root; no absolute/traversal
+path = "my_script.py"                  # relative to runner.script_root; no absolute/traversal
 args = ["--from-streamdeck"]           # fixed argv, never from the client
 timeout_ms = 10000                     # optional; within [min, max] runner bounds
-env = { STREAMDECK_DEMO = "1" }        # optional environment overrides
+env = { MY_SETTING = "1" }             # optional environment overrides
 # cwd defaults to the script's parent directory; stdin is null
 
 [[scripts.preflight]]
 kind = "file_exists"
-path = "../scripts/examples/hello_python.py"  # relative to config file directory
+path = "../scripts/my_script.py"       # relative to config file directory
 
 [[scripts.preflight]]
 kind = "env_set"
-name = "STREAMDECK_DEMO"
+name = "MY_SETTING"
 
 [[scripts.preflight]]
 kind = "command_available"
@@ -600,14 +605,14 @@ custom actions, and active profile.
   is used to seed new clients and can be imported. Its schema and validation
   rules are specified in [protocol.md §7](./protocol.md#7-portable-profile-format).
 
-The starter bundle demonstrates:
+The starter bundle contains:
 
-- `Streaming 15` — 3×5 preset, fully bound to the demo actions.
-- `Studio 32` — 4×8 preset, same actions plus label-only placeholder tiles.
-- `Control 40` — 5×8 preset; illustrates the largest common key count.
+- `Streaming 15` — empty 3×5 layout preset.
+- `Studio 32` — empty 4×8 layout preset.
+- `Control 40` — empty 5×8 layout preset.
 
-Bindings for actions not present on the connected server show as unavailable; the
-client does not silently rebind them.
+They bind no actions (no demo keys). Bindings for actions not present on the
+connected server show as unavailable; the client does not silently rebind them.
 
 ---
 
@@ -663,31 +668,31 @@ pairing_approval = "console"
 script_root = "../scripts"     # config lives in config/; scripts live in ../scripts/
 
 [[scripts]]
-id = "hello_python"
+id = "my_script"
 runner = "python"
-path = "examples/hello_python.py"   # relative to script_root
+path = "my_script.py"                # relative to script_root
 args = ["--from-streamdeck"]
 timeout_ms = 10000
-env = { STREAMDECK_DEMO = "1" }
+env = { MY_SETTING = "1" }
 
 [[scripts.preflight]]
 kind = "file_exists"
-path = "../scripts/examples/hello_python.py"  # relative to config file directory
+path = "../scripts/my_script.py"     # relative to config file directory
 
 [[scripts.preflight]]
 kind = "env_set"
-name = "STREAMDECK_DEMO"
+name = "MY_SETTING"
 
 [[actions]]
-id = "demo.python"
-name = "Python Demo"
+id = "sample.script"
+name = "Sample Script"
 icon = "terminal"
 feedback = "momentary"
 concurrency = "drop"
 
 [[actions.steps]]
 type = "script"
-script = "hello_python"
+script = "my_script"
 delay_ms = 0
 
 [[actions]]
@@ -701,8 +706,8 @@ type = "macro"
 ops = [{ type = "key_tap", key = "volumeup", delay_ms = 20 }]
 
 [[actions]]
-id = "multi.demo"
-name = "Multi Action"
+id = "sample.multi"
+name = "Sample Multi Action"
 icon = "zap"
 feedback = "momentary"
 concurrency = "drop"
@@ -718,9 +723,9 @@ delay_ms = 200
 
 [[actions.steps]]
 type = "script"
-script = "hello_python"
+script = "my_script"
 ```
 
-The checked-in example is authoritative and validated by the server's `--check`
-and loopback tests. See the [roadmap](./roadmap.md) for what is implemented and
+The checked-in example is authoritative and validated by the server's `--check`;
+the loopback tests use the dedicated fixture in `apps/server/tests/fixtures/demo/`. See the [roadmap](./roadmap.md) for what is implemented and
 which device/hardening checks remain.
