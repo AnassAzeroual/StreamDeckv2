@@ -16,22 +16,25 @@ inline scripts** pass (in-app script editor, live catalog sync, one-file
 export/import restoring runnable actions, multi-action, delete). No app crash,
 ANR, or protocol desync was observed. At handoff the Android and Windows clients
 are both connected to **Editing Station** and show the clean Streaming 15 deck
-(5×8, **6 keys**, `6 / 40 keys`): the user's Placeholder, Open website, Mute,
-**Level 1** folder, **Android Studio** and **My Script Hello**. All demo actions,
-demo scripts, demo keys and the demo-only Streaming Rig server have been removed
-(the shipped config has 0 actions/0 scripts; profiles are Streaming 15, Level 1
-and Folder 2; all six user custom actions are intact). Level 1 contains Open
-website and the nested **Folder 2**; Folder 2 is two levels deep and shows fixed
-**Back** (cell 1) and **Home** (cell 2), where Home returns to the root deck. The
-editor supports hold-drag move/swap of keys with mouse and touch. **My Script
-Hello** is an inline **bash** action (`echo "Hello, World!"`, `sleep 3`); it runs
-through Git for Windows' bash, exits 0, and opens a visible Git Bash console at
-run start. The **Open application / file** step has a searchable installed-app
-picker (121 applications reported by the PC), and picking an app renames the
-action/key after it (Android Studio). Protocol-v4 countdowns, protocol-v5
-folders, hotkey recording, wait-before delays, key counts, drag/drop, nested Home,
-the bash console, the application picker, app-name-on-key, and demo removal were
-validated on Windows and Android.
+(5×8, **5 keys**, `5 / 40 keys`): **Open website**, **Mute**, **Level 1** folder,
+**Android Studio** and **My Script Hello**. All demo actions/scripts/keys, the
+demo-only Streaming Rig server, and the old Placeholder tile are gone (shipped
+config has 0 actions/0 scripts; profiles are Streaming 15, Level 1 and Folder 2;
+six user custom actions intact). The header has **no Edit button**: clicking an
+empty key opens the **New key** action grid (grouped Create tiles + Your actions),
+while **right-click** (or Android long-press) on a key opens **Edit key** with
+Change action / Remove key / Delete action, Label/Icon/Color and **Save key**.
+Level 1 contains Open website and the nested **Folder 2**; Folder 2 is two levels
+deep and shows fixed **Back** (cell 1) and **Home** (cell 2), where Home returns
+to the root deck. **My Script Hello** is an inline **bash** action (`echo "Hello,
+World!"`, `sleep 3`); it runs through Git for Windows' bash, exits 0, and opens a
+visible Git Bash console. The **Open application / file** step has a searchable
+installed-app picker (121 applications on this PC), and picking an app renames
+the action/key after it (Android Studio). Protocol-v4 countdowns, protocol-v5
+folders, hotkey recording, wait-before delays, key counts, drag/drop in
+Profiles → Edit, nested Home, the bash console, app picker, app-name-on-key,
+demo removal, and the click-to-add / right-click key UX were validated on Windows
+and Android.
 
 ## Environment
 
@@ -1067,6 +1070,84 @@ app name will be the name used on the key."
 - If you want a second PC server later, copy `config/server.example.toml` (clean)
   and run it; the app can still author actions on it.
 
+## Follow-up: click-to-add grid and right-click editing (2026-12-18)
+
+**Request:** remove the header Edit button; clicking an empty key should open a
+clean, organized grid of all available actions to choose one for the new key
+(no useless text or placeholder items); right-clicking an existing key should
+open the edit page for that key in the same new interface.
+
+**Implemented (client UI only; protocol/server unchanged):**
+
+- **Header Edit button removed.** Deck controls are now Ping, Switch PC,
+  Profiles, Disconnect.
+- **Click an empty key → New key action grid.** The modal shows categorized
+  Create tiles in a 4-column grid (2 columns on phones):
+  - Automation: Script, Multi-action, Wait
+  - Input: Hotkey, Text, Close window
+  - Web & apps: Open website, Open application
+  - Media: Play / Pause, Next track, Previous track, Volume up, Volume down, Mute
+  - Deck: Folder, Switch profile
+  - **Your actions:** the saved custom actions (Android Studio, Folder 2,
+    Level 1, Mute, My Script Hello, Open website).
+  Choosing a tile opens **Edit key**; choosing an existing action binds it to the
+  slot. Footer action is **Save key**; closing without saving discards edits.
+- **Right-click a key → Edit key** directly (touch: **long-press** ~550 ms).
+  The editor has **Change action** (back to the grid), **Remove key** (unbind
+  only), **Delete action** (delete the shared action + its keys), and key
+  Label/Icon/Color settings. **Save key** persists action + profile, updating
+  every client live.
+- **Placeholders removed.** The Empty slot/Placeholder choices and
+  “Add a placeholder tile” are gone; the Placeholder tile was removed from the
+  deck state; loading filters any legacy label-only keys. No UI creates
+  placeholders anymore (the wire field remains for old bundles).
+- **Useless text removed.** The New/Edit key modal has only the title, slot
+  number, controls and fields. The ActionBuilder prose (sync note, script note,
+  hotkey note, URL/launch/switch hints, bottom step-mechanics paragraph) and the
+  “Action ID” line are gone; folder steps show only the target page name;
+  ApplicationPicker subtitle is shortened. Windows/Android picker counts remain
+  in the picker only where needed.
+- **Full profile editor retained for profile-level work** under
+  **Profiles → Edit** (profile name, grid presets, drag & drop layout), with
+  placeholder creation and long instructional paragraphs removed there too.
+
+| Check | Result | Evidence |
+|---|---|---|
+| Edit button gone | ✅ Pass | Windows deck header exposes exactly 4 controls: Ping PC, Switch PC, Profiles and import/export, Disconnect from PC. Android header likewise has no pencil. |
+| Empty key → chooser | ✅ Pass | Clicking empty slot 6 opened **New key / Slot 6** with `action-chooser`; headings Automation, Input, Web & apps, Media, Deck, Your actions; cards only create tiles + six custom actions; `Placeholder` absent from the page. Screenshot 53 (Windows), 56 (Android). |
+| Pick existing → edit → save | ✅ Pass | Chose **Open website** under Your actions → **Edit key / Slot 6** with target `https://google.com`, Save key, Change action, Remove key, Delete action, no Action ID. Save key → revision **88**, 6 keys; the new key rendered. Right-click (contextmenu) on the new key opened **Edit key / Slot 6**; **Remove key** → revision **89**, back to 5 keys, six custom actions intact. |
+| Create path | ✅ Pass | Clicked empty slot 6 → **Text** create tile → **Edit key** with action name `Text`, step type `text`; **Save key** → revision **91**, 7 custom actions, 6 keys. Right-click on the new Text key → **Edit key**; **Delete action** (confirmed) → revision **93**, 5 keys, 6 custom actions, Text removed. |
+| Right-click / long-press | ✅ Pass | Desktop `contextmenu` on Open website opened Edit key / Slot 1 without executing the action. Android long-press on Open website opened **Edit key / Slot 1** with Change action and the builder. Empty-key tap on Android opened the 2-column New key grid. Screenshots 56–57. |
+| New deck state | ✅ Pass | Streaming 15 now has **5 keys**, `5 / 40 keys`: Open website, Mute, Level 1, Android Studio, My Script Hello (slots 1–5); Placeholder removed; 3 profiles (Streaming 15, Level 1, Folder 2); six custom actions. Final revisions 87 (placeholder removal) → 93 (cleanup after UX tests). |
+| Builds/tests | ✅ Pass | React `tsc && vite build` green; Windows client rebuilt with custom-protocol assets; Android APK rebuilt/installed; server unchanged; fmt clean; docs links clean. |
+
+![New key action chooser](assets/validation/53-action-chooser.jpg)
+
+![Edit key view (trimmed)](assets/validation/54-key-editor.jpg)
+
+![Deck without Edit button or Placeholder](assets/validation/55-deck-no-edit-button.jpg)
+
+![Android action chooser](assets/validation/56-action-chooser-android.jpg)
+
+![Android Edit key via long-press](assets/validation/57-key-editor-android.jpg)
+
+**Notes / limits:**
+
+- **Cancel** (or closing the modal) discards unsaved key/action edits; **Save
+  key** commits them. Removing a key or deleting an action saves immediately.
+- Fixed **Back** / **Home** cells in folder pages are navigation only and are not
+  editable. Empty keys inside a folder open the same New key grid and store
+  into that folder page.
+- Profile name, grid size and drag & drop still live in the full editor under
+  **Profiles → Edit**; those are profile-level operations, not per-key ones.
+- The chooser lists all saved custom actions plus (when configured) server
+  actions under **PC actions**. Creating a Folder tile still creates its folder
+  page on Save.
+- Selecting an application in a Launch step still renames the action/key to the
+  app name and clears label overrides in the current profile.
+- The protocol/engine still accept legacy placeholder keys for old bundles;
+  they are filtered out of the UI and dropped on the next save.
+
 ## Remaining validation (not covered by this session)
 
 - Two physically separate PCs (only two server instances on one host were
@@ -1101,46 +1182,41 @@ app name will be the name used on the key."
 ## Current machine state at handoff
 
 - Test server still running (release build, protocol v5, clean demo-free config,
-  app-list discovery, Git Bash detection, visible bash console, drag/drop,
-  Home-key, app-picker/app-name and script-hint clients, countdowns, wait-before,
-  git-ignored local config):
-  - PID **15352** — Editing Station (`config/server2.local.toml`,
+  app-list discovery, Git Bash detection, visible bash console, click-to-add /
+  right-click key UX clients, countdowns, wait-before, git-ignored local config):
+  - PID **43752** — Editing Station (`config/server2.local.toml`,
     `pairing = "disabled"` — no PIN required, auto approval,
-    `.streamdeck-device2/`; shared state at **revision 86**, **3 profiles**:
-    Streaming 15 (**6 keys**: Placeholder, Open website, Mute, Level 1, Android
-    Studio, My Script Hello), **Level 1** folder page (2 keys: Open website,
-    Folder 2), **Folder 2** nested folder page (0 keys); custom actions:
+    `.streamdeck-device2/`; shared state at **revision 93**, **3 profiles**:
+    Streaming 15 (**5 keys**: Open website, Mute, Level 1, Android Studio, My
+    Script Hello; Placeholder removed), **Level 1** folder page (2 keys: Open
+    website, Folder 2), **Folder 2** nested folder page (0 keys); custom actions:
     `Open website`, `Mute` (Hotkey `mute`, wait-before `5000` ms), `Level 1`
     (folder), `Folder 2` (nested folder), `My Script Hello` (`language: bash`,
     `echo "Hello, World!"`, `sleep 3`, `exit 0`), and `Android Studio` (Launch
     target `C:\Program Files\Android\Android Studio\bin\studio64.exe`).
-    Header count `6 / 40 keys`; catalog has **0** config actions/scripts — only
-    the user's six custom actions plus **Create** templates are in the action
-    list. Console `console/` transcripts/viewer and app-list cache (60 s TTL) are
-    runtime data under the git-ignored data dir.
-  - **Streaming Rig removed:** demo server stopped; its local config
-    (`config/server.local.toml`) and data (`.streamdeck-device/`) were archived
-    to `target/demo-archive-20261218-015740/` and removed from the live setup.
+    Header count `5 / 40 keys`; catalog has **0** config actions/scripts — only
+    the six custom actions plus Create tiles appear in the key chooser. Console
+    `console/` transcripts/viewer and app-list cache (60 s TTL) are runtime data
+    under git-ignored dirs.
+  - **Streaming Rig removed:** demo server stopped; config/data archived to
+    `target/demo-archive-20261218-015740/` and removed from the live setup.
     Only Editing Station is advertised/listed.
-- The S25 Ultra has the final protocol-v5 debug APK installed (clean starter
-  presets, installed-app picker + app-name-on-key, bash console hint, drag/drop,
-  nested Home, full folder grid, script-language warning, countdown, wait-before,
-  hotkey recorder, live sync), is connected to **Editing Station** with the clean
-  Streaming 15 deck (`6 / 40 keys`). Its `profiles.json` cache matches the server
-  (3 profiles, 6 root keys). The app is foregrounded; `svc power stayon` is
-  restored after testing.
+- The S25 Ultra has the final protocol-v5 debug APK installed (click-to-add
+  action grid, long-press Edit key, clean starter presets, installed-app picker +
+  app-name-on-key, bash console hint, drag/drop, nested Home, countdown,
+  wait-before, live sync). It is connected to **Editing Station** with the clean
+  Streaming 15 deck (`5 / 40 keys`); cache matches the server (3 profiles, 5 root
+  keys). Foregrounded; `svc power stayon` restored after testing.
 - The Windows desktop client is open and connected to **Editing Station**
-  (PID **36392**, window “StreamDeck”), showing Streaming 15 with the `6 / 40
-  keys` count, the six user keys, nested Back/Home support, the installed-app
-  picker (121 applications reported by the PC) and the demo-free action list. Its
-  `profiles.json` and server-specific active preference match the server. It is a
-  clean relaunch without the WebView2 remote-debugging flag (CDP port 9222 is
+  (PID **38012**, window “StreamDeck”), showing Streaming 15 with `5 / 40 keys`,
+  no Edit button, clickable empty cells, the categorized New key action grid and
+  right-click Edit key. Its `profiles.json` and active preference match the
+  server. Clean relaunch without the WebView2 debugging flag (CDP port 9222 is
   closed).
-- Stop the test server with `Stop-Process -Id 15352`; stop the Windows client
-  with `Stop-Process -Id 36392`.
-- The local test config/data dir is git-ignored. For normal use, start with
+- Stop the test server with `Stop-Process -Id 43752`; stop the Windows client
+  with `Stop-Process -Id 38012`.
+- Local test config/data dirs are git-ignored. For normal use, start with
   `config/server.example.toml` (random rotating PIN + console approval; clean, no
-  demo actions/scripts) and create your own keys in the app. Do not reuse the
-  current test config on a shared network. Editing Station's `Placeholder`,
-  `Open website`, `Mute`, `Level 1` (with `Folder 2`), `Android Studio`, and
-  `My Script Hello` are the user's own keys and should be kept.
+  demo actions/scripts). Do not reuse the current test config on a shared
+  network. Editing Station's five keys, Level 1 / Folder 2, and the six custom
+  actions are the user's own data and should be kept.

@@ -58,33 +58,43 @@ that run keyboard/mouse macros or external Python/Shell/PowerShell scripts.
   concurrency (`drop`, `queue`, `cancel_previous`, `parallel`), deduplicated
   `RequestId`s, cancellation and state sync. Config catalog still loads at
   startup; app-authored actions compile and sync live.
-- **In-app action builder:** the key inspector lists saved custom actions,
-  config actions, and Create options Ã¢â‚¬â€ inline script (Python/PowerShell/sh/bash),
-  multi-action sequence, hotkey, text, open website, open application/file, wait,
-  close window, multimedia keys, and switch profile. Write/edit script source in
-  the app; no external file or `server.toml` edit needed. Feedback, concurrency,
-  initial toggle, label/icon/color, and action deletion are editable.
+- **Deck key editing (two ways):** the header has **no Edit button**. Click an
+  **empty key** to open the **New key** action grid: Create tiles grouped into
+  Automation (Script, Multi-action, Wait), Input (Hotkey, Text, Close window),
+  Web & apps (Open website, Open application), Media (Play/Pause, Next/Previous
+  track, Volume up/down, Mute), Deck (Folder, Switch profile), plus **Your
+  actions** (saved custom actions). Pick a tile, configure it, then **Save key**.
+  **Right-click** any key (or long-press on Android) to open **Edit key**
+  directly; **Change action** returns to the grid, and **Remove key** /
+  **Delete action** are available. The old full-profile editor (profile name,
+  grid size, drag & drop) is still available under **Profiles → Edit**.
+  Placeholder tiles and the Empty/Placeholder choices are gone.
+- **In-app action builder:** the key editor supports inline scripts
+  (Python/PowerShell/sh/bash), multi-action sequences, hotkeys, text, open
+  website, open application/file, waits, close window, media/volume keys,
+  folders, switch profile, feedback/concurrency, and label/icon/color. Script
+  source is stored in the app; no external file or `server.toml` edit needed.
 - **Step timing:** each authored step's **Wait before (ms)** runs *before* that step
   — e.g. `5000` on Mute waits 5 seconds, then mutes. Add a separate **Wait** step
   to pause after an action. (Config-defined `[[actions.steps]]` keep their
   after-step `delay_ms` semantics.)
-- **Folder actions:** the **Folder** template in the Action list creates an empty
-  folder page and binds it to the key. Clicking the key opens the full folder grid
-  with a **Back** key fixed in the first cell (always rendered, never
-  stored/deletable) and the folder's own keys after it; a new folder is an empty
-  grid with Back. Folder pages reserve slot 1 for Back, so existing first-cell
-  keys move one cell later (no data migration). Use **Edit folder** while inside
-  to add keys — the editor shows slot 1 as Back; folder pages are shared profiles,
-  sync live, and are included in export/import. Folder pages stay out of the root
-  profile picker; deleting a folder action removes its page.
+- **Folder actions:** the **Folder** template creates an empty folder page and
+  binds it to the key. Left-clicking the key opens the full folder grid with a
+  **Back** key fixed in the first cell (always rendered, never stored) and the
+  folder's own keys after it; a new folder is an empty grid with Back. Folder
+  pages reserve slot 1 for Back, so existing first-cell keys move one cell later
+  (no data migration). Click an **empty key inside the folder** to open the New
+  key chooser; right-click/long-press a folder key to edit it. Folder pages are
+  shared profiles, sync live, and are included in export/import. Folder pages
+  stay out of the root profile picker; deleting a folder action removes its page.
 - **Key count:** the deck header always shows configured keys versus grid slots
-  (`18 / 40 keys`), both on the root deck and inside folders (folder count excludes
+  (`5 / 40 keys`), both on the root deck and inside folders (folder count excludes
   the fixed Back key).
-- **Drag & drop keys:** in **Edit profile**, hold a key (or placeholder) and drag
-  it to another cell. Dropping on an empty cell moves it; dropping on another key
-  swaps the two. Works with mouse and touch; the source dims and the target cell is
-  highlighted. Fixed Back/Home cells cannot be dragged onto, and changes persist
-  when you press **Save profile** (closing without saving discards the move).
+- **Drag & drop keys:** open **Profiles → Edit** for the full profile editor;
+  hold a key and drag it to another cell. Dropping on an empty cell moves it;
+  dropping on another key swaps the two. Works with mouse and touch; the source
+  dims and the target cell is highlighted. Fixed Back/Home cells cannot be
+  dragged onto, and changes persist with **Save profile**.
 - **Folder Home key:** when you are more than one folder level deep, a second
   fixed grid key **Home** appears next to Back (cell 2) and takes you straight to
   the main root deck. Back still pops one level. At the first folder level there is
@@ -204,6 +214,7 @@ acceptance criteria.
 | My Script Hello fix + script-language warning | **Fixed and validated** | Action was stored as ash with Python code on a PC whose bash is the WSL launcher with no installed distribution, so every press exited 1. Switched the action to Python (code unchanged); press now exits 0, prints Hello from StreamDeck, and shows DONE / “Action completed.” The script editor warns that sh/bash on Windows need Git Bash or WSL. See [script fix validation](docs/device-validation.md#follow-up-my-script-hello-failure-2026-12-18). |
 | Bash script + visible Git Bash console | **Implemented and validated** | Inline bash/sh now resolves Git for Windows' bash (instead of the WSL stub), passes Git-Bash-safe script paths, and opens a Git Bash console at run start that shows waiting, exit code, duration and stdout/stderr and stays open. `My Script Hello` (`echo "Hello, World!"`, sleep 3) exited 0 and its console showed `Hello, World!`. See [bash console validation](docs/device-validation.md#follow-up-bash-scripts-and-visible-console-2026-12-18). |
 | Installed application picker | **Implemented and validated** | Launch step → **Choose from installed applications…** shows a searchable list reported by the PC (Start-menu shortcuts + packaged apps); picking an app fills target/arguments and the saved step launches it. See [app picker validation](docs/device-validation.md#follow-up-installed-application-picker-2026-12-18). |
+| Click-to-add action grid + right-click editing | **Implemented and validated** | Header Edit button removed; clicking an empty key opens a categorized action grid (Create tiles + Your actions); right-click/long-press opens Edit key; Change action, Remove key and Delete action work; Placeholder/Empty choices and the placeholder tile removed. See [key UX validation](docs/device-validation.md#follow-up-click-to-add-grid-and-right-click-editing-2026-12-18). |
 | App picker names the key | **Implemented and validated** | Selecting an installed app fills Launch target/args, renames the action to the app name (≤48 chars) and clears per-key label overrides on the current profile, so the key shows the selected app name. Existing Open application key was re-picked as Android Studio and now reads Android Studio. See [app-name validation](docs/device-validation.md#follow-up-selected-app-names-the-key-2026-12-18). |
 | Action countdown on keys | **Implemented and validated** | Protocol v4 `ActionCountdown` events + snapshot countdowns; key icon replaced by seconds remaining during waits; validated 5-second countdown on Windows + Android for the Mute action. See [countdown validation](docs/device-validation.md#follow-up-on-key-countdown-2026-12-17) |
 | Two physical PCs / DHCP / Wi-Fi roam | **Not validated** | Two server instances on one PC were validated; two separate PCs, DHCP change, and Wi-Fi drop/roam remain in the roadmap matrix |
@@ -387,13 +398,13 @@ time. The client seeds empty 15-, 32-, and 40-key layout presets locally on firs
 launch (no demo bindings); the first client connecting to a server with no shared set publishes them
 as the initial shared deck. Later clients adopt the server state.
 
-**Writing a script on a key:** open **Edit profile**, select a free slot, open the
-Action list, choose **Script (inline Python/PowerShell/Shell)Ã¢â‚¬Â¦**, write the code
-in the inspector, then **Save profile**. The action and source are stored on the
-PC, appear live on every client, and are included in exports. The same list
-creates multi-actions, hotkeys, text, websites, applications, waits, multimedia
-keys, and switch-profile steps. Deleting a custom action clears its bound keys
-and saves the profile.
+**Writing a script on a key:** click an **empty key** on the deck, choose
+**Script** in the action grid (or pick **Your actions** to reuse an existing
+action), write the code, then **Save key**. The action and source are stored on
+the PC, appear live on every client, and are included in exports. The same grid
+creates multi-actions, hotkeys, text, websites, applications, waits, folders,
+media/volume keys, and switch-profile steps. **Right-click** a key (or
+long-press on Android) to edit it; **Delete action** clears its bound keys.
 
 **Recording a hotkey:** choose **Hotkey...** (or add a Hotkey step), click the
 **Key chord** button, press the keys in the listening modal, then click **Save**.
@@ -586,9 +597,8 @@ Full threat model and residual risks: [architecture Ã‚Â§8](docs/architectur
   long soak/Doze, and Android 15/16.
 - Minor observations from the device pass: force-stopping the app makes the
   server log a cosmetic `ProtocolError` close; abrupt server loss is detected
-  after the QUIC idle window (~20 s); the default client name is Ã¢â‚¬Å“Android PhoneÃ¢â‚¬Â;
-  and the profile manager counts placeholders in Ã¢â‚¬Å“bound keysÃ¢â‚¬Â. None block the
-  validated flows; details are in the device-validation report.
+  after the QUIC idle window (~20 s); the default client name is “Android Phone”.
+  None block the validated flows; details are in the device-validation report.
 - The Windows desktop client exe was built, launched, driven via CDP, and
   screenshot-verified for profile sync; NSIS/MSI installers were not built.
 - First-pair MITM/TOFU risk: QR/PAKE pairing and token encryption at rest are

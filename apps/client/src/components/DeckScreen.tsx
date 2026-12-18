@@ -1,13 +1,12 @@
 // Deck screen: dynamic grid + live state, header controls, offline banner.
 
-import type { CSSProperties } from "react";
+import { useEffect, useRef, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import {
   ArrowLeft,
   CircleAlert,
   Home,
   LayoutGrid,
   MonitorSmartphone,
-  Pencil,
   PowerOff,
   Signal,
   Zap,
@@ -25,7 +24,6 @@ const UNAVAILABLE_LABEL: Record<string, string> = {
   offline: "Offline",
   not_on_server: "Not on PC",
   disabled: "Disabled",
-  placeholder: "Placeholder",
 };
 
 function unavailableHint(key: DeckKey): string {
@@ -36,8 +34,6 @@ function unavailableHint(key: DeckKey): string {
       return "This action is not configured on the connected PC.";
     case "disabled":
       return "This action is disabled on the PC.";
-    case "placeholder":
-      return "Placeholder tile — edit the profile to bind an action.";
     default:
       return "";
   }
@@ -65,20 +61,22 @@ function tileAriaLabel(key: DeckKey): string {
 
 function KeyTile({
   keyData,
+  slot,
   iconSize,
   onExecute,
+  onEdit,
   placement,
 }: {
   keyData: DeckKey;
+  slot: number;
   iconSize: number;
   onExecute: (actionId: string) => void;
+  onEdit: (slot: number) => void;
   placement?: CSSProperties;
 }) {
-  const placeholder = keyData.actionId === null;
   const unavailable = keyData.unavailableReason !== null;
   const canRun = keyData.executable && !unavailable;
   const classes = ["key-tile"];
-  if (placeholder) classes.push("key-placeholder");
   if (unavailable) classes.push("key-unavailable");
   if (keyData.unavailableReason === "offline") classes.push("key-offline");
   if (keyData.active) classes.push("key-active");
@@ -86,6 +84,16 @@ function KeyTile({
   if (keyData.pending) classes.push("key-pending");
   if (keyData.flash) classes.push(`key-flash-${keyData.flash}`);
   if (keyData.feedback === "toggle") classes.push("key-toggle");
+
+  const longPressTimer = useRef<number | null>(null);
+  const longPressFired = useRef(false);
+  const clearLongPress = () => {
+    if (longPressTimer.current !== null) {
+      window.clearTimeout(longPressTimer.current);
+      longPressTimer.current = null;
+    }
+  };
+  useEffect(() => clearLongPress, []);
 
   const style = {
     ...(keyData.color ? ({ "--key-accent": keyData.color } as CSSProperties) : {}),
@@ -103,34 +111,39 @@ function KeyTile({
           ? "Cancelled"
           : null;
 
-  if (placeholder) {
-    return (
-      <div
-        className={classes.join(" ")}
-        style={style}
-        role="img"
-        aria-label={`${keyData.label} (placeholder)`}
-        title={unavailableHint(keyData)}
-      >
-        <span className="key-icon" aria-hidden="true">
-          <Icon name={keyData.icon} size={iconSize} strokeWidth={1.8} />
-        </span>
-        <span className="key-label">{keyData.label}</span>
-        <span className="key-badge badge-placeholder">Placeholder</span>
-      </div>
-    );
-  }
-
   return (
     <button
       type="button"
       className={classes.join(" ")}
       style={style}
       onClick={() => {
+        if (longPressFired.current) {
+          longPressFired.current = false;
+          return;
+        }
         if (canRun && keyData.actionId) {
           onExecute(keyData.actionId);
         }
       }}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        clearLongPress();
+        onEdit(slot);
+      }}
+      onPointerDown={(event: ReactPointerEvent<HTMLButtonElement>) => {
+        if (event.pointerType === "mouse") return;
+        longPressFired.current = false;
+        clearLongPress();
+        longPressTimer.current = window.setTimeout(() => {
+          longPressTimer.current = null;
+          longPressFired.current = true;
+          onEdit(slot);
+        }, 550);
+      }}
+      onPointerUp={clearLongPress}
+      onPointerCancel={clearLongPress}
+      onPointerLeave={clearLongPress}
       disabled={!canRun}
       aria-label={tileAriaLabel(keyData)}
       aria-pressed={keyData.feedback === "toggle" ? keyData.active : undefined}
@@ -164,6 +177,8 @@ function DeckGrid({
   deck,
   connected,
   onExecute,
+  onNewKey,
+  onEditKey,
   backSlot,
   onBack,
   homeSlot,
@@ -172,6 +187,8 @@ function DeckGrid({
   deck: DeckDto;
   connected: boolean;
   onExecute: (actionId: string) => void;
+  onNewKey: (slot: number) => void;
+  onEditKey: (slot: number) => void;
   backSlot?: number;
   onBack?: () => void;
   homeSlot?: number;
@@ -233,12 +250,27 @@ function DeckGrid({
             </button>
           );
         }
-        return keyData ? (
-          <KeyTile key={slot} keyData={keyData} iconSize={iconSize} onExecute={onExecute} />
+        return keyData && keyData.actionId ? (
+          <KeyTile
+            key={slot}
+            keyData={keyData}
+            slot={slot}
+            iconSize={iconSize}
+            onExecute={onExecute}
+            onEdit={onEditKey}
+          />
         ) : (
-          <div key={slot} className="key-tile key-empty" aria-hidden="true">
-            <span className="key-empty-dot" />
-          </div>
+          <button
+            key={slot}
+            type="button"
+            className="key-tile key-empty"
+            data-testid={`empty-key-${slot}`}
+            onClick={() => onNewKey(slot)}
+            aria-label={`Empty key ${slot + 1}: add an action`}
+            title="Add an action"
+          >
+            <span className="key-empty-dot" aria-hidden="true" />
+          </button>
         );
       })}
     </div>
@@ -283,7 +315,8 @@ export interface DeckScreenProps {
   onActivateProfile: (profileId: string) => void;
   onOpenServers: () => void;
   onOpenProfiles: () => void;
-  onEditProfile: () => void;
+  onNewKey: (slot: number) => void;
+  onEditKey: (slot: number) => void;
   onPing: () => void;
   onDisconnect: () => void;
 }
@@ -297,7 +330,8 @@ export function DeckScreen({
   onActivateProfile,
   onOpenServers,
   onOpenProfiles,
-  onEditProfile,
+  onNewKey,
+  onEditKey,
   onPing,
   onDisconnect,
 }: DeckScreenProps) {
@@ -425,15 +459,6 @@ export function DeckScreen({
           </button>
           <button
             type="button"
-            className="icon-button"
-            onClick={onEditProfile}
-            title={folderId ? "Edit folder" : "Edit current profile"}
-            aria-label={folderId ? "Edit folder" : "Edit current profile"}
-          >
-            <Pencil size={18} />
-          </button>
-          <button
-            type="button"
             className="icon-button danger"
             onClick={onDisconnect}
             title="Disconnect"
@@ -466,6 +491,8 @@ export function DeckScreen({
               deck={folderDeck}
               connected={connected}
               onExecute={onExecute}
+              onNewKey={onNewKey}
+              onEditKey={onEditKey}
               backSlot={0}
               onBack={onBack}
               homeSlot={homeSlot}
@@ -487,7 +514,7 @@ export function DeckScreen({
         </main>
       ) : hasDeck ? (
         <main className="deck-main">
-          <DeckGrid deck={deck} connected={connected} onExecute={onExecute} />
+          <DeckGrid deck={deck} connected={connected} onExecute={onExecute} onNewKey={onNewKey} onEditKey={onEditKey} />
         </main>
       ) : (
         <main className="deck-main deck-empty">

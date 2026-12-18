@@ -175,10 +175,6 @@ function StepFields({
               onChange={(event) => onChange({ ...step, code: event.target.value })}
             />
           </label>
-          <p className="hint">
-            Stored on the PC and exported inside the profile JSON — no external script file needed.
-            {step.language === "python" ? " Runs with Python 3." : " Runs with your selected interpreter."}
-          </p>
           {step.language === "sh" || step.language === "bash" ? (
             <p className="hint hint-warning">
               <strong>Windows note:</strong> sh/bash use Git Bash (auto-detected) or WSL. Running
@@ -210,10 +206,6 @@ function StepFields({
                   </span>
                   <span className="hotkey-trigger-action">Listen</span>
                 </button>
-                <span className="hotkey-trigger-hint">
-                  Click to open the listening modal, then press your keys. Clicking Save does not
-                  add the click to the combination.
-                </span>
               </div>
               <label className="field">
                 <span>Multimedia key</span>
@@ -236,11 +228,6 @@ function StepFields({
               </label>
               {delayInput(step.delayMs)}
             </div>
-            <p className="hint">
-              Current chord: <code>{step.key || "(none)"}</code>. Letter, digit, F-key, arrow,
-              punctuation, media, and volume keys can be recorded. OS-reserved combinations such
-              as Alt+Tab or Win+L are intercepted before the app sees them.
-            </p>
           </div>
           {recording ? (
             <HotkeyRecorder
@@ -285,7 +272,6 @@ function StepFields({
             </label>
             {delayInput(step.delayMs)}
           </div>
-          <p className="hint">Opens in the PC&apos;s default browser. Only http:// and https:// URLs are allowed.</p>
         </div>
       );
     case "launch":
@@ -300,11 +286,6 @@ function StepFields({
             >
               <AppWindow size={15} /> Choose from installed applications…
             </button>
-            <span className="hint">
-              {applications.length > 0
-                ? `${applications.length} application${applications.length === 1 ? "" : "s"} reported by the PC`
-                : "No application list received from the PC yet — you can type a path manually."}
-            </span>
           </div>
           <div className="inline-fields">
             <label className="field grow">
@@ -337,7 +318,6 @@ function StepFields({
               }
             />
           </label>
-          <p className="hint">Launched directly on the PC (no shell). The application keeps running independently.</p>
           {pickingApp ? (
             <ApplicationPicker
               applications={applications}
@@ -372,13 +352,7 @@ function StepFields({
       return (
         <div className="step-fields">
           <p className="hint">
-            Folder page: <strong>{target?.name ?? "New folder page"}</strong>{" "}
-            <code>{step.profileId}</code>
-          </p>
-          <p className="hint">
-            Opens a clean folder page with a <strong>Back</strong> button that is always added —
-            even when the folder has no keys. Use <strong>Edit folder</strong> while inside it to add
-            keys; they sync to every client just like the main deck.
+            Folder page: <strong>{target?.name ?? "New folder page"}</strong>
           </p>
         </div>
       );
@@ -407,7 +381,6 @@ function StepFields({
             </label>
             {delayInput(step.delayMs)}
           </div>
-          <p className="hint">Switches the shared active profile on every connected client.</p>
         </div>
       );
     }
@@ -467,18 +440,13 @@ export function ActionBuilder({
 
   return (
     <div className="action-builder" data-testid="action-builder">
-      <div className="action-builder-head">
-        <span className="chip chip-active">Custom action</span>
-        {onDelete ? (
+      {onDelete ? (
+        <div className="action-builder-head">
           <button type="button" className="ghost-button danger-text small" onClick={onDelete}>
             <Trash2 size={13} /> Delete action
           </button>
-        ) : null}
-      </div>
-      <p className="hint">
-        Saved with the profile and synced live to every client. Editing this action updates every
-        key bound to it.
-      </p>
+        </div>
+      ) : null}
       <label className="field">
         <span>Action name</span>
         <input
@@ -614,21 +582,6 @@ export function ActionBuilder({
           </button>
         </div>
       ) : null}
-      <p className="hint">
-        {isFolderAction ? (
-          <>
-            Folder actions are navigation only. Saving creates the folder page; open it to see the
-            Back button, then use <strong>Edit folder</strong> to add keys inside.
-          </>
-        ) : (
-          <>
-            Steps run top to bottom. <strong>Wait before</strong> delays that step (for example,
-            5000 ms on Mute waits 5 seconds, then mutes). A failed step stops the action and shows
-            an error flash. Create multiple steps for a multi-action; add a Wait step to pause
-            after a step.
-          </>
-        )}
-      </p>
     </div>
   );
 }

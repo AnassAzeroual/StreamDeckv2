@@ -43,10 +43,7 @@ export function ApplicationPicker({
         <header className="modal-header">
           <div>
             <h2>Choose an application</h2>
-            <p className="modal-subtitle">
-              Applications installed on the connected PC. The list is refreshed when the client connects;
-              you can still type a path manually.
-            </p>
+            <p className="modal-subtitle">Installed on the PC</p>
           </div>
           <button type="button" className="icon-button" onClick={onClose} aria-label="Close app picker">
             <X size={20} />

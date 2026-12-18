@@ -31,6 +31,7 @@ export default function App() {
   const [serverSheet, setServerSheet] = useState(false);
   const [profilesOpen, setProfilesOpen] = useState(false);
   const [editorId, setEditorId] = useState<string | null>(null);
+  const [editorFocus, setEditorFocus] = useState<{ slot: number; mode: "chooser" | "edit" } | null>(null);
   // Folder navigation is client-local; the shared active profile stays the
   // root deck's profile while a folder page is open.
   const [folderPath, setFolderPath] = useState<string[]>([]);
@@ -147,6 +148,7 @@ export default function App() {
     setServerSheet(false);
     setProfilesOpen(false);
     setEditorId(null);
+    setEditorFocus(null);
     setFolderPath([]);
     try {
       await disconnect();
@@ -288,9 +290,17 @@ export default function App() {
           onActivateProfile={activateProfileAction}
           onOpenServers={() => setServerSheet(true)}
           onOpenProfiles={() => setProfilesOpen(true)}
-          onEditProfile={() => {
+          onNewKey={(slot) => {
             const target = folderPath[folderPath.length - 1] ?? snapshot.activeProfileId;
             if (target) {
+              setEditorFocus({ slot, mode: "chooser" });
+              setEditorId(target);
+            }
+          }}
+          onEditKey={(slot) => {
+            const target = folderPath[folderPath.length - 1] ?? snapshot.activeProfileId;
+            if (target) {
+              setEditorFocus({ slot, mode: "edit" });
               setEditorId(target);
             }
           }}
@@ -355,7 +365,10 @@ export default function App() {
         <ProfileManager
           snapshot={snapshot}
           onClose={() => setProfilesOpen(false)}
-          onEdit={(id) => setEditorId(id)}
+          onEdit={(id) => {
+            setEditorFocus(null);
+            setEditorId(id);
+          }}
           onActivate={(id) => {
             setFolderPath([]);
             void activateProfileAction(id);
@@ -367,13 +380,19 @@ export default function App() {
 
       {snapshot && editorId ? (
         <ProfileEditor
+          key={`${editorId}:${editorFocus?.slot ?? "full"}:${editorFocus?.mode ?? "full"}`}
           profileId={editorId}
           folderDepth={editorId === folderPath[folderPath.length - 1] ? folderPath.length : 0}
+          focusSlot={editorFocus?.slot ?? null}
+          startMode={editorFocus?.mode ?? "chooser"}
           catalog={snapshot.catalog}
           customActions={snapshot.customActions}
           profiles={snapshot.profiles}
           applications={snapshot.applications ?? []}
-          onClose={() => setEditorId(null)}
+          onClose={() => {
+            setEditorId(null);
+            setEditorFocus(null);
+          }}
           onSaved={() => refresh(false)}
           onToast={showToast}
         />

@@ -75,42 +75,47 @@ type CreateKind =
 
 const CREATE_GROUPS: {
   label: string;
-  options: { kind: CreateKind; label: string }[];
+  options: { kind: CreateKind; label: string; icon: string }[];
 }[] = [
   {
-    label: "Create — Script & multi-action",
+    label: "Automation",
     options: [
-      { kind: "script", label: "Script (inline Python/PowerShell/Shell)…" },
-      { kind: "multi", label: "Multi-action (sequence of steps)…" },
+      { kind: "script", label: "Script", icon: "terminal" },
+      { kind: "multi", label: "Multi-action", icon: "zap" },
+      { kind: "wait", label: "Wait", icon: "refresh" },
     ],
   },
   {
-    label: "Create — System",
+    label: "Input",
     options: [
-      { kind: "hotkey", label: "Hotkey…" },
-      { kind: "text", label: "Text…" },
-      { kind: "open_url", label: "Open website…" },
-      { kind: "launch", label: "Open application / file…" },
-      { kind: "wait", label: "Wait / delay…" },
-      { kind: "close", label: "Close window (Alt+F4)…" },
+      { kind: "hotkey", label: "Hotkey", icon: "keyboard" },
+      { kind: "text", label: "Text", icon: "file-text" },
+      { kind: "close", label: "Close window", icon: "power" },
     ],
   },
   {
-    label: "Create — Multimedia",
+    label: "Web & apps",
     options: [
-      { kind: "media_playpause", label: "Play / pause…" },
-      { kind: "media_next", label: "Next track…" },
-      { kind: "media_prev", label: "Previous track…" },
-      { kind: "volume_up", label: "Volume up…" },
-      { kind: "volume_down", label: "Volume down…" },
-      { kind: "mute", label: "Mute…" },
+      { kind: "open_url", label: "Open website", icon: "globe" },
+      { kind: "launch", label: "Open application", icon: "monitor" },
     ],
   },
   {
-    label: "Create — Navigation",
+    label: "Media",
     options: [
-      { kind: "folder", label: "Folder (empty page with Back button)…" },
-      { kind: "switch_profile", label: "Switch profile…" },
+      { kind: "media_playpause", label: "Play / Pause", icon: "play" },
+      { kind: "media_next", label: "Next track", icon: "skip-forward" },
+      { kind: "media_prev", label: "Previous track", icon: "skip-back" },
+      { kind: "volume_up", label: "Volume up", icon: "volume-up" },
+      { kind: "volume_down", label: "Volume down", icon: "volume-down" },
+      { kind: "mute", label: "Mute", icon: "volume-mute" },
+    ],
+  },
+  {
+    label: "Deck",
+    options: [
+      { kind: "folder", label: "Folder", icon: "folder" },
+      { kind: "switch_profile", label: "Switch profile", icon: "layout-grid" },
     ],
   },
 ];
@@ -220,6 +225,8 @@ function createTemplate(
 export function ProfileEditor({
   profileId,
   folderDepth = 0,
+  focusSlot = null,
+  startMode = "chooser",
   catalog,
   customActions,
   profiles,
@@ -230,6 +237,10 @@ export function ProfileEditor({
 }: {
   profileId: string;
   folderDepth?: number;
+  /** Open the compact single-key editor for this display slot instead of the full profile editor. */
+  focusSlot?: number | null;
+  /** Focus mode starts on the action chooser ("chooser") or on the key editor ("edit"). */
+  startMode?: "chooser" | "edit";
   catalog: Catalog | null;
   customActions: CustomAction[];
   profiles: ProfileSummaryDto[];
@@ -240,6 +251,10 @@ export function ProfileEditor({
 }) {
   const [profile, setProfile] = useState<ProfileDto | null>(null);
   const [selectedSlot, setSelectedSlot] = useState<number>(0);
+  const focusMode = focusSlot !== null;
+  const [mode, setMode] = useState<"chooser" | "edit">(
+    focusSlot !== null ? startMode : "edit",
+  );
   const [loadError, setLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -274,19 +289,33 @@ export function ProfileEditor({
       .then((loaded) => {
         if (cancelled) return;
         const slots = loaded.layout.columns * loaded.layout.rows;
+        // Placeholder/label-only keys are no longer part of the UI; drop them on
+        // load so a later save cleans them up.
+        const boundKeys = loaded.keys.filter((key) => key.actionId !== null);
         const display: ProfileDto = isFolderPage
           ? {
               ...loaded,
-              keys: loaded.keys
+              keys: boundKeys
                 .map((key) => ({ ...key, slot: key.slot + reservedSlots }))
                 .filter((key) => key.slot < slots),
             }
-          : loaded;
+          : { ...loaded, keys: boundKeys };
         setProfile(display);
         const first = [...display.keys].sort((a, b) => a.slot - b.slot)[0];
-        setSelectedSlot(
-          first ? first.slot : isFolderPage ? (reservedSlots < slots ? reservedSlots : 0) : 0,
-        );
+        if (focusSlot !== null) {
+          const wanted = Math.max(0, Math.min(slots - 1, focusSlot));
+          setSelectedSlot(
+            isFolderPage && wanted < reservedSlots
+              ? reservedSlots < slots
+                ? reservedSlots
+                : 0
+              : wanted,
+          );
+        } else {
+          setSelectedSlot(
+            first ? first.slot : isFolderPage ? (reservedSlots < slots ? reservedSlots : 0) : 0,
+          );
+        }
       })
       .catch((err) => {
         if (!cancelled) setLoadError(errorMessage(err));
@@ -294,7 +323,7 @@ export function ProfileEditor({
     return () => {
       cancelled = true;
     };
-  }, [profileId, isFolderPage, reservedSlots]);
+  }, [profileId, isFolderPage, reservedSlots, focusSlot]);
 
   function toStoredProfile(next: ProfileDto): ProfileDto {
     if (!isFolderPage) return next;
@@ -417,23 +446,12 @@ export function ProfileEditor({
   }
 
   function setAction(slot: number, value: string) {
-    if (isFolderPage && slot < reservedSlots) {
-      return;
-    }
+    if (isFolderPage && slot < reservedSlots) return;
     if (value === "__empty__") {
       putKey(slot, null);
       return;
     }
     const existing = keyMap.get(slot) ?? emptyKey(slot);
-    if (value === "__placeholder__") {
-      putKey(slot, {
-        ...existing,
-        actionId: null,
-        label: existing.label ?? "Placeholder",
-        icon: existing.icon ?? "star",
-      });
-      return;
-    }
     if (value.startsWith("__new_") && value.endsWith("__")) {
       if (!catalog) {
         setError("Connect to a PC to create custom actions.");
@@ -448,12 +466,38 @@ export function ProfileEditor({
       setDraftActions((prev) => ({ ...prev, [template.id]: template }));
       setDirtyActionIds((prev) => (prev.includes(template.id) ? prev : [...prev, template.id]));
       putKey(slot, { ...existing, actionId: template.id });
-      setNote(
-        `Custom action “${template.name}” added. Configure it on the right, then Save profile to store it on the PC and sync it to every client.`,
-      );
+      if (focusMode) setMode("edit");
       return;
     }
     putKey(slot, { ...existing, actionId: value });
+    if (focusMode) setMode("edit");
+  }
+
+  /** Focus mode: create a new action from a chooser tile and open its editor. */
+  function chooseCreate(kind: CreateKind) {
+    if (!catalog) {
+      setError("Connect to a PC to create actions.");
+      return;
+    }
+    const template = createTemplate(kind, profiles);
+    if (!template) {
+      setError("Create at least one profile before adding a switch-profile action.");
+      return;
+    }
+    setDraftActions((prev) => ({ ...prev, [template.id]: template }));
+    setDirtyActionIds((prev) => (prev.includes(template.id) ? prev : [...prev, template.id]));
+    const slot = focusSlot ?? selectedSlot;
+    putKey(slot, { slot, actionId: template.id, label: null, icon: null, color: null });
+    setMode("edit");
+    setError(null);
+  }
+
+  /** Focus mode: bind an existing action to the key and open its editor. */
+  function chooseExisting(actionId: string) {
+    const slot = focusSlot ?? selectedSlot;
+    putKey(slot, { slot, actionId, label: null, icon: null, color: null });
+    setMode("edit");
+    setError(null);
   }
 
   function updateDraftAction(next: CustomAction) {
@@ -463,15 +507,15 @@ export function ProfileEditor({
     setError(null);
   }
 
-  async function removeAction(action: CustomAction) {
+  async function removeAction(action: CustomAction): Promise<boolean> {
     if (
       !window.confirm(
         `Delete custom action “${action.name}”? Keys bound to it in any profile will be cleared or become unavailable.`,
       )
     ) {
-      return;
+      return false;
     }
-    if (!profile || busy) return;
+    if (!profile || busy) return false;
     const folderStep = action.steps.find((step) => step.type === "folder");
     const folderTarget = folderStep?.type === "folder" ? folderStep.profileId : null;
     setBusy(true);
@@ -511,8 +555,37 @@ export function ProfileEditor({
       }
       await onSaved();
       setDirty(false);
-      setNote(`Deleted “${action.name}” and cleared its keys.`);
       onToast("success", `Deleted “${action.name}”.`);
+      return true;
+    } catch (err) {
+      setError(errorMessage(err));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** Focus mode: delete the action (and its keys) then close the key editor. */
+  async function deleteActionAndClose(action: CustomAction) {
+    const deleted = await removeAction(action);
+    if (deleted) onClose();
+  }
+
+  /** Focus mode: unbind this key only, leaving the action intact. */
+  async function removeKeyAndClose(slot: number) {
+    if (!profile || busy) return;
+    const nextProfile: ProfileDto = {
+      ...profile,
+      keys: profile.keys.filter((key) => key.slot !== slot),
+    };
+    setBusy(true);
+    setError(null);
+    try {
+      await saveProfile(toStoredProfile(nextProfile));
+      setProfile(nextProfile);
+      await onSaved();
+      onToast("success", "Key removed.");
+      onClose();
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -683,12 +756,6 @@ export function ProfileEditor({
       setError("Give the profile a name.");
       return;
     }
-    const invalid = profile.keys.find((key) => key.actionId === null && !key.label);
-    if (invalid) {
-      setError(`Slot ${invalid.slot + 1} is a placeholder without a label. Add a label or remove the key.`);
-      setSelectedSlot(invalid.slot);
-      return;
-    }
     for (const key of profile.keys) {
       if (key.slot >= total) {
         setError(`Slot ${key.slot + 1} is outside the ${columns}×${rows} grid.`);
@@ -754,10 +821,252 @@ export function ProfileEditor({
     }
   }
 
+  if (focusMode) {
+    const slot = focusSlot ?? selectedSlot;
+    const editingKey = selectedKey;
+    const customList = [...customActionById.values()].sort((left, right) =>
+      left.name.localeCompare(right.name),
+    );
+    const effectiveMode: "chooser" | "edit" = mode === "edit" && editingKey ? "edit" : "chooser";
+    const applyPickedApplication = (next: CustomAction) => {
+      updateDraftAction(next);
+      setProfile((prev) =>
+        prev
+          ? {
+              ...prev,
+              keys: prev.keys.map((key) =>
+                key.actionId === next.id ? { ...key, label: null } : key,
+              ),
+            }
+          : prev,
+      );
+      setDirty(true);
+    };
+    return (
+      <Modal
+        title={effectiveMode === "chooser" ? "New key" : "Edit key"}
+        subtitle={`Slot ${slot + 1}`}
+        onClose={onClose}
+        size="lg"
+        testId="key-editor"
+      >
+        {error ? <Banner kind="error">{error}</Banner> : null}
+
+        {effectiveMode === "chooser" ? (
+          <div className="action-chooser" data-testid="action-chooser">
+            {CREATE_GROUPS.map((group) => (
+              <section key={group.label} className="action-chooser-section">
+                <h3 className="action-chooser-heading">{group.label}</h3>
+                <div className="action-chooser-grid">
+                  {group.options.map((option) => (
+                    <button
+                      key={option.kind}
+                      type="button"
+                      className="action-card"
+                      data-testid={`create-action-${option.kind}`}
+                      disabled={!catalog || busy}
+                      onClick={() => chooseCreate(option.kind)}
+                    >
+                      <span className="action-card-icon" aria-hidden="true">
+                        <Icon name={option.icon} size={20} />
+                      </span>
+                      <span className="action-card-label">{option.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            ))}
+            {customList.length > 0 ? (
+              <section className="action-chooser-section">
+                <h3 className="action-chooser-heading">Your actions</h3>
+                <div className="action-chooser-grid">
+                  {customList.map((action) => (
+                    <button
+                      key={action.id}
+                      type="button"
+                      className="action-card"
+                      data-testid={`use-action-${action.id}`}
+                      disabled={busy}
+                      onClick={() => chooseExisting(action.id)}
+                    >
+                      <span
+                        className="action-card-icon"
+                        style={action.color ? { color: action.color } : undefined}
+                        aria-hidden="true"
+                      >
+                        <Icon name={action.icon} size={20} />
+                      </span>
+                      <span className="action-card-label">{action.name}</span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            ) : null}
+            {serverActions.length > 0 ? (
+              <section className="action-chooser-section">
+                <h3 className="action-chooser-heading">PC actions</h3>
+                <div className="action-chooser-grid">
+                  {serverActions.map((action) => (
+                    <button
+                      key={action.id}
+                      type="button"
+                      className="action-card"
+                      data-testid={`use-action-${action.id}`}
+                      disabled={busy || !action.enabled}
+                      onClick={() => chooseExisting(action.id)}
+                    >
+                      <span
+                        className="action-card-icon"
+                        style={action.color ? { color: action.color } : undefined}
+                        aria-hidden="true"
+                      >
+                        <Icon name={action.icon} size={20} />
+                      </span>
+                      <span className="action-card-label">{action.name}</span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            ) : null}
+            {!catalog ? (
+              <p className="action-chooser-note">Offline — connect to the PC to create actions.</p>
+            ) : null}
+          </div>
+        ) : editingKey ? (
+          <div className="key-editor" data-testid="key-editor-edit">
+            <div className="key-editor-toolbar">
+              <button
+                type="button"
+                className="ghost-button small"
+                data-testid="change-action"
+                onClick={() => setMode("chooser")}
+              >
+                <Pencil size={13} /> Change action
+              </button>
+            </div>
+
+            {selectedCustomAction ? (
+              <ActionBuilder
+                action={selectedCustomAction}
+                profiles={profiles}
+                applications={applications}
+                onChange={updateDraftAction}
+                onPickApplication={applyPickedApplication}
+              />
+            ) : selectedAction ? (
+              <div className="key-editor-pc-action">
+                <span className="app-picker-icon" aria-hidden="true">
+                  <Icon name={selectedAction.icon} size={18} />
+                </span>
+                <span>{selectedAction.name}</span>
+              </div>
+            ) : null}
+
+            <label className="field">
+              <span>Label</span>
+              <input
+                type="text"
+                value={editingKey.label ?? ""}
+                maxLength={32}
+                placeholder={selectedAction?.name ?? ""}
+                data-testid="key-label"
+                onChange={(event) => setLabel(slot, event.target.value)}
+              />
+            </label>
+
+            <label className="field">
+              <span>Icon</span>
+              <select
+                value={editingKey.icon ?? ""}
+                data-testid="key-icon"
+                onChange={(event) => patchKey(slot, { icon: event.target.value || null })}
+              >
+                <option value="">
+                  Default
+                  {selectedAction ? ` (${ICON_LABELS[selectedAction.icon] ?? selectedAction.icon})` : ""}
+                </option>
+                {ICON_NAMES.map((icon) => (
+                  <option key={icon} value={icon}>
+                    {ICON_LABELS[icon] ?? icon}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <div className="field">
+              <span>Color</span>
+              <div className="swatch-row" role="group" aria-label="Key accent color">
+                <button
+                  type="button"
+                  className={`swatch swatch-default ${editingKey.color === null ? "selected" : ""}`}
+                  onClick={() => patchKey(slot, { color: null })}
+                  aria-label="Default color"
+                  aria-pressed={editingKey.color === null}
+                >
+                  Aa
+                </button>
+                {COLOR_SWATCHES.map((color) => (
+                  <button
+                    key={color}
+                    type="button"
+                    className={`swatch ${editingKey.color === color ? "selected" : ""}`}
+                    style={{ backgroundColor: color }}
+                    onClick={() => patchKey(slot, { color })}
+                    aria-label={`Color ${color}`}
+                    aria-pressed={editingKey.color === color}
+                  />
+                ))}
+              </div>
+            </div>
+
+            <div className="key-editor-actions">
+              <button
+                type="button"
+                className="ghost-button danger-text"
+                data-testid="remove-key"
+                disabled={busy}
+                onClick={() => void removeKeyAndClose(slot)}
+              >
+                <Trash2 size={14} /> Remove key
+              </button>
+              {selectedCustomAction ? (
+                <button
+                  type="button"
+                  className="ghost-button danger-text"
+                  data-testid="delete-action"
+                  disabled={busy}
+                  onClick={() => void deleteActionAndClose(selectedCustomAction)}
+                >
+                  <Trash2 size={14} /> Delete action
+                </button>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
+
+        <div className="dialog-actions editor-footer">
+          <button type="button" className="ghost-button" onClick={onClose} disabled={busy}>
+            Cancel
+          </button>
+          {effectiveMode === "edit" ? (
+            <button
+              type="button"
+              className="primary-button"
+              data-testid="save-key"
+              onClick={() => void save()}
+              disabled={busy}
+            >
+              {busy ? <Spinner size={15} /> : <Save size={16} />} Save key
+            </button>
+          ) : null}
+        </div>
+      </Modal>
+    );
+  }
+
   return (
     <Modal
       title={`Edit profile${dirty ? " · unsaved changes" : ""}`}
-      subtitle="Saving updates every client connected to this PC in real time. Custom actions and inline scripts are stored on the PC and included in exported profile JSON; missing actions are never silently rebound."
       onClose={onClose}
       size="xl"
       testId="profile-editor"
@@ -822,30 +1131,7 @@ export function ProfileEditor({
 
       <div className="editor-layout-grid">
         <div className="editor-grid-pane">
-          <SectionTitle>
-            <Pencil size={15} /> Tap a slot to edit it
-          </SectionTitle>
-          {isFolderPage ? (
-            <p className="hint" data-testid="folder-editor-hint">
-              {folderDepth > 1 ? (
-                <>
-                  Nested folder: slots 1 and 2 are the fixed <strong>Back</strong> and{" "}
-                  <strong>Home</strong> keys shown inside this folder. Put your keys in slot 3
-                  onward; they appear after Back and Home in the folder grid.
-                </>
-              ) : (
-                <>
-                  Folder page: slot 1 is the fixed <strong>Back</strong> key shown inside the
-                  folder. Put your keys in slot 2 onward; they appear after Back in the folder
-                  grid. A Home key is added automatically if you open a folder inside this folder.
-                </>
-              )}
-            </p>
-          ) : null}
-          <p className="hint editor-drag-hint">
-            <strong>Hold and drag</strong> a key onto another cell to move it (or swap two keys).
-            Tap a key to edit it.
-          </p>
+          <SectionTitle>Keys</SectionTitle>
           <div
             ref={gridRef}
             className="editor-grid"
@@ -881,7 +1167,6 @@ export function ProfileEditor({
               const icon = key?.icon ?? action?.icon ?? "plus";
               const color = key?.color ?? action?.color ?? undefined;
               const unavailable = Boolean(key?.actionId && catalog && !action);
-              const placeholder = Boolean(key && key.actionId === null);
               const isSelected = selectedSlot === slot;
               const isDragging = drag?.from === slot;
               const isDropTarget = drag !== null && drag.over === slot && drag.from !== slot;
@@ -894,7 +1179,6 @@ export function ProfileEditor({
                   className={[
                     "editor-cell",
                     key ? "editor-cell-bound editor-cell-draggable" : "editor-cell-empty",
-                    placeholder ? "editor-cell-placeholder" : "",
                     unavailable ? "editor-cell-unavailable" : "",
                     isSelected ? "selected" : "",
                     isDragging ? "editor-cell-dragging" : "",
@@ -918,7 +1202,6 @@ export function ProfileEditor({
                       </span>
                       <span className="editor-cell-label">{label}</span>
                       {unavailable ? <span className="editor-cell-warn">Not on PC</span> : null}
-                      {placeholder ? <span className="editor-cell-warn">Placeholder</span> : null}
                     </>
                   ) : (
                     <Plus size={15} className="editor-cell-plus" aria-hidden="true" />
@@ -938,12 +1221,11 @@ export function ProfileEditor({
           <label className="field">
             <span>Action</span>
             <select
-              value={selectedKey ? (selectedKey.actionId ?? "__placeholder__") : "__empty__"}
+              value={selectedKey?.actionId ?? "__empty__"}
               data-testid="action-select"
               onChange={(event) => setAction(selectedSlot, event.target.value)}
             >
               <option value="__empty__">Empty slot</option>
-              <option value="__placeholder__">Placeholder (label only)</option>
               {customActionById.size > 0 ? (
                 <optgroup label="Custom actions (saved with the deck)">
                   {[...customActionById.values()].map((action) => (
@@ -980,16 +1262,8 @@ export function ProfileEditor({
             </select>
           </label>
           {!catalog ? (
-            <p className="hint">
-              Offline: the PC’s action catalog is unavailable. You can still edit labels, icons, colors, placeholders,
-              and existing bindings; connect to a PC to create or pick new actions.
-            </p>
-          ) : (
-            <p className="hint">
-              Choose an action, or create a Stream Deck-style action from the list: inline script,
-              multi-action, hotkey, text, website, application, multimedia, wait, or switch profile.
-            </p>
-          )}
+            <Banner kind="info">Offline — connect to the PC to create actions.</Banner>
+          ) : null}
           {selectedAction && !selectedAction.enabled ? (
             <Banner kind="warning">
               <CircleAlert size={14} /> This action is disabled on the PC. The key will render as unavailable.
@@ -1020,29 +1294,17 @@ export function ProfileEditor({
                 setDirty(true);
               }}
             />
-          ) : selectedAction && selectedKey?.actionId ? (
-            <p className="hint">
-              Server action from the PC config: bind it here, or create a custom action from the
-              Action list to edit scripts and steps directly.
-            </p>
           ) : null}
 
           {selectedKey ? (
             <>
               <label className="field">
-                <span>
-                  Label{" "}
-                  {selectedKey.actionId === null ? (
-                    <em className="required-note">required for placeholders</em>
-                  ) : (
-                    <em className="optional-note">optional override</em>
-                  )}
-                </span>
+                <span>Label</span>
                 <input
                   type="text"
                   value={selectedKey.label ?? ""}
                   maxLength={32}
-                  placeholder={selectedAction?.name ?? (selectedKey.actionId ? selectedKey.actionId : "Placeholder")}
+                  placeholder={selectedAction?.name ?? ""}
                   onChange={(event) => setLabel(selectedSlot, event.target.value)}
                 />
               </label>
@@ -1099,13 +1361,6 @@ export function ProfileEditor({
                 </div>
               </div>
 
-              {selectedKey.actionId ? (
-                <p className="hint">
-                  Action ID: <code>{selectedKey.actionId}</code>
-                  {selectedAction ? "" : " — not present in the current catalog."}
-                </p>
-              ) : null}
-
               <button
                 type="button"
                 className="ghost-button danger-text"
@@ -1114,22 +1369,7 @@ export function ProfileEditor({
                 <Trash2 size={15} /> Clear this slot
               </button>
             </>
-          ) : (
-            <div className="inspector-empty">
-              <p>This slot is empty.</p>
-              <button
-                type="button"
-                className="ghost-button"
-                onClick={() => setAction(selectedSlot, "__placeholder__")}
-              >
-                <Plus size={15} /> Add a placeholder tile
-              </button>
-              <p className="hint">
-                Or choose an action from the list above — including Create options for inline scripts,
-                multi-actions, hotkeys, websites, applications, multimedia, waits, and profile switches.
-              </p>
-            </div>
-          )}
+          ) : null}
         </aside>
       </div>
 
