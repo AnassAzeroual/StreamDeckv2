@@ -16,9 +16,10 @@ inline scripts** pass (in-app script editor, live catalog sync, one-file
 export/import restoring runnable actions, multi-action, delete). No app crash,
 ANR, or protocol desync was observed. At handoff the Android and Windows clients
 are both connected to **Editing Station** and show the same Streaming 15 deck
-(5×8, 20 keys: the 15 demo actions, the user's original Placeholder, the
+(5×8, 21 keys: the 15 demo actions, the user's original Placeholder, the
 user-created Open website at slot 17, Mute at slot 18, the **Level 1** folder key
-at slot 19, and **My Script Hello** at slot 21). Level 1 contains Open website
+at slot 19, **Android Studio** (an installed-application Launch action) at slot
+20, and **My Script Hello** at slot 21). Level 1 contains Open website
 and the nested **Folder 2**; Folder 2 is two levels deep and shows fixed **Back**
 (cell 1) and **Home** (cell 2), where Home returns to the root deck. The editor
 supports hold-drag move/swap of keys with mouse and touch. **My Script Hello** is
@@ -27,10 +28,13 @@ for Windows' bash, exits 0, and opens a visible Git Bash console at run start
 showing waiting status, the transcript and exit code. The **Open application /
 file** step now has an installed-app picker: the PC reported **121 applications**
 (Start-menu exes + packaged apps), search and selection filled target/args, and a
-chosen app launched successfully from a temporary key. Protocol-v4 countdowns,
-protocol-v5 folders, hotkey recording, wait-before delays, key counts, drag/drop,
-nested Home, the bash console, and the application picker were validated on
-Windows; the Android APK was rebuilt with the same UI and connected.
+chosen app launched successfully from a temporary key. Picking an app now also
+renames the action/key after the app: re-picking Android Studio renamed the
+user's key from **Open application** to **Android Studio**. Protocol-v4
+countdowns, protocol-v5 folders, hotkey recording, wait-before delays, key
+counts, drag/drop, nested Home, the bash console, the application picker, and
+app-name-on-key were validated on Windows; the Android APK was rebuilt with the
+same UI and connected.
 
 ## Environment
 
@@ -962,6 +966,47 @@ one instead of typing an executable path.
 - An app selected here is launched by the existing direct-spawn Launch step;
   it is not run through a shell.
 
+## Follow-up: selected app names the key (2026-12-18)
+
+**Request:** "now when i select an application is working but i want the selected
+app name will be the name used on the key."
+
+**Change (client UI only; no protocol/server change):**
+
+- Choosing an entry in **Choose from installed applications…** now updates the
+  Launch step target/arguments **and the action name** in the same edit:
+  `name = application.name` (trimmed, capped at 48 characters, matching the
+  action-name field limit). Because a key without its own label shows its
+  action's name, the key immediately reads the application's name.
+- On the picker selection, the current profile's per-key label overrides for keys
+  bound to this action are cleared, so the selected app name is what the key
+  shows rather than a stale custom label. Label overrides in other profiles are
+  left untouched. The name can still be edited manually afterwards.
+- Rebuilt Windows and Android clients; server and protocol unchanged (v5).
+
+| Check | Result | Evidence |
+|---|---|---|
+| Auto-name on pick | ✅ Pass | Existing user action **Open application** (target `C:\Program Files\Android\Android Studio\bin\studio64.exe`) was opened in the editor and Android Studio was re-picked. The action-name field changed from `Open application` to `Android Studio`, and the editor's key label changed to `Slot 20: Android Studio`. |
+| Saved state | ✅ Pass | Save action + profile → server revision **85**; custom action `custom.94e9336e38a14fee` is named `Android Studio` with target unchanged; Streaming 15 key at slot 20 has `actionId` = that action and `label: null`; root now has **21 keys** (`21 / 40 keys`). |
+| Key on the deck | ✅ Pass | Deck key row 4, column 5 shows **Android Studio** (screenshot 50); My Script Hello remains at slot 21; Open website, Mute, Level 1 and the placeholder are unchanged. |
+| Existing action | ✅ Pass | The user's previously-configured Open application key was not deleted or recreated; only its action name was updated to the chosen app's name, so its target/launch behavior is preserved. |
+| Android | ✅ Pass | Final APK (same app-name behavior) installed and connected; the key name comes from the shared action state, so Android shows Android Studio too. |
+
+![Editor after picking Android Studio: action and key renamed](assets/validation/49-app-name-editor.jpg)
+
+![Deck with the Android Studio key](assets/validation/50-app-name-deck.jpg)
+
+**Notes / limits:**
+
+- App names longer than the 48-character action-name limit are truncated; the
+  full executable path is preserved in the Launch target.
+- The picker clears per-key label overrides only in the profile being edited;
+  a key with a custom label in another profile keeps that label. Renaming the
+  action afterwards will still be reflected on keys that have no override.
+- Choosing an app on a multi-step action renames the whole action after the app
+  (it does not rename other steps).
+- App icons are unchanged; only the key text/name follows the selected app.
+
 ## Remaining validation (not covered by this session)
 
 - Two physically separate PCs (only two server instances on one host were
@@ -997,8 +1042,8 @@ one instead of typing an executable path.
 
 - Test servers are still running (release build, protocol v5 with app-list
   discovery, Git Bash detection, visible bash console, drag/drop, Home-key,
-  app-picker and script-hint clients, countdowns, wait-before, git-ignored test
-  configs):
+  app-picker/app-name and script-hint clients, countdowns, wait-before,
+  git-ignored test configs):
   - PID **47944** — Streaming Rig (`config/server.local.toml`, fixed PIN
     **246810**, auto approval, `.streamdeck-device/`; shared state at **revision
     4**, 3 profiles, 2 custom actions (`Inline Script Demo`, `Multi-action
@@ -1006,32 +1051,39 @@ one instead of typing an executable path.
     actions)
   - PID **46804** — Editing Station (`config/server2.local.toml`,
     `pairing = "disabled"` — no PIN required, auto approval,
-    `.streamdeck-device2/`; shared state at **revision 81**, 5 profiles:
-    Streaming 15 (20 keys; slot 20 empty, **My Script Hello** at slot 21),
-    Studio 32, Control 40, **Level 1** folder page (2 keys: Open website,
-    Folder 2), and **Folder 2** nested folder page (0 keys); custom actions:
-    `Open website`, `Mute` (Hotkey `mute`, wait-before `5000` ms), `Level 1`
-    (folder), `Folder 2` (nested folder), and `My Script Hello`
-    (`language: bash`, `echo "Hello, World!"`, `sleep 3`, `exit 0`). Header count
-    `20 / 40 keys`. The temporary app-picker test action at slot 22 was deleted;
-    no test artifacts remain; the user's folders, keys and bash script are
-    preserved. Console `console/` transcripts/viewer and app-list cache (60 s
-    TTL) are runtime data under the git-ignored data dirs.
+    `.streamdeck-device2/`; shared state at **revision 85**, 5 profiles:
+    Streaming 15 (**21 keys**: demos + placeholder + Open website at slot 17 +
+    Mute at slot 18 + Level 1 at slot 19 + **Android Studio** at slot 20 + **My
+    Script Hello** at slot 21), Studio 32, Control 40, **Level 1** folder page
+    (2 keys: Open website, Folder 2), and **Folder 2** nested folder page
+    (0 keys); custom actions: `Open website`, `Mute` (Hotkey `mute`, wait-before
+    `5000` ms), `Level 1` (folder), `Folder 2` (nested folder), `My Script Hello`
+    (`language: bash`, `echo "Hello, World!"`, `sleep 3`, `exit 0`), and
+    `Android Studio` (Launch target
+    `C:\Program Files\Android\Android Studio\bin\studio64.exe`; renamed from
+    `Open application` when Android Studio was re-picked). Header count
+    `21 / 40 keys`. The temporary app-picker test action at slot 22 was deleted;
+    no test artifacts remain; the user's folders, keys, bash script and
+    Android Studio action are preserved. Console `console/` transcripts/viewer
+    and app-list cache (60 s TTL) are runtime data under the git-ignored data
+    dirs.
 - The S25 Ultra has the final protocol-v5 debug APK installed (installed-app
-  picker, bash console hint, drag/drop, nested Home, full folder grid,
-  script-language warning, countdown, wait-before, hotkey recorder, live sync),
-  is connected to **Editing Station** with `Streaming 15` active at the root
-  deck. Its `profiles.json` cache matches the server (5 profiles, 20 root keys).
-  The app is foregrounded; `svc power stayon` is restored after testing.
+  picker + app-name-on-key, bash console hint, drag/drop, nested Home, full
+  folder grid, script-language warning, countdown, wait-before, hotkey recorder,
+  live sync), is connected to **Editing Station** with `Streaming 15` active at
+  the root deck. Its `profiles.json` cache matches the server (5 profiles, 21
+  root keys). The app is foregrounded; `svc power stayon` is restored after
+  testing.
 - The Windows desktop client is open and connected to **Editing Station**
-  (PID **17204**, window “StreamDeck”), showing Streaming 15 with the `20 / 40
-  keys` count, My Script Hello at slot 21, nested Back/Home support and the
-  installed-app picker (121 applications reported by the PC). Its `profiles.json`
-  and server-specific active preference match the server. It is a clean relaunch
-  without the temporary WebView2 remote-debugging flag (CDP port 9222 is closed);
-  it remains paired with Streaming Rig as well (from the import test).
+  (PID **40620**, window “StreamDeck”), showing Streaming 15 with the `21 / 40
+  keys` count, **Android Studio** at slot 20, My Script Hello at slot 21, nested
+  Back/Home support and the installed-app picker (121 applications reported by
+  the PC). Its `profiles.json` and server-specific active preference match the
+  server. It is a clean relaunch without the temporary WebView2 remote-debugging
+  flag (CDP port 9222 is closed); it remains paired with Streaming Rig as well
+  (from the import test).
 - Stop the test servers with `Stop-Process -Id 47944,46804`; stop the Windows
-  client with `Stop-Process -Id 17204`.
+  client with `Stop-Process -Id 40620`.
 - The test configs/data dirs are git-ignored. For normal use, start with
   `config/server.example.toml` (random rotating PIN + console approval). The
   current local test configs deliberately demonstrate fixed PIN, open access,
@@ -1039,5 +1091,5 @@ one instead of typing an executable path.
   network. Streaming Rig's `Inline Script Demo` and `Multi-action Demo` entries
   are test artifacts; use **Edit profile → select key → Delete action** to
   remove them. Editing Station's `Open website`, `Mute`, `Level 1` (with
-  `Folder 2`), `Folder 2`, and `My Script Hello` are the user's own actions/pages
-  and should be kept.
+  `Folder 2`), `Folder 2`, `My Script Hello`, and `Android Studio` are the
+  user's own actions/pages and should be kept.

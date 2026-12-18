@@ -96,12 +96,14 @@ function StepFields({
   profiles,
   applications,
   onChange,
+  onPickApplication,
 }: {
   index: number;
   step: CustomActionStep;
   profiles: ProfileSummaryDto[];
   applications: ApplicationDto[];
   onChange: (next: CustomActionStep) => void;
+  onPickApplication: (application: ApplicationDto) => void;
 }) {
   const [recording, setRecording] = useState(false);
   const [pickingApp, setPickingApp] = useState(false);
@@ -341,7 +343,7 @@ function StepFields({
               applications={applications}
               currentTarget={step.target}
               onPick={(application) => {
-                onChange({ ...step, target: application.path, args: application.args });
+                onPickApplication(application);
                 setPickingApp(false);
               }}
               onClose={() => setPickingApp(false)}
@@ -418,14 +420,34 @@ export function ActionBuilder({
   applications,
   onChange,
   onDelete,
+  onPickApplication,
 }: {
   action: CustomAction;
   profiles: ProfileSummaryDto[];
   applications: ApplicationDto[];
   onChange: (next: CustomAction) => void;
   onDelete?: () => void;
+  onPickApplication?: (next: CustomAction) => void;
 }) {
   const [addType, setAddType] = useState<StepType>("hotkey");
+
+  // Choosing an installed application fills the Launch target/args and renames
+  // the action after the app, so the key (whose label falls back to the action
+  // name) shows the selected application's name.
+  function applyApplication(index: number, application: ApplicationDto) {
+    const steps = action.steps.map((step, position) =>
+      position === index && step.type === "launch"
+        ? { ...step, target: application.path, args: application.args }
+        : step,
+    );
+    const name = application.name.trim().slice(0, 48) || action.name;
+    const next: CustomAction = { ...action, name, steps };
+    if (onPickApplication) {
+      onPickApplication(next);
+    } else {
+      onChange(next);
+    }
+  }
 
   function updateStep(index: number, next: CustomActionStep) {
     const steps = action.steps.map((step, position) => (position === index ? next : step));
@@ -563,6 +585,7 @@ export function ActionBuilder({
               profiles={profiles}
               applications={applications}
               onChange={(next) => updateStep(index, next)}
+              onPickApplication={(application) => applyApplication(index, application)}
             />
           </div>
         ))}

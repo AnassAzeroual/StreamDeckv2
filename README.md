@@ -106,9 +106,12 @@ that run keyboard/mouse macros or external Python/Shell/PowerShell scripts.
   **Choose from installed applications…** button. It lists GUI applications
   installed on the PC (Windows Start-menu shortcuts resolved to their executable
   plus packaged/UWP apps; Linux `.desktop` launchers; macOS `.app` bundles) with
-  a search box; picking one fills the target and its launch arguments. The list
-  is a snapshot reported by the PC when the client connects (restart/reconnect to
-  refresh), and manual path entry is still supported. Icons are not shown.
+  a search box; picking one fills the target and its launch arguments **and
+  renames the action to the selected application's name** (the key shows that
+  name unless another key label is set; the picker also clears the current
+  profile's label override on keys bound to this action). The list is a snapshot
+  reported by the PC when the client connects (restart/reconnect to refresh), and
+  manual path entry is still supported. Icons are not shown.
 - **Bash scripts + console:** inline **bash/sh** actions on Windows run through
   Git for Windows' bash (auto-detected; WSL/PATH bash is the fallback). Pressing
   one opens a **Git Bash console window** at run start showing “Waiting for the
@@ -201,6 +204,7 @@ acceptance criteria.
 | My Script Hello fix + script-language warning | **Fixed and validated** | Action was stored as ash with Python code on a PC whose bash is the WSL launcher with no installed distribution, so every press exited 1. Switched the action to Python (code unchanged); press now exits 0, prints Hello from StreamDeck, and shows DONE / “Action completed.” The script editor warns that sh/bash on Windows need Git Bash or WSL. See [script fix validation](docs/device-validation.md#follow-up-my-script-hello-failure-2026-12-18). |
 | Bash script + visible Git Bash console | **Implemented and validated** | Inline bash/sh now resolves Git for Windows' bash (instead of the WSL stub), passes Git-Bash-safe script paths, and opens a Git Bash console at run start that shows waiting, exit code, duration and stdout/stderr and stays open. `My Script Hello` (`echo "Hello, World!"`, sleep 3) exited 0 and its console showed `Hello, World!`. See [bash console validation](docs/device-validation.md#follow-up-bash-scripts-and-visible-console-2026-12-18). |
 | Installed application picker | **Implemented and validated** | Launch step → **Choose from installed applications…** shows a searchable list reported by the PC (Start-menu shortcuts + packaged apps); picking an app fills target/arguments and the saved step launches it. See [app picker validation](docs/device-validation.md#follow-up-installed-application-picker-2026-12-18). |
+| App picker names the key | **Implemented and validated** | Selecting an installed app fills Launch target/args, renames the action to the app name (≤48 chars) and clears per-key label overrides on the current profile, so the key shows the selected app name. Existing Open application key was re-picked as Android Studio and now reads Android Studio. See [app-name validation](docs/device-validation.md#follow-up-selected-app-names-the-key-2026-12-18). |
 | Action countdown on keys | **Implemented and validated** | Protocol v4 `ActionCountdown` events + snapshot countdowns; key icon replaced by seconds remaining during waits; validated 5-second countdown on Windows + Android for the Mute action. See [countdown validation](docs/device-validation.md#follow-up-on-key-countdown-2026-12-17) |
 | Two physical PCs / DHCP / Wi-Fi roam | **Not validated** | Two server instances on one PC were validated; two separate PCs, DHCP change, and Wi-Fi drop/roam remain in the roadmap matrix |
 | Pairing controls: fixed PIN, no-PIN mode, remove/re-pair, server-side unpair | **Implemented and validated on device** | Client **Remove pairing**, server `--pairing-pin` / `pairing_pin`, `--pairing disabled`, `--unpair`/`--list-paired`; fixed-PIN lockout; verified on S25 Ultra |
@@ -551,6 +555,10 @@ Full threat model and residual risks: [architecture Ã‚Â§8](docs/architectur
   wait ends; otherwise reconnecting clients restore the remaining seconds from the
   snapshot. For parallel runs of the same action, the most recently started
   countdown wins on clients.
+- Picking an app renames the action (and therefore the key) to the app name,
+  truncated to 48 characters. A per-key label override is cleared for keys using
+  that action in the current profile; overrides in other profiles are left
+  untouched. You can still type a different action name or key label afterwards.
 - Installed-application list: it is a best-effort GUI-app snapshot reported by the
   PC on connect and cached for the server process; it only includes Start-menu
   shortcuts that resolve to an `.exe`/`.com` plus packaged apps on Windows

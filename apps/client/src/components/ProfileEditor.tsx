@@ -1003,6 +1003,22 @@ export function ProfileEditor({
               applications={applications}
               onChange={updateDraftAction}
               onDelete={() => void removeAction(selectedCustomAction)}
+              onPickApplication={(next) => {
+                updateDraftAction(next);
+                // The chosen app name is the key name: drop any per-key label
+                // override on this profile so the key follows the action name.
+                setProfile((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        keys: prev.keys.map((key) =>
+                          key.actionId === next.id ? { ...key, label: null } : key,
+                        ),
+                      }
+                    : prev,
+                );
+                setDirty(true);
+              }}
             />
           ) : selectedAction && selectedKey?.actionId ? (
             <p className="hint">
