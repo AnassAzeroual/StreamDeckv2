@@ -1,0 +1,1234 @@
+//! Server runtime: startup validation, identity/TLS, mDNS advertisement, QUIC
+//! accept loop, session tracking, and graceful shutdown.
+//!
+//! `--check` uses only [`load_config`](crate::config::load_config) plus a
+//! read-only identity lookup; [`serve`] performs the side-effecting startup and
+//! returns a [`RunningServer`] handle. [`run_cli`] wires logging, signals, and
+//! `serve` together.
+
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::{Duration, Instant},
+};
+
+use streamdeck_discovery::{Advertiser, DiscoveryOptions};
+use streamdeck_engine::{
+    DEFAULT_DEDUPE_CAPACITY, DEFAULT_EVENT_CAPACITY, Engine, EngineExecutors, EngineHandle,
+    EngineOptions, MacroExecutor,
+};
+use streamdeck_input::{InputHealth, InputStatus, InputWorker};
+use streamdeck_protocol::{
+    CertificateFingerprint, ClientId, DiscoveryTxt, FeedbackMode, PROTOCOL_VERSION, PairingMode,
+    ProfileBundle, ProfileImportMode, ProfilesState, ServerId, ServerInfo, ServerPlatform,
+    TransportProtocol,
+};
+use streamdeck_transport::{ServerEndpoint, ServerOptions, TransportError};
+use tokio::sync::Semaphore;
+use tokio::task::JoinHandle;
+use tokio_util::sync::CancellationToken;
+use tokio_util::task::TaskTracker;
+
+use crate::{
+    AppError,
+    config::{
+        LoadedConfig, LogLevel, PairingApproval, PairingOverrides, apply_pairing_overrides,
+        load_config,
+    },
+    data::{
+        PAIRED_CLIENTS_FILE, PairedClients, ensure_data_dir, load_or_create_server_id,
+        load_or_create_tls_identity, logs_dir, read_server_id, resolve_data_dir, scripts_log_dir,
+        tls_dir,
+    },
+    deck::{DeckRuntime, custom_scripts_dir},
+    exec::{InputMacroExecutor, ScriptStepExecutor, UnavailableMacroExecutor},
+    logging::{init_logging, server_log_path},
+    pairing::{
+        ApprovalCoordinator, PairingManager, PinAnnouncement, announce_pin, coordinator,
+        spawn_console_reader,
+    },
+    profiles::{SHARED_PROFILES_FILE, SharedProfiles},
+    session::{
+        self, CLOSE_OVERLOADED, CLOSE_SHUTDOWN, HANDSHAKE_TIMEOUT, SessionContext, SessionRegistry,
+    },
+    system::SystemStepExecutor,
+};
+
+/// Environment variable overriding the default data directory.
+pub const DATA_DIR_ENV: &str = "STREAMDECK_DATA_DIR";
+/// Default config path when `--config` is omitted.
+pub const DEFAULT_CONFIG_PATH: &str = "config/server.toml";
+/// Maximum time to wait for the accept loop to stop during shutdown.
+const ACCEPT_SHUTDOWN_GRACE: Duration = Duration::from_secs(2);
+/// Maximum time to wait for session tasks to finish during shutdown.
+const SESSION_SHUTDOWN_GRACE: Duration = Duration::from_secs(5);
+/// Maximum time to wait for QUIC connections to finish closing.
+const ENDPOINT_IDLE_GRACE: Duration = Duration::from_secs(2);
+/// PIN rotation tick interval.
+const PIN_TICK_INTERVAL: Duration = Duration::from_millis(500);
+
+/// A running server: QUIC endpoint, mDNS advertisement, engine, and accept loop.
+///
+/// Call [`RunningServer::shutdown`] for a graceful stop (`ServerShutdown`
+/// events, cancelled runs, closed endpoint, mDNS goodbye, flushed logs).
+pub struct RunningServer {
+    endpoint: Arc<ServerEndpoint>,
+    advertiser: Option<Arc<Advertiser>>,
+    accept_task: Option<JoinHandle<()>>,
+    sessions: TaskTracker,
+    engine: Option<Engine>,
+    input_worker: Option<Arc<InputWorker>>,
+    maintenance: Option<JoinHandle<()>>,
+    shutdown: CancellationToken,
+    local_addr: std::net::SocketAddr,
+    server_id: ServerId,
+    fingerprint: CertificateFingerprint,
+    paired: Arc<PairedClients>,
+    profiles: Arc<SharedProfiles>,
+    deck: Arc<DeckRuntime>,
+    pairing: Arc<PairingManager>,
+}
+
+impl std::fmt::Debug for RunningServer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RunningServer")
+            .field("local_addr", &self.local_addr)
+            .field("server_id", &self.server_id)
+            .field("fingerprint", &self.fingerprint)
+            .field("discovery", &self.advertiser.is_some())
+            .field("shutting_down", &self.shutdown.is_cancelled())
+            .finish_non_exhaustive()
+    }
+}
+
+impl RunningServer {
+    /// Actual bound QUIC/UDP address (port is resolved when config asked for 0).
+    #[must_use]
+    pub fn local_addr(&self) -> std::net::SocketAddr {
+        self.local_addr
+    }
+
+    /// Stable server UUID.
+    #[must_use]
+    pub fn server_id(&self) -> ServerId {
+        self.server_id
+    }
+
+    /// SHA-256 certificate fingerprint advertised in mDNS `fp`.
+    #[must_use]
+    pub fn fingerprint(&self) -> CertificateFingerprint {
+        self.fingerprint
+    }
+
+    /// Persisted paired-client store (token hashes).
+    #[must_use]
+    pub fn paired(&self) -> &Arc<PairedClients> {
+        &self.paired
+    }
+
+    /// Shared profile store (server-authoritative, synced to all clients).
+    #[must_use]
+    pub fn profiles(&self) -> &Arc<SharedProfiles> {
+        &self.profiles
+    }
+
+    /// Runtime compiler/installer for app-authored custom actions.
+    #[must_use]
+    pub fn deck(&self) -> &Arc<DeckRuntime> {
+        &self.deck
+    }
+
+    /// In-process access to the pairing manager (diagnostics and integration
+    /// tests). Never expose this over the network: it can read the current PIN.
+    #[must_use]
+    pub fn pairing(&self) -> &Arc<PairingManager> {
+        &self.pairing
+    }
+
+    /// Gracefully stop the server:
+    ///
+    /// 1. signal sessions (they send `ServerShutdown` and close),
+    /// 2. stop the accept loop,
+    /// 3. cancel runs and stop the engine,
+    /// 4. wait for session tasks (bounded),
+    /// 5. close the QUIC endpoint and wait for it to go idle (bounded),
+    /// 6. unregister the mDNS service,
+    /// 7. stop the maintenance task and the input worker.
+    pub async fn shutdown(mut self) -> Result<(), AppError> {
+        tracing::info!("shutting down");
+        self.shutdown.cancel();
+
+        if let Some(accept_task) = self.accept_task.take()
+            && tokio::time::timeout(ACCEPT_SHUTDOWN_GRACE, accept_task)
+                .await
+                .is_err()
+        {
+            tracing::warn!("accept loop did not stop within grace period");
+        }
+
+        // Runs are cancelled by the engine shutdown token; the engine waits
+        // (bounded) for executor cleanup so script process trees are killed
+        // before the process exits.
+        if let Some(engine) = self.engine.take() {
+            engine.shutdown().await;
+        }
+
+        self.sessions.close();
+        if tokio::time::timeout(SESSION_SHUTDOWN_GRACE, self.sessions.wait())
+            .await
+            .is_err()
+        {
+            tracing::warn!("session tasks did not finish within grace period");
+        }
+
+        self.endpoint.close(CLOSE_SHUTDOWN, b"server shutting down");
+        let _ = tokio::time::timeout(ENDPOINT_IDLE_GRACE, self.endpoint.wait_idle()).await;
+
+        if let Some(advertiser) = self.advertiser.take()
+            && let Err(error) = advertiser.shutdown().await
+        {
+            tracing::warn!(%error, "mDNS unregister reported an error");
+        }
+        if let Some(maintenance) = self.maintenance.take() {
+            maintenance.abort();
+        }
+        if let Some(worker) = self.input_worker.take() {
+            if let Ok(worker) = Arc::try_unwrap(worker) {
+                if let Err(error) = worker.shutdown().await {
+                    tracing::debug!(%error, "input worker shutdown reported an error");
+                }
+            } else {
+                tracing::debug!("input worker still referenced at shutdown; dropping");
+            }
+        }
+        tracing::info!("server stopped");
+        Ok(())
+    }
+}
+
+/// Target for the offline `--unpair` maintenance command.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum UnpairTarget {
+    /// Remove every paired client.
+    All,
+    /// Remove one paired client by its UUID.
+    Client(ClientId),
+}
+
+impl std::str::FromStr for UnpairTarget {
+    type Err = String;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        if value.eq_ignore_ascii_case("all") {
+            return Ok(Self::All);
+        }
+        value
+            .parse::<ClientId>()
+            .map(Self::Client)
+            .map_err(|_| format!("invalid client ID {value:?}: expected a UUID or \"all\""))
+    }
+}
+
+/// `--list-paired`: list paired clients in the data directory and exit.
+///
+/// This offline command does not load the server config, open sockets, or
+/// modify anything.
+pub fn list_paired_cli(data_dir_override: Option<&Path>) -> Result<(), AppError> {
+    let data_dir = resolve_data_dir(data_dir_override).map_err(AppError::runtime)?;
+    let path = data_dir.join(PAIRED_CLIENTS_FILE);
+    let paired = PairedClients::load(path).map_err(AppError::runtime)?;
+    let records = paired.snapshot();
+    if records.is_empty() {
+        println!("No paired clients in {}.", data_dir.display());
+    } else {
+        println!(
+            "Paired clients in {} ({}):",
+            data_dir.display(),
+            records.len()
+        );
+        for (index, record) in records.iter().enumerate() {
+            println!(
+                "  {}. {}  name={}  paired_at_ms={}",
+                index + 1,
+                record.client_id,
+                record.name,
+                record.paired_at_ms
+            );
+        }
+    }
+    println!();
+    println!("Note: a running server keeps pairings in memory. Stop it before pairing changes,");
+    println!("or restart it afterwards so it reloads paired_clients.json.");
+    Ok(())
+}
+
+/// `--unpair`: remove one client or all pairings from the data directory and exit.
+///
+/// This offline command does not load the server config, open sockets, or touch
+/// the running server's in-memory pairings. Stop the server first, then start it
+/// again so it reloads the file.
+pub fn unpair_cli(data_dir_override: Option<&Path>, target: &UnpairTarget) -> Result<(), AppError> {
+    let data_dir = resolve_data_dir(data_dir_override).map_err(AppError::runtime)?;
+    let path = data_dir.join(PAIRED_CLIENTS_FILE);
+    let paired = PairedClients::load(path.clone()).map_err(AppError::runtime)?;
+    match target {
+        UnpairTarget::All => {
+            let removed = paired.remove_all().map_err(AppError::runtime)?;
+            if removed == 0 {
+                println!("No paired clients to remove in {}.", data_dir.display());
+            } else {
+                println!(
+                    "Removed {removed} paired client(s) from {}.",
+                    path.display()
+                );
+            }
+        }
+        UnpairTarget::Client(client_id) => {
+            let removed = paired.remove(client_id).map_err(AppError::runtime)?;
+            if removed {
+                println!(
+                    "Removed pairing for client {client_id} from {}.",
+                    path.display()
+                );
+            } else {
+                println!(
+                    "No pairing found for client {client_id} in {}.",
+                    data_dir.display()
+                );
+            }
+        }
+    }
+    println!();
+    println!(
+        "Restart a running server so it reloads pairings; existing sessions end when it stops."
+    );
+    Ok(())
+}
+
+/// `--import-profiles`: replace the server's shared profile set from a portable
+/// `ProfileBundle` JSON file, then exit. Offline; stop a running server before
+/// importing and restart it afterwards.
+///
+/// The imported bundle's first profile becomes active when the server had no
+/// shared profiles; an existing still-valid active profile is preserved. This is
+/// also the migration path for seeding shared profiles from a client export.
+pub fn import_profiles_cli(
+    data_dir_override: Option<&Path>,
+    bundle_path: &Path,
+) -> Result<(), AppError> {
+    let data_dir = resolve_data_dir(data_dir_override).map_err(AppError::runtime)?;
+    let text = std::fs::read_to_string(bundle_path).map_err(|error| {
+        AppError::runtime(anyhow::anyhow!(
+            "could not read profile bundle {}: {error}",
+            bundle_path.display()
+        ))
+    })?;
+    let bundle = ProfileBundle::from_json(&text).map_err(AppError::config)?;
+    let out_path = data_dir.join(SHARED_PROFILES_FILE);
+    let store = SharedProfiles::load(out_path.clone()).map_err(AppError::runtime)?;
+    let change = store
+        .import(bundle, ProfileImportMode::Replace)
+        .map_err(|error| match error {
+            crate::profiles::ProfileOpError::Invalid(message) => {
+                AppError::config(anyhow::anyhow!(message))
+            }
+            crate::profiles::ProfileOpError::Persist(error) => {
+                AppError::runtime(anyhow::anyhow!(error))
+            }
+        })?;
+    println!(
+        "Imported {} shared profile(s) into {} (revision {}; added {}, replaced {}).",
+        change.state.profiles.len(),
+        out_path.display(),
+        change.state.revision,
+        change.added,
+        change.replaced
+    );
+    if let Some(active) = change.state.active_profile_id
+        && let Some(profile) = change
+            .state
+            .profiles
+            .iter()
+            .find(|profile| profile.id == active)
+    {
+        println!("Active profile: {} ({})", profile.name, profile.id);
+    }
+    println!();
+    println!(
+        "Restart a running server so it reloads shared profiles; connected clients receive them on connect."
+    );
+    Ok(())
+}
+
+/// `--check`: load and validate the configuration, print a summary, and exit
+/// without opening sockets, creating the data directory, or running scripts.
+pub fn check_cli(
+    config_path: &Path,
+    data_dir_override: Option<&Path>,
+    log_level_override: Option<LogLevel>,
+    pairing_overrides: &PairingOverrides,
+) -> Result<(), AppError> {
+    let mut loaded = load_config(config_path).map_err(AppError::config)?;
+    apply_pairing_overrides(&mut loaded, pairing_overrides).map_err(AppError::config)?;
+    let data_dir = resolve_data_dir(data_dir_override).map_err(AppError::runtime)?;
+    let server_id = read_server_id(&data_dir).map_err(AppError::runtime)?;
+    let summary = build_check_summary(&loaded, &data_dir, server_id, log_level_override);
+    println!("{summary}");
+    Ok(())
+}
+
+/// Build the human-readable `--check` summary.
+fn build_check_summary(
+    loaded: &LoadedConfig,
+    data_dir: &Path,
+    server_id: Option<ServerId>,
+    log_level_override: Option<LogLevel>,
+) -> String {
+    use std::fmt::Write as _;
+
+    let cfg = &loaded.config;
+    let catalog = loaded.registry.catalog();
+    let toggles = catalog
+        .actions
+        .iter()
+        .filter(|action| action.feedback == FeedbackMode::Toggle)
+        .count();
+    let momentary = catalog.actions.len() - toggles;
+    let disabled = catalog
+        .actions
+        .iter()
+        .filter(|action| !action.enabled)
+        .count();
+    let warnings = loaded.preflight_warnings();
+    let mut out = String::new();
+    let _ = writeln!(out, "StreamDeck v2 server configuration: OK");
+    let _ = writeln!(out, "  config file:    {}", loaded.config_path.display());
+    let _ = writeln!(out, "  config dir:     {}", loaded.config_dir.display());
+    let _ = writeln!(out, "  identity name:  {}", cfg.identity.name);
+    match server_id {
+        Some(id) => {
+            let _ = writeln!(
+                out,
+                "  server id:      {id}  (existing identity in data dir)"
+            );
+        }
+        None => {
+            let _ = writeln!(
+                out,
+                "  server id:      (not created yet; generated on first run under {})",
+                data_dir.display()
+            );
+        }
+    }
+    let _ = writeln!(out, "  data dir:       {}", data_dir.display());
+    let _ = writeln!(
+        out,
+        "  listener:       {}  (UDP/QUIC, ALPN streamdeck/2, protocol v{PROTOCOL_VERSION})",
+        loaded.bind_addr
+    );
+    if cfg.discovery.enabled {
+        let _ = writeln!(
+            out,
+            "  discovery:      enabled (mDNS _streamdeck._udp.local.; host TTL {}s, other TTL {}s)",
+            cfg.discovery.host_ttl_secs, cfg.discovery.other_ttl_secs
+        );
+    } else {
+        let _ = writeln!(
+            out,
+            "  discovery:      disabled (direct-address connections only)"
+        );
+    }
+    let pairing_detail = match (cfg.security.pairing, cfg.security.pairing_pin.is_some()) {
+        (PairingMode::Pin, true) => format!(
+            "fixed PIN set; {}s wrong-attempt lockout, {} attempts",
+            cfg.security.pairing_pin_ttl_secs, cfg.security.max_pairing_attempts
+        ),
+        (PairingMode::Pin, false) => format!(
+            "rotating PIN; TTL {}s, {} attempts",
+            cfg.security.pairing_pin_ttl_secs, cfg.security.max_pairing_attempts
+        ),
+        (PairingMode::Disabled, _) => "no PIN required (trusted LAN only)".to_owned(),
+    };
+    let _ = writeln!(
+        out,
+        "  pairing:        {} / {} approval ({pairing_detail}, approval timeout {}s)",
+        cfg.security.pairing,
+        cfg.security.pairing_approval,
+        cfg.security.pairing_approval_timeout_secs
+    );
+    let _ = writeln!(
+        out,
+        "  dedupe:         {}s TTL, bounded {DEFAULT_DEDUPE_CAPACITY} entries",
+        cfg.security.dedupe_ttl_secs
+    );
+    let _ = writeln!(
+        out,
+        "  log level:      {} (from {})",
+        log_level_override.unwrap_or(cfg.logging.level),
+        if log_level_override.is_some() {
+            "--log-level"
+        } else {
+            "[logging] level"
+        }
+    );
+    let _ = writeln!(
+        out,
+        "  actions:        {} ({} toggle, {} momentary, {} disabled)",
+        catalog.actions.len(),
+        toggles,
+        momentary,
+        disabled
+    );
+    let _ = writeln!(out, "  scripts:        {}", loaded.config.scripts.len());
+    let _ = writeln!(
+        out,
+        "  tls identity:   {} (created/loaded on first run)",
+        tls_dir(data_dir).display()
+    );
+    let _ = writeln!(out, "  logs:           {}", logs_dir(data_dir).display());
+    let _ = writeln!(out);
+
+    let _ = writeln!(out, "Actions:");
+    for action in &catalog.actions {
+        let definition = loaded.registry.definition(&action.id);
+        let steps = definition.map_or(0, |definition| definition.steps.len());
+        let _ = writeln!(
+            out,
+            "  {:<20} {:<18} {:<10} {:<15} {} step(s){}",
+            action.id.as_str(),
+            action.name.as_str(),
+            match action.feedback {
+                FeedbackMode::Toggle => "toggle",
+                FeedbackMode::Momentary => "momentary",
+            },
+            definition.map_or("?", |definition| definition.concurrency.as_str()),
+            steps,
+            if action.enabled { "" } else { "  [disabled]" }
+        );
+    }
+    let _ = writeln!(out);
+
+    let _ = writeln!(out, "Scripts:");
+    for script in &loaded.config.scripts {
+        let outcome = loaded
+            .preflight
+            .iter()
+            .find(|outcome| outcome.script_id == script.id);
+        let (status, detail) = match outcome.map(|outcome| &outcome.result) {
+            Some(Ok(report)) => (
+                "ok",
+                format!(
+                    "{}  (timeout {} ms, {} preflight check(s))",
+                    report.interpreter.display_command(),
+                    report.timeout_ms,
+                    report.checks_evaluated
+                ),
+            ),
+            Some(Err(error)) => ("WARNING", error.to_string()),
+            None => ("?", "not evaluated".to_owned()),
+        };
+        let label = script.display_name.as_deref().unwrap_or("");
+        let _ = writeln!(
+            out,
+            "  {:<20} {:<20} {:<11} {:<32} args={} timeout={} -> {}: {}",
+            script.id.as_str(),
+            label,
+            script.runner.as_str(),
+            script.path,
+            script.args.len(),
+            script.timeout_ms.map_or_else(
+                || format!("default({})", cfg.runner.default_timeout_ms),
+                |ms| ms.to_string()
+            ),
+            status,
+            detail
+        );
+    }
+    if warnings.is_empty() {
+        let _ = writeln!(out, "\nPreflight warnings: none");
+    } else {
+        let _ = writeln!(
+            out,
+            "\nPreflight warnings ({}; runtime preconditions, re-checked immediately before each run):",
+            warnings.len()
+        );
+        for warning in &warnings {
+            let _ = writeln!(out, "  - {warning}");
+        }
+    }
+    let _ = writeln!(
+        out,
+        "\nNote: --check does not bind sockets, create the data directory, or run scripts."
+    );
+    out
+}
+
+/// `serve`: perform the side-effecting startup and start accepting sessions.
+///
+/// The caller owns the `shutdown` token (Ctrl-C / SIGTERM in [`run_cli`],
+/// tests in-process) and must call [`RunningServer::shutdown`] for a graceful
+/// stop.
+pub async fn serve(
+    loaded: LoadedConfig,
+    data_dir: PathBuf,
+    shutdown: CancellationToken,
+) -> Result<RunningServer, AppError> {
+    ensure_data_dir(&data_dir).map_err(AppError::runtime)?;
+    let server_id = load_or_create_server_id(&data_dir).map_err(AppError::runtime)?;
+    let identity = load_or_create_tls_identity(&data_dir, server_id).map_err(AppError::runtime)?;
+    let fingerprint = identity.fingerprint();
+    tracing::info!(
+        server_id = %server_id,
+        fingerprint = %fingerprint,
+        "loaded server identity"
+    );
+
+    let paired_path = data_dir.join(PAIRED_CLIENTS_FILE);
+    let paired = Arc::new(PairedClients::load(paired_path.clone()).map_err(AppError::runtime)?);
+    tracing::info!(paired_clients = paired.len(), path = %paired_path.display(), "loaded pairings");
+
+    let profiles_path = data_dir.join(SHARED_PROFILES_FILE);
+    let shared_profiles =
+        Arc::new(SharedProfiles::load(profiles_path.clone()).map_err(AppError::runtime)?);
+    let shared_profile_state = shared_profiles.state();
+    tracing::info!(
+        shared_profiles = shared_profile_state.profiles.len(),
+        profiles_revision = shared_profile_state.revision,
+        path = %profiles_path.display(),
+        "loaded shared profiles"
+    );
+
+    let security = &loaded.config.security;
+    let pin_ttl = Duration::from_secs(security.pairing_pin_ttl_secs);
+    let approval_timeout = Duration::from_secs(security.pairing_approval_timeout_secs);
+    let pairing = Arc::new(match &security.pairing_pin {
+        Some(pin) => PairingManager::new_fixed(pin.clone(), pin_ttl, security.max_pairing_attempts),
+        None => PairingManager::new(security.pairing, pin_ttl, security.max_pairing_attempts),
+    });
+    let approval_input = match security.pairing_approval {
+        PairingApproval::Console => Some(spawn_console_reader()),
+        PairingApproval::Auto => None,
+    };
+    let approver: Arc<ApprovalCoordinator> =
+        coordinator(security.pairing_approval, approval_timeout, approval_input);
+
+    // Input worker: a failed start degrades macro actions only; script actions
+    // and the server still work.
+    let (macro_executor, input_worker, input_health): (
+        Arc<dyn MacroExecutor>,
+        Option<Arc<InputWorker>>,
+        InputHealth,
+    ) = match InputWorker::spawn() {
+        Ok(worker) => {
+            let worker = Arc::new(worker);
+            // The worker initializes `Enigo` on its thread; give it a brief
+            // moment so the startup banner reports `ready`/`unavailable`
+            // instead of the transient `starting` state.
+            let health = settled_input_health(&worker).await;
+            (
+                Arc::new(InputMacroExecutor::new(Arc::clone(&worker))),
+                Some(worker),
+                health,
+            )
+        }
+        Err(error) => {
+            tracing::error!(%error, "input worker could not start; macro steps will fail");
+            (
+                Arc::new(UnavailableMacroExecutor::new(
+                    "input backend is unavailable on this PC",
+                )),
+                None,
+                InputHealth {
+                    status: InputStatus::Unavailable,
+                    detail: Some(error.to_string()),
+                },
+            )
+        }
+    };
+    tracing::info!(
+        status = ?input_health.status,
+        detail = ?input_health.detail,
+        "input worker status"
+    );
+
+    let script_log_dir = if loaded.config.logging.script_logs {
+        Some(scripts_log_dir(&data_dir))
+    } else {
+        None
+    };
+
+    // Compile app-authored custom actions from the shared deck state before
+    // starting the engine. Inline script source is materialized under the
+    // managed data directory; the engine gets the combined registry.
+    let deck = Arc::new(
+        DeckRuntime::new(
+            loaded.config.actions.clone(),
+            loaded.config.scripts.iter().map(|script| script.id.clone()),
+            loaded.config.runner.clone(),
+            custom_scripts_dir(&data_dir),
+        )
+        .map_err(|message| AppError::runtime(anyhow::anyhow!("custom actions: {message}")))?,
+    );
+    let initial_deck_state = shared_profiles.state();
+    let prepared = deck
+        .prepare_initial(&initial_deck_state)
+        .map_err(|message| AppError::runtime(anyhow::anyhow!("custom actions: {message}")))?;
+    deck.activate_managed(&prepared);
+    let script_executor = Arc::new(
+        ScriptStepExecutor::new(Arc::clone(&loaded.runner), script_log_dir)
+            .with_managed(deck.managed_handle())
+            .with_console_dir(data_dir.join("console")),
+    );
+    let system_executor = Arc::new(SystemStepExecutor::new(
+        Arc::clone(&shared_profiles),
+        deck.engine_cell(),
+    ));
+    let executors =
+        EngineExecutors::new(macro_executor, script_executor).with_system(system_executor);
+    let engine_options = EngineOptions {
+        dedupe_ttl: Duration::from_secs(security.dedupe_ttl_secs),
+        dedupe_capacity: DEFAULT_DEDUPE_CAPACITY,
+        event_capacity: DEFAULT_EVENT_CAPACITY,
+    };
+    let engine = Engine::spawn(Arc::clone(&prepared.registry), executors, engine_options);
+    let engine_handle: EngineHandle = engine.handle();
+    let _ = deck.engine_cell().set(engine_handle.clone());
+    {
+        let deck_for_validator = Arc::clone(&deck);
+        shared_profiles.set_validator(Arc::new(move |state| deck_for_validator.validate(state)));
+    }
+
+    let server_info = ServerInfo {
+        server_id,
+        name: loaded.config.identity.name.clone(),
+        app_version: env!("CARGO_PKG_VERSION").to_owned(),
+        protocol_version: PROTOCOL_VERSION,
+        platform: ServerPlatform::current(),
+    };
+
+    let network = &loaded.config.network;
+    let transport_options = ServerOptions::new(
+        Duration::from_secs(network.keepalive_secs),
+        Duration::from_secs(network.idle_timeout_secs),
+    );
+    let endpoint = ServerEndpoint::bind_with(loaded.bind_addr, &identity, transport_options)
+        .map_err(|error| {
+            AppError::runtime(anyhow::anyhow!(
+                "could not bind QUIC endpoint on {}: {error}",
+                loaded.bind_addr
+            ))
+        })?;
+    let endpoint = Arc::new(endpoint);
+    let local_addr = endpoint.local_addr().map_err(|error| {
+        AppError::runtime(anyhow::anyhow!("could not read bound address: {error}"))
+    })?;
+    tracing::info!(%local_addr, "QUIC endpoint bound");
+
+    // mDNS advertisement. Failure is degraded (direct-IP connections still
+    // work), matching the architecture's discovery contract.
+    let advertiser: Option<Arc<Advertiser>> = if loaded.config.discovery.enabled {
+        let txt = DiscoveryTxt {
+            server_id,
+            name: loaded.config.identity.name.clone(),
+            protocol_version: PROTOCOL_VERSION,
+            protocol: TransportProtocol::Quic,
+            fingerprint,
+            pairing: security.pairing,
+            platform: ServerPlatform::current(),
+        };
+        let options = DiscoveryOptions::new(
+            loaded.config.discovery.host_ttl_secs,
+            loaded.config.discovery.other_ttl_secs,
+        );
+        match Advertiser::start(txt, local_addr.port(), options) {
+            Ok(advertiser) => {
+                tracing::info!(fullname = %advertiser.fullname(), "mDNS service advertised");
+                Some(Arc::new(advertiser))
+            }
+            Err(error) => {
+                tracing::error!(
+                    %error,
+                    "mDNS advertisement failed; continuing without discovery (clients can still connect by address)"
+                );
+                None
+            }
+        }
+    } else {
+        tracing::info!("mDNS discovery is disabled in configuration");
+        None
+    };
+
+    for warning in loaded.preflight_warnings() {
+        tracing::warn!(%warning, "script preflight warning (re-checked before each run)");
+    }
+
+    let current_pin = pairing.current_pin(Instant::now()).await;
+    print_startup_banner(
+        &loaded,
+        &data_dir,
+        server_id,
+        fingerprint,
+        local_addr,
+        advertiser.as_deref(),
+        &input_health,
+        current_pin.as_ref(),
+        &shared_profile_state,
+    );
+
+    // PIN rotation: a periodic tick prints the new PIN when the old one expires.
+    // Fixed PINs never rotate, so no maintenance task is needed for them.
+    let maintenance = if loaded.config.security.pairing_pin.is_some() {
+        None
+    } else {
+        let pairing = Arc::clone(&pairing);
+        let token = shutdown.clone();
+        Some(tokio::spawn(async move {
+            let mut interval = tokio::time::interval(PIN_TICK_INTERVAL);
+            interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+            loop {
+                tokio::select! {
+                    biased;
+                    () = token.cancelled() => break,
+                    _ = interval.tick() => {
+                        if let Some(pin) = pairing.tick(Instant::now()).await {
+                            println!();
+                            println!("  The pairing PIN expired; a new PIN is shown below.");
+                            announce_pin(&pin);
+                        }
+                    }
+                }
+            }
+        }))
+    };
+
+    let session_ctx = Arc::new(SessionContext {
+        server_info,
+        engine: engine_handle,
+        pairing: Arc::clone(&pairing),
+        approver,
+        paired: Arc::clone(&paired),
+        profiles: Arc::clone(&shared_profiles),
+        deck: Arc::clone(&deck),
+        sessions: Arc::new(SessionRegistry::new()),
+        shutdown: shutdown.clone(),
+        handshake_timeout: HANDSHAKE_TIMEOUT,
+        unauth_timeout: SessionContext::unauth_timeout_for(pin_ttl, approval_timeout),
+    });
+
+    let permits = Arc::new(Semaphore::new(network.max_connections));
+    let sessions = TaskTracker::new();
+    let accept_task = {
+        let endpoint = Arc::clone(&endpoint);
+        let ctx = Arc::clone(&session_ctx);
+        let tracker = sessions.clone();
+        let token = shutdown.clone();
+        tokio::spawn(async move {
+            accept_loop(endpoint, ctx, permits, tracker, token).await;
+        })
+    };
+
+    Ok(RunningServer {
+        endpoint,
+        advertiser,
+        accept_task: Some(accept_task),
+        sessions,
+        engine: Some(engine),
+        input_worker,
+        maintenance,
+        shutdown,
+        local_addr,
+        server_id,
+        fingerprint,
+        paired,
+        profiles: shared_profiles,
+        deck,
+        pairing,
+    })
+}
+
+/// Poll the input worker's health briefly until it leaves `Starting` (or the
+/// short budget elapses). Failure to become ready is reported through health,
+/// not as a startup error: macro steps fail fast while scripts keep working.
+async fn settled_input_health(worker: &InputWorker) -> InputHealth {
+    for _ in 0..20 {
+        let health = worker.health();
+        if !matches!(health.status, InputStatus::Starting) {
+            return health;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    worker.health()
+}
+
+/// Accept loop: bounds concurrent connections with a semaphore; excess
+/// connections are closed with `overloaded`. Handshake failures are logged at
+/// debug level and do not stop the loop.
+async fn accept_loop(
+    endpoint: Arc<ServerEndpoint>,
+    ctx: Arc<SessionContext>,
+    permits: Arc<Semaphore>,
+    sessions: TaskTracker,
+    shutdown: CancellationToken,
+) {
+    loop {
+        tokio::select! {
+            biased;
+            () = shutdown.cancelled() => break,
+            result = endpoint.accept() => match result {
+                Ok(conn) => {
+                    if let Ok(permit) = Arc::clone(&permits).try_acquire_owned() {
+                        let ctx = Arc::clone(&ctx);
+                        sessions.spawn(async move {
+                            let _permit = permit;
+                            session::run_session(conn, ctx).await;
+                        });
+                    } else {
+                        tracing::warn!(
+                            peer = %conn.remote_address(),
+                            "connection limit reached; rejecting connection"
+                        );
+                        conn.close(CLOSE_OVERLOADED.into(), b"too many connections");
+                    }
+                }
+                Err(TransportError::EndpointClosed) => break,
+                Err(error) => {
+                    // Failed handshake (including wrong pin / missing ALPN);
+                    // the peer is already gone. Keep accepting.
+                    tracing::debug!(%error, "connection handshake failed");
+                }
+            }
+        }
+    }
+    tracing::debug!("accept loop stopped");
+}
+
+/// Print the human-facing startup banner (console only; no secrets other than
+/// the PIN, which is printed separately by [`announce_pin`]).
+#[allow(clippy::too_many_arguments)] // one cohesive banner for the operator
+fn print_startup_banner(
+    loaded: &LoadedConfig,
+    data_dir: &Path,
+    server_id: ServerId,
+    fingerprint: CertificateFingerprint,
+    local_addr: std::net::SocketAddr,
+    advertiser: Option<&Advertiser>,
+    input_health: &InputHealth,
+    pin: Option<&PinAnnouncement>,
+    profiles: &ProfilesState,
+) {
+    use std::io::Write as _;
+
+    let cfg = &loaded.config;
+    let catalog = loaded.registry.catalog();
+    let toggles = catalog
+        .actions
+        .iter()
+        .filter(|action| action.feedback == FeedbackMode::Toggle)
+        .count();
+    let disabled = catalog
+        .actions
+        .iter()
+        .filter(|action| !action.enabled)
+        .count();
+
+    println!();
+    println!("StreamDeck v2 server \"{}\" is running", cfg.identity.name);
+    println!("  server id:    {server_id}");
+    println!("  protocol:     v{PROTOCOL_VERSION} (ALPN streamdeck/2, QUIC over UDP)");
+    println!("  listening:    {local_addr}");
+    println!("  certificate:  sha256 {fingerprint}");
+    println!("  data dir:     {}", data_dir.display());
+    println!(
+        "  actions:      {} ({} toggle, {} momentary, {} disabled)",
+        catalog.actions.len(),
+        toggles,
+        catalog.actions.len() - toggles,
+        disabled
+    );
+    println!("  scripts:      {}", cfg.scripts.len());
+    if profiles.is_initialized() {
+        println!(
+            "  profiles:     {} shared (revision {}; synced live to all clients)",
+            profiles.profiles.len(),
+            profiles.revision
+        );
+    } else {
+        println!("  profiles:     none yet (first connected client seeds the shared set)");
+    }
+
+    let input_label = match input_health.status {
+        InputStatus::Ready => "ready".to_owned(),
+        InputStatus::Starting => "starting".to_owned(),
+        InputStatus::Unavailable => match &input_health.detail {
+            Some(detail) => format!("unavailable ({detail})"),
+            None => "unavailable".to_owned(),
+        },
+        InputStatus::ShuttingDown => "shutting down".to_owned(),
+        InputStatus::Stopped => "stopped".to_owned(),
+    };
+    println!("  input worker: {input_label}");
+
+    match advertiser {
+        Some(advertiser) => {
+            println!("  mDNS:         {}", advertiser.fullname());
+            let status = advertiser.status();
+            let addresses: Vec<String> = status
+                .local_addresses
+                .iter()
+                .map(|ip| format!("{ip}:{}", local_addr.port()))
+                .collect();
+            if !addresses.is_empty() {
+                println!("  LAN address:  {}", addresses.join(", "));
+            }
+            if status.name_conflict {
+                println!(
+                    "  note:         mDNS instance name was renamed after a conflict; clients key on the server ID"
+                );
+            }
+        }
+        None if cfg.discovery.enabled => {
+            println!(
+                "  mDNS:         unavailable (advertisement failed; see log; connect by address)"
+            );
+        }
+        None => println!("  mDNS:         disabled (connect by address)"),
+    }
+
+    if cfg.security.pairing == PairingMode::Pin {
+        let pin_kind = if cfg.security.pairing_pin.is_some() {
+            "fixed PIN"
+        } else {
+            "rotating PIN"
+        };
+        println!(
+            "  pairing:      PIN required ({pin_kind}), {} approval",
+            cfg.security.pairing_approval
+        );
+    } else {
+        println!("  pairing:      DISABLED — any client on this LAN can connect without a PIN");
+    }
+    let warnings = loaded.preflight_warnings();
+    if !warnings.is_empty() {
+        println!(
+            "  warnings:     {} script preflight warning(s); re-checked before each run (run --check for details)",
+            warnings.len()
+        );
+    }
+    println!();
+    if let Some(pin) = pin {
+        println!("  Pairing PIN (enter on the phone):");
+        announce_pin(pin);
+    }
+    if cfg.security.pairing == PairingMode::Pin {
+        println!(
+            "  The operator sees pairing requests in this console and must approve them ({} approval).",
+            cfg.security.pairing_approval
+        );
+    }
+    println!("  Press Ctrl-C to stop the server.");
+    println!();
+    let _ = std::io::stdout().flush();
+}
+
+async fn wait_for_shutdown_signal() {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        match signal(SignalKind::terminate()) {
+            Ok(mut terminate) => {
+                tokio::select! {
+                    _ = tokio::signal::ctrl_c() => {}
+                    _ = terminate.recv() => {}
+                }
+            }
+            Err(_) => {
+                let _ = tokio::signal::ctrl_c().await;
+            }
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = tokio::signal::ctrl_c().await;
+    }
+}
+
+/// Full CLI run: load + validate config, initialize logging, install the
+/// shutdown signal handler, start serving, and shut down gracefully.
+pub async fn run_cli(
+    config_path: &Path,
+    data_dir_override: Option<&Path>,
+    log_level_override: Option<LogLevel>,
+    pairing_overrides: &PairingOverrides,
+) -> Result<(), AppError> {
+    let mut loaded = load_config(config_path).map_err(AppError::config)?;
+    apply_pairing_overrides(&mut loaded, pairing_overrides).map_err(AppError::config)?;
+    let data_dir = resolve_data_dir(data_dir_override).map_err(AppError::runtime)?;
+    ensure_data_dir(&data_dir).map_err(AppError::runtime)?;
+
+    let log_path = if loaded.config.logging.file {
+        Some(server_log_path(&data_dir))
+    } else {
+        None
+    };
+    let logging_guard = init_logging(
+        loaded.config.logging.level,
+        log_level_override,
+        log_path.as_ref(),
+    )
+    .map_err(|error| AppError::runtime(anyhow::Error::new(error)))?;
+
+    tracing::info!(
+        config = %loaded.config_path.display(),
+        data_dir = %data_dir.display(),
+        "starting StreamDeck v2 server"
+    );
+
+    let shutdown = CancellationToken::new();
+    let signal_token = shutdown.clone();
+    let signal_task = tokio::spawn(async move {
+        wait_for_shutdown_signal().await;
+        tracing::info!("shutdown signal received");
+        signal_token.cancel();
+    });
+
+    let server = match serve(loaded, data_dir, shutdown.clone()).await {
+        Ok(server) => server,
+        Err(error) => {
+            signal_task.abort();
+            logging_guard.flush();
+            return Err(error);
+        }
+    };
+
+    shutdown.cancelled().await;
+    signal_task.abort();
+    let result = server.shutdown().await;
+    tracing::info!("shutdown complete");
+    logging_guard.flush();
+    result
+}
+
+/// Resolve the data directory for CLI use (`--data-dir` or
+/// `STREAMDECK_DATA_DIR` or OS app data).
+pub fn resolve_cli_data_dir(explicit: Option<&Path>) -> Result<PathBuf, AppError> {
+    resolve_data_dir(explicit).map_err(AppError::runtime)
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+    use super::*;
+    use std::path::Path;
+
+    fn repo_config() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("config")
+            .join("server.example.toml")
+    }
+
+    #[test]
+    fn check_summary_lists_actions_scripts_and_identity() {
+        let loaded = load_config(&repo_config()).expect("example config");
+        let data_dir = std::env::temp_dir().join("streamdeck-server-check-summary-does-not-exist");
+        let summary = build_check_summary(&loaded, &data_dir, None, None);
+        assert!(summary.contains("configuration: OK"));
+        assert!(summary.contains("Streaming Rig"));
+        assert!(summary.contains("mic.toggle"));
+        assert!(summary.contains("demo.fail"));
+        assert!(summary.contains("hello_python"));
+        assert!(summary.contains("actions:        16"));
+        assert!(summary.contains("scripts:        9"));
+        assert!(summary.contains("not created yet"));
+    }
+
+    #[test]
+    fn check_summary_reflects_pairing_overrides_without_printing_the_pin() {
+        let mut loaded = load_config(&repo_config()).expect("example config");
+        apply_pairing_overrides(
+            &mut loaded,
+            &PairingOverrides {
+                pairing_pin: Some(streamdeck_protocol::PairingPin::new("246810").expect("pin")),
+                pairing_approval: Some(PairingApproval::Auto),
+                ..PairingOverrides::default()
+            },
+        )
+        .expect("override");
+        let data_dir = std::env::temp_dir().join("streamdeck-check-fixed-pin");
+        let summary = build_check_summary(&loaded, &data_dir, None, None);
+        assert!(summary.contains("fixed PIN set"));
+        assert!(summary.contains("auto approval"));
+        assert!(
+            !summary.contains("246810"),
+            "--check must never print the fixed PIN"
+        );
+
+        let mut loaded = load_config(&repo_config()).expect("example config");
+        apply_pairing_overrides(
+            &mut loaded,
+            &PairingOverrides {
+                pairing: Some(PairingMode::Disabled),
+                ..PairingOverrides::default()
+            },
+        )
+        .expect("disable");
+        let summary = build_check_summary(&loaded, &data_dir, None, None);
+        assert!(summary.contains("no PIN required"));
+    }
+
+    #[test]
+    fn unpair_target_parses_all_and_client_ids() {
+        assert_eq!(
+            "all".parse::<UnpairTarget>().expect("all"),
+            UnpairTarget::All
+        );
+        assert_eq!(
+            "ALL".parse::<UnpairTarget>().expect("all uppercase"),
+            UnpairTarget::All
+        );
+        let id = ClientId::new();
+        assert_eq!(
+            id.to_string().parse::<UnpairTarget>().expect("uuid"),
+            UnpairTarget::Client(id)
+        );
+        assert!("not-a-client-id".parse::<UnpairTarget>().is_err());
+    }
+
+    #[test]
+    fn offline_list_and_unpair_commands_edit_the_pairings_file() {
+        use streamdeck_protocol::DisplayName;
+
+        let dir = std::env::temp_dir().join(format!("streamdeck-unpair-cli-{}", ServerId::new()));
+        ensure_data_dir(&dir).expect("temp data dir");
+        let path = dir.join(PAIRED_CLIENTS_FILE);
+        let store = PairedClients::load(path.clone()).expect("empty store");
+        let client = ClientId::new();
+        let token = crate::pairing::generate_token().expect("token");
+        store
+            .add_or_replace(client, DisplayName::new("Phone").expect("name"), &token)
+            .expect("add pairing");
+
+        list_paired_cli(Some(&dir)).expect("list command");
+        unpair_cli(Some(&dir), &UnpairTarget::All).expect("unpair all");
+        let reloaded = PairedClients::load(path).expect("reload");
+        assert!(reloaded.is_empty());
+        assert!(!reloaded.verify_token(&client, &token));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn check_summary_reports_existing_identity() {
+        let loaded = load_config(&repo_config()).expect("example config");
+        let server_id = ServerId::new();
+        let summary = build_check_summary(
+            &loaded,
+            Path::new("/tmp/streamdeck-data"),
+            Some(server_id),
+            Some(LogLevel::Debug),
+        );
+        assert!(summary.contains(&server_id.to_string()));
+        assert!(summary.contains("existing identity"));
+        assert!(summary.contains("log level:      debug (from --log-level)"));
+    }
+}

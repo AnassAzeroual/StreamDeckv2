@@ -1,0 +1,1043 @@
+# On-Device Validation Ã¢â‚¬â€ Samsung S25 Ultra (2026-12-17)
+
+This is the first real-device validation of the StreamDeck v2 Android client,
+debug APK, and two live PC servers on the same LAN. It exercises the complete
+user path over Wi-Fi: discovery Ã¢â€ â€™ pairing Ã¢â€ â€™ token auth Ã¢â€ â€™ profiles Ã¢â€ â€™ action
+execution Ã¢â€ â€™ live state/feedback Ã¢â€ â€™ multi-PC switching Ã¢â€ â€™ reconnect Ã¢â€ â€™ profile
+export/import, plus the Android 17 local-network permission flow.
+
+## Result at a glance
+
+**Passed** for all core flows listed below, the follow-up pairing controls
+(fixed PIN, no-PIN/open access, remove/re-pair, server-side unpair), the
+protocol-v2 **real-time profile sync** pass (WindowsÃ¢â€ â€Android keys and active
+profile, server persistence), and the protocol-v3 **app-authored actions /
+inline scripts** pass (in-app script editor, live catalog sync, one-file
+export/import restoring runnable actions, multi-action, delete). No app crash,
+ANR, or protocol desync was observed. At handoff the Android and Windows clients
+are both connected to **Editing Station** and show the same Streaming 15 deck
+(5×8, 20 keys: the 15 demo actions, the user's original Placeholder, the
+user-created Open website at slot 17, Mute at slot 18, the **Level 1** folder key
+at slot 19, and **My Script Hello** at slot 21). Level 1 contains Open website
+and the nested **Folder 2**; Folder 2 is two levels deep and shows fixed **Back**
+(cell 1) and **Home** (cell 2), where Home returns to the root deck. The editor
+supports hold-drag move/swap of keys with mouse and touch. **My Script Hello** is
+an inline **bash** action (`echo "Hello, World!"`, `sleep 3`); it runs through Git
+for Windows' bash, exits 0, and opens a visible Git Bash console at run start
+showing waiting status, the transcript and exit code. The **Open application /
+file** step now has an installed-app picker: the PC reported **121 applications**
+(Start-menu exes + packaged apps), search and selection filled target/args, and a
+chosen app launched successfully from a temporary key. Protocol-v4 countdowns,
+protocol-v5 folders, hotkey recording, wait-before delays, key counts, drag/drop,
+nested Home, the bash console, and the application picker were validated on
+Windows; the Android APK was rebuilt with the same UI and connected.
+
+## Environment
+
+| Component | Value |
+|---|---|
+| Phone | Samsung Galaxy S25 Ultra (`SM-S938B`, codename `pa3q`), serial `R5CY42DCQAX` |
+| Android | **Android 17**, API **37**, build `CP2A.260605.016.S938BXXSEDZL1` |
+| Display / density | 1440 Ãƒâ€” 3120 px, 600 dpi (~480 Ãƒâ€” 1040 dp), 4096-byte page size |
+| Phone network | Wi-Fi `wlan0`, `192.168.1.52/24` |
+| PC | Windows, Ethernet `192.168.1.28/24`, Private network profile |
+| APK | `app-universal-debug.apk` (`arm64-v8a`), version 0.1.0, targetSdk 37, minSdk 24, debug-signed; rebuilt for protocol v5 in the folder follow-up (earlier passes: v3 action builder, hotkey recorder, wait-before, v4 countdown) |
+| Server binary | Initial first pass: `target/debug/streamdeck-server.exe`, protocol v1, ALPN `streamdeck/1`. Pairing-controls and profile-sync follow-ups: release build, protocol v2 / ALPN `streamdeck/2`. Action-builder follow-up: protocol v3 / ALPN `streamdeck/3`; countdown follow-up: protocol v4 / ALPN `streamdeck/4`; **folder follow-up: protocol v5 / ALPN `streamdeck/5`** |
+| ADB | 37.0.1, USB transport `R5CY42DCQAX` (used for install, screenshots, UI input, permission revocation, log capture) |
+
+The app and servers communicate only over mDNS and QUIC/UDP 41920/41921 on the
+LAN; ADB is not used for app traffic.
+
+## Test setup
+
+Two temporary, **git-ignored** test configs were used so pairing could be driven
+without waiting on the PC console. They are test-only and not the default security
+mode. In the first pass both used `pairing = "pin"` with a random rotating PIN
+(TTL 600 s) and `pairing_approval = "auto"`; for the follow-up pairing-controls
+pass they were changed to:
+
+- `config/server.local.toml` Ã¢â‚¬â€ identity **Streaming Rig**, port **41920**,
+  fixed `pairing_pin = "246810"`, `pairing_approval = "auto"`, data dir
+  `.streamdeck-device/`.
+- `config/server2.local.toml` Ã¢â‚¬â€ identity **Editing Station**, port **41921**,
+  `pairing = "disabled"` (open access), `pairing_approval = "auto"`, data dir
+  `.streamdeck-device2/`.
+
+Normal operation should use `config/server.example.toml` (random rotating PIN +
+console approval). The production path (`pairing_approval = "console"` with a
+real console prompt) was separately verified by the server's
+`tests/console_e2e.rs`. For the profile-sync pass, both servers were seeded from
+the user's Windows local profiles with
+`streamdeck-server --import-profiles target\user-windows-profiles-backup.json --data-dir <dir>`
+(so the Windows-added key became the shared revision-1 set before clients
+reconnected). The action-builder pass then ran against those live servers:
+Editing Station was the primary (Windows + Android), and Streaming Rig was used
+as the import target (Windows paired with its fixed PIN).
+
+```powershell
+# Installed APK
+adb install -r apps/client/src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk
+
+# Test servers (current release instances; see "Current machine state")
+target\release\streamdeck-server.exe --config config\server.local.toml --data-dir .streamdeck-device
+target\release\streamdeck-server.exe --config config\server2.local.toml --data-dir .streamdeck-device2
+```
+
+## Validation matrix
+
+| Flow | Result | Evidence |
+|---|---|---|
+| Debug APK installs and launches on Android 17 / S25 Ultra | Ã¢Å“â€¦ Pass | `adb install -r` Ã¢â€ â€™ Success; launcher Ã¢â€ â€™ StreamDeck UI; no crash |
+| Android 17 `ACCESS_LOCAL_NETWORK` runtime prompt | Ã¢Å“â€¦ Pass | System Ã¢â‚¬Å“Allow StreamDeck to find and connect to nearby devicesÃ¢â‚¬Â¦?Ã¢â‚¬Â dialog shown at first launch (French locale); grant works; API 37-only guarded |
+| Permission denial UX | Ã¢Å“â€¦ Pass | Revoked permission + Back-dismissed prompt Ã¢â€ â€™ permission stays denied, native Toast shown, picker guidance visible; re-grant restores discovery |
+| `WifiManager.MulticastLock` lifecycle | Ã¢Å“â€¦ Pass | Foreground: `Multicaster{streamdeck-mdns uid=10030}`; backgrounded: lock absent; resumed: lock reacquired |
+| mDNS discovery of multiple servers | Ã¢Å“â€¦ Pass | Both **Streaming Rig** (ID `e6f1af5d`, `192.168.1.28:41920`) and **Editing Station** (ID `81eddeed`, `192.168.1.28:41921`) listed with fingerprint and pairing state |
+| First-time pairing with PIN + auto approval | Ã¢Å“â€¦ Pass | Phone entered 6-digit PIN; server logged `pairing approved; token issued` and `session authenticated`; deck loaded |
+| Pairing token persistence | Ã¢Å“â€¦ Pass | Switching back to Streaming Rig authenticated without a PIN; after server restart, reconnect used the token and `paired_clients=1` was loaded |
+| Grid layouts 15 / 32 / 40 keys | Ã¢Å“â€¦ Pass | 3Ãƒâ€”5, 4Ãƒâ€”8, 5Ãƒâ€”8 all rendered with no scroll on the S25 Ultra; placeholders visible; profile selector shows all three |
+| Profile per server | Ã¢Å“â€¦ Pass | Streaming Rig opened **Studio 32** on return; Editing Station opened **Streaming 15** |
+| Multi-PC one-tap switch | Ã¢Å“â€¦ Pass | Switch sheet listed both online PCs; tapping Editing Station closed the old session and paired; switching back used the stored token |
+| Action execution Ã¢â‚¬â€ Python script | Ã¢Å“â€¦ Pass | `demo.python` Ã¢â€ â€™ server `run succeeded`; per-run log `logs/scripts/<run_id>.log`; key flashed green/DONE; toast Ã¢â‚¬Å“Action completed.Ã¢â‚¬Â |
+| Action execution Ã¢â‚¬â€ PowerShell script | Ã¢Å“â€¦ Pass | `demo.powershell` Ã¢â€ â€™ `hello from Windows PowerShell 5.1Ã¢â‚¬Â¦`; run succeeded |
+| Toggle feedback (active / inactive) | Ã¢Å“â€¦ Pass | `obs.record.toggle` Ã¢â€ â€™ active illumination after success; second press toggled off; state persisted across profile switch; server restart snapshot reset it to inactive |
+| Preflight failure feedback | Ã¢Å“â€¦ Pass | `demo.shell` failed before spawn (`sh` unavailable on Windows): red FAILED badge + bounded toast; no script launched |
+| Script failure feedback | Ã¢Å“â€¦ Pass | `demo.fail` exit 1 Ã¢â€ â€™ FAILED badge + Ã¢â‚¬Å“script 'fail_demo' exited with code 1Ã¢â‚¬Â; stdout/stderr stayed in server logs, not on the wire |
+| Keyboard macro path (`enigo`) | Ã¢Å“â€¦ Pass | `volume.down` and `volume.up` ran successfully (Ã¢â€°Ë†41 ms each) through the input worker; volume restored |
+| Profile export (full JSON bundle) | Ã¢Å“â€¦ Pass | Export Ã¢â€ â€™ Android save picker Ã¢â€ â€™ `Download/streamdeck-profiles.json` (12,368 bytes); valid `format=streamdeck.profiles`, `schema_version=1`, 3 profiles, no token |
+| Profile import (merge) | Ã¢Å“â€¦ Pass | Imported test bundle with one new profile: Ã¢â‚¬Å“Imported: 1 added, 3 replaced, 4 total.Ã¢â‚¬Â; test profile then deleted |
+| Reconnect after server loss | Ã¢Å“â€¦ Pass | Force-killed server; after QUIC idle detection (~20 s) the app showed **ConnectingÃ¢â‚¬Â¦**; restarting the server auto-authenticated with the token and restored the deck; state snapshot reset the toggle |
+| Background / resume | Ã¢Å“â€¦ Pass | Home Ã¢â€ â€™ lock released; relaunch Ã¢â€ â€™ lock reacquired; existing session remained connected; Studio 32 and header intact |
+| App stability | Ã¢Å“â€¦ Pass | No crash/ANR in logcat; force-stop/reopen only produced a cosmetic server-side close classification (below) |
+
+## Screenshots
+
+| | |
+|---|---|
+| ![Server picker with discovered PC](assets/validation/01-server-picker.jpg) **01 Ã¢â‚¬â€ Discovered PC** (mDNS, fingerprint, ID, pairing state) | ![Pairing PIN screen](assets/validation/02-pairing-pin.jpg) **02 Ã¢â‚¬â€ Pairing** (6-digit PIN, Android 17 guidance) |
+| ![15-key deck](assets/validation/03-deck-15.jpg) **03 Ã¢â‚¬â€ Streaming 15** (3Ãƒâ€”5) | ![Success feedback](assets/validation/04-success-feedback.jpg) **04 Ã¢â‚¬â€ Success** (green flash, DONE, toast) |
+| ![Persistent active toggle](assets/validation/05-active-toggle.jpg) **05 Ã¢â‚¬â€ Active toggle** | ![Preflight error](assets/validation/06-error-preflight.jpg) **06 Ã¢â‚¬â€ Preflight failure** |
+| ![Fail Demo error](assets/validation/07-fail-demo.jpg) **07 Ã¢â‚¬â€ Script failure** | ![32-key deck](assets/validation/08-deck-32.jpg) **08 Ã¢â‚¬â€ Studio 32** (4Ãƒâ€”8 + placeholders) |
+| ![40-key deck](assets/validation/09-deck-40.jpg) **09 Ã¢â‚¬â€ Control 40** (5Ãƒâ€”8) | ![Two PCs](assets/validation/10-two-pcs-switch.jpg) **10 Ã¢â‚¬â€ Two PCs** (paired, one-tap switch) |
+| ![Android 17 permission prompt](assets/validation/11-android17-permission.jpg) **11 Ã¢â‚¬â€ Android 17 prompt** | ![Permission denied UX](assets/validation/12-permission-denied.jpg) **12 Ã¢â‚¬â€ Denial** (Toast + guidance) |
+| ![Export success](assets/validation/13-export-success.jpg) **13 Ã¢â‚¬â€ Export** (SAF save) | ![Import result](assets/validation/14-import-result.jpg) **14 Ã¢â‚¬â€ Import** (merge result) |
+| ![Reconnecting](assets/validation/15-reconnecting.jpg) **15 Ã¢â‚¬â€ Reconnecting** | ![Reconnected](assets/validation/16-reconnected.jpg) **16 Ã¢â‚¬â€ Reconnected** (token auth, state reset) |
+
+## Detailed observations
+
+### Android 17 local-network permission
+
+- The first launch displayed the system prompt (observed in the phone's French
+  locale: Ã¢â‚¬Å“Autoriser StreamDeck ÃƒÂ  dÃƒÂ©tecter les appareils ÃƒÂ  proximitÃƒÂ©, s'y
+  connecter et dÃƒÂ©terminer leur position relative ?Ã¢â‚¬Â).
+- With the permission granted, mDNS and QUIC work. When revoked and the prompt
+  dismissed, the app stays functional but cannot discover/connect; `MainActivity`
+  shows a native Toast (Ã¢â‚¬Å“Local network access is needed to find and control PCsÃ¢â‚¬Â¦Ã¢â‚¬Â)
+  and the picker repeats the Nearby-devices guidance. Granting again (or
+  `pm grant`) restores discovery.
+- This confirms the targetSdk 37 decision: **do not ship targetSdk 37 without
+  this permission and runtime request**.
+
+### Discovery, identity, and switching
+
+- Both servers were discovered over Wi-Fi with their full identity data
+  (name, Windows, address/port, UUID prefix, certificate fingerprint prefix,
+  paired/unpaired).
+- Switching PCs closes the old QUIC session promptly; the previous server logged
+  `exit=Disconnected`. Returning to the paired PC required no PIN.
+- Per-server active profiles were preserved.
+
+### Pairing and auth
+
+- PIN entry, `PairingRequired`/`PairAccepted` flow, token `Hello`, and snapshot
+  all worked with the real binary and phone.
+- Server logs contained no PIN or token; `paired_clients.json` stores only
+  `token_sha256` and metadata.
+- The default client name is Ã¢â‚¬Å“Android PhoneÃ¢â‚¬Â. Using the device model
+  (Ã¢â‚¬Å“Galaxy S25 UltraÃ¢â‚¬Â) would require a small native model bridge; cosmetic.
+
+### Execution, state, and feedback
+
+- Success flash, persistent active illumination, error flash/badge, and toast
+  messages all rendered correctly and cleared/retained appropriately.
+- Toggle state is server-authoritative and shared across profiles. After a server
+  restart the new snapshot reset the indicator (state is in-memory in v1).
+- `demo.shell` demonstrated preflight failure before spawn. The toast is
+  intentionally bounded: `script 'hello_shell' preflight failed: interpreter
+  'sh' is unavailable`. On Windows, install Git Bash/WSL or remove the shell
+  action; `demo.python`, `demo.powershell`, toggles, and failure demos work.
+- Only volume-up/down macros were pressed. Typing/copy/paste and `multi.demo`
+  were not pressed to avoid injecting text/shortcuts into the desktop while
+  validating; those paths are covered by engine unit tests and server tests.
+- Per-run script logs were written under `.streamdeck-device/logs/scripts/` with
+  args, environment, run/action/request IDs, stdout/stderr, and exit status.
+
+### Profiles export/import
+
+- Export used Android's system save picker (SAF) and wrote
+  `/sdcard/Download/streamdeck-profiles.json` (12,368 bytes). The bundle
+  validates locally and contains no tokens, fingerprints, or preferences.
+- Import used the system open picker (content URI), then the app's Rust-side
+  validation. A test bundle with one new profile produced
+  Ã¢â‚¬Å“Imported: 1 added, 3 replaced, 4 total.Ã¢â‚¬Â (merge). Deleting the test profile
+  worked.
+- SAF picker showed `0 octets` metadata for the freshly saved file in one
+  DocumentsUI view while the actual file was 12,368 bytes and import read it
+  correctly; this is a DocumentsUI/MediaStore metadata quirk, not a file-write
+  failure.
+- The profile editor/custom-grid save path was not exercised on device; the UI
+  is present and compile-verified, and profiles can be imported/exported.
+
+### Reconnect, background, and lock
+
+- Forcing the server process down did not immediately notify the phone (UDP);
+  the app detected loss after the QUIC idle window (~20 s total) and moved to a
+  **ConnectingÃ¢â‚¬Â¦** screen. Restarting the server re-authenticated automatically
+  with the stored token and restored the deck (state reset).
+- A graceful server shutdown sends mDNS goodbye and `ServerShutdown`, so
+  detection is faster in normal operation.
+- Backgrounding released `MulticastLock`; resuming reacquired it and the session
+  remained alive. This matches the foreground-only design.
+
+## Issues / minor observations
+
+1. **Cosmetic server close classification:** force-stopping the Android app while
+   connected makes the server log
+   `session ended with error ... exit=ProtocolError` (WARN) instead of
+   `Disconnected`. It does not affect reconnection or state. Treating
+   peer/connection-lost stream resets as a normal disconnect would clean up logs.
+2. **Reconnect detection latency:** abrupt server loss is detected only after the
+   QUIC idle timeout (~15 s) plus client loop/backoff. Tuning idle/keepalive or
+   probing on app resume could shorten the Ã¢â‚¬Å“still shows connectedÃ¢â‚¬Â window.
+3. **Client display name:** defaults to Ã¢â‚¬Å“Android PhoneÃ¢â‚¬Â; deriving `Build.MODEL`
+   would show Ã¢â‚¬Å“Galaxy S25 UltraÃ¢â‚¬Â in pairing prompts and logs.
+4. **Profile summary wording:** the manager shows Ã¢â‚¬Å“32 bound keysÃ¢â‚¬Â for Studio 32,
+   counting the 16 label-only placeholders along with 16 action bindings.
+   Displaying Ã¢â‚¬Å“16 actions Ã‚Â· 16 placeholdersÃ¢â‚¬Â (or Ã¢â‚¬Å“32 keysÃ¢â‚¬Â) would be clearer.
+5. **Force-stopping the app** closes the session without a QUIC close frame;
+   this is expected for `am force-stop` and only affects server log severity.
+
+None of these block the demonstrated flows.
+
+## Follow-up: pairing controls (2026-12-17)
+
+After the first device pass, pairing controls were added and validated on the
+same S25 Ultra (Android 17 / API 37), rebuilt debug APK, and release server:
+
+- **Fixed PIN:** `[security].pairing_pin = "246810"` or `--pairing-pin 246810`
+  (configurable, never rotates/expires, reusable; wrong-attempt lockout uses
+  `pairing_pin_ttl_secs`).
+- **No PIN required:** `[security].pairing = "disabled"` or `--pairing disabled`
+  (open access on the LAN; no PIN prompt, no token).
+- **Remove and re-pair:** **Switch PC Ã¢â€ â€™ Remove pairing** on the client; server
+  `--list-paired` / `--unpair <uuid|all>` offline with a restart.
+- **Client visibility:** open-access PCs now show **No PIN required** with a
+  **Connect** action; paired PCs offer **Remove pairing** with a confirmation.
+
+Local test configs for this pass (git-ignored): Streaming Rig uses fixed PIN
+`246810` with auto approval; Editing Station uses `pairing = "disabled"` with
+auto approval. Both servers were rebuilt in release mode; the APK was rebuilt and
+reinstalled (`adb install -r`). PIN values here are test-only.
+
+| Flow | Result | Evidence |
+|---|---|---|
+| Config validation and `--check` | Ã¢Å“â€¦ Pass | Fixed PIN parses; `--check --pairing-pin` shows `fixed PIN set` and never prints the PIN; `--pairing disabled --pairing-pin Ã¢â‚¬Â¦` exits 2 with a clear error |
+| Pair with fixed PIN from config (246810) | Ã¢Å“â€¦ Pass | Pairing screen Ã¢â€ â€™ PIN Ã¢â€ â€™ `pairing approved; token issued` Ã¢â€ â€™ deck `Streaming 15` |
+| Remove pairing on the client | Ã¢Å“â€¦ Pass | Confirm dialog Ã¢â€ â€™ toast (legacy copy Ã¢â‚¬Å“Pairing forgotten. You can pair this PC again.Ã¢â‚¬Â; current build says Ã¢â‚¬Å“Pairing removed.Ã¢â‚¬Â) Ã¢â€ â€™ card shows **Not paired**; server logged `session closed Ã¢â‚¬Â¦ exit=Disconnected` |
+| Re-pair after removal with the same fixed PIN | Ã¢Å“â€¦ Pass | Same PIN accepted; server logged `pairing approved`; no rotation; deck loaded |
+| Fixed PIN via CLI override (`--pairing-pin 482913`) | Ã¢Å“â€¦ Pass | Editing Station started with a disabled config + CLI override Ã¢â€ â€™ pairing screen Ã¢â€ â€™ 482913 accepted Ã¢â€ â€™ session authenticated |
+| Server-side list/unpair | Ã¢Å“â€¦ Pass | `--list-paired` showed the phone; `--unpair <uuid>` removed it; restart loaded `paired_clients=0`; reconnect with old token logged `hello presented a token that is not paired; requesting pairing` and the app showed the PIN screen |
+| Reconnect after server-side unpair | Ã¢Å“â€¦ Pass | Entered the fixed PIN 246810 again Ã¢â€ â€™ approved Ã¢â€ â€™ session authenticated |
+| No-PIN mode (`--pairing disabled`) | Ã¢Å“â€¦ Pass | Server banner `pairing: DISABLED`; no PIN printed; card showed **No PIN required**; tapping connected with no PIN screen; server logged `session authenticated` with no pairing |
+| No-PIN reconnect/switch | Ã¢Å“â€¦ Pass | Switched to the paired Streaming Rig (token auth), then back to Editing Station (no PIN) Ã¢â‚¬â€ both reconnected |
+| Existing flows/tests | Ã¢Å“â€¦ Pass | `cargo test --workspace --exclude streamdeck-client` green (server lib 36, loopback 2 + 1 ignored, console e2e 1); `cargo fmt --all --check` clean; frontend and APK builds green |
+
+| | |
+|---|---|
+| ![Fixed PIN pairing](assets/validation/17-fixed-pin-pairing.jpg) **17 Ã¢â‚¬â€ Fixed PIN pairing** | ![Remove pairing confirmation](assets/validation/18-remove-pairing-confirm.jpg) **18 Ã¢â‚¬â€ Remove pairing** |
+| ![Pairing removed](assets/validation/19-pairing-removed.jpg) **19 Ã¢â‚¬â€ Removed** (toast + Not paired) | ![Server unpair requires re-pairing](assets/validation/20-server-unpair-requires-repair.jpg) **20 Ã¢â‚¬â€ Server-side unpair** (old token rejected Ã¢â€ â€™ PIN screen) |
+| ![No PIN required](assets/validation/21-no-pin-required.jpg) **21 Ã¢â‚¬â€ No PIN required** (open access) | ![No-PIN connected](assets/validation/22-no-pin-connected.jpg) **22 Ã¢â‚¬â€ Connected without PIN** |
+
+Notes:
+
+- After an open-access connection the client pins the server fingerprint (with
+  no token) and shows **Paired** / **Remove pairing**; removing that pairing only
+  clears the local pin. Reconnecting still requires no PIN while `pairing =
+  "disabled"`.
+- The fixed-PIN wrong-attempt lockout was covered by unit tests
+  (`fixed_pin_locks_after_wrong_attempts_then_recovers`), not by deliberately
+  locking out the real device. The `--check`/`--unpair`/`--list-paired` CLI paths
+  were exercised both offline and against the live phone.
+- The pairing-controls screenshots show the legacy toast copy Ã¢â‚¬Å“Pairing
+  forgotten.Ã¢â‚¬Â; the current build (profile-sync pass) uses Ã¢â‚¬Å“Pairing removed.Ã¢â‚¬Â Ã¢â‚¬â€
+  a copy-only change validated by the frontend build.
+- Previously installed app pairing data was absent at the start of this follow-up
+  (both servers showed **Not paired**), so pairing was performed fresh; the
+  remove/re-pair tests above were then executed end-to-end.
+
+## Follow-up: profile sync (2026-12-17)
+
+**Reported issue:** a key added in the Windows app did not appear in the Android
+app. Root cause confirmed from the data: profiles were client-owned, so the
+Windows edit lived only in `%APPDATA%\com.streamdeck.client\profiles.json`
+(Streaming 15 changed to 5Ãƒâ€”8 with an added `Placeholder` key) while Android still
+had the original 3Ãƒâ€”5 Streaming 15. The server had no profile state to broadcast.
+Action state, pairing, and execution were unaffected.
+
+**Fix (protocol v2):** server-authoritative shared profiles per PC server.
+`HelloAccepted.profiles` carries the initial set; profile save/delete/activate/
+import RPCs and one-time bootstrap are validated/persisted in
+`<data>/shared_profiles.json`; every accepted change broadcasts `ProfilesChanged`
+to all connected clients. Client `profiles.json` is now a cache; the UI shows
+**Synced live to every client connected to this PC** in the profile manager/editor
+and requires a connection for profile mutations.
+
+**Migration:** the Windows local profile (with the user's added key) was backed up
+and seeded into both test servers with the new offline CLI before clients
+reconnected:
+
+```powershell
+streamdeck-server --import-profiles target\user-windows-profiles-backup.json --data-dir .streamdeck-device2
+streamdeck-server --import-profiles target\user-windows-profiles-backup.json --data-dir .streamdeck-device
+```
+
+Both servers loaded 3 shared profiles, revision 1, active Streaming 15 (5Ãƒâ€”8,
+16 keys: 15 actions + the added placeholder).
+
+| Flow | Result | Evidence |
+|---|---|---|
+| Migration of the Windows-added key to Android | Ã¢Å“â€¦ Pass | Android connected to Editing Station and showed **Streaming 15 Ã‚Â· 5Ãƒâ€”8** with the added Placeholder key; no edit was needed on the phone |
+| Shared active profile: Android Ã¢â€ â€™ Windows | Ã¢Å“â€¦ Pass | Android selected Studio 32; server rev 2; Windows automatically switched to Studio 32 (no reconnect) and updated its preferences |
+| Shared active profile: Windows Ã¢â€ â€™ Android | Ã¢Å“â€¦ Pass | Windows selected Studio 32 via the UI; server rev 5; Android automatically switched to Studio 32 |
+| Live key add: Android Ã¢â€ â€™ Windows | Ã¢Å“â€¦ Pass | Android added a placeholder key (slot 17) and saved; server rev 4; Windows `profiles.json` changed 16 Ã¢â€ â€™ 17 keys and its deck rendered the new key live; no reconnect |
+| Live key add: Windows Ã¢â€ â€™ Android | Ã¢Å“â€¦ Pass | Windows added a Ã¢â‚¬Å“From WindowsÃ¢â‚¬Â placeholder (slot 18) and saved; server rev 7; Android displayed it immediately (18 keys, 5Ãƒâ€”8) |
+| Live key removal | Ã¢Å“â€¦ Pass | Windows cleared both test keys; server rev 8; Android removed them live, leaving the user's original placeholder |
+| Server restart persistence | Ã¢Å“â€¦ Pass | Editing Station restarted; loaded `shared_profiles=3 profiles_revision=8`; Windows and Android reconnected and retained the same set/active profile |
+| Local caches converge | Ã¢Å“â€¦ Pass | After sync, both clients' `profiles.json` contain Streaming 15 (5Ãƒâ€”8, 16 keys), Studio 32, Control 40; server-specific active profile is Streaming 15 |
+| Existing behavior/tests | Ã¢Å“â€¦ Pass | `cargo test --workspace --exclude streamdeck-client` green (protocol 40+1, server 42 + 3 loopback + 1 console e2e, client-core 36, engine 46); frontend/Windows/APK builds green |
+
+| | |
+|---|---|
+| ![Windows profile with added key before sync](assets/validation/23-windows-before-sync.jpg) **23 Ã¢â‚¬â€ Before:** Windows had the added key | ![Android before sync](assets/validation/24-android-before-sync.jpg) **24 Ã¢â‚¬â€ Before:** Android still had 3Ãƒâ€”5 |
+| ![Android after sync](assets/validation/25-android-after-sync.jpg) **25 Ã¢â‚¬â€ After migration:** the Windows-added key appears on Android | ![Android-added key live in Windows](assets/validation/26-android-key-live-in-windows.jpg) **26 Ã¢â‚¬â€ Android Ã¢â€ â€™ Windows:** the added key appears live on the Windows deck |
+| ![Windows-added key live in Android](assets/validation/27-windows-key-live-in-android.jpg) **27 Ã¢â‚¬â€ Windows Ã¢â€ â€™ Android:** Ã¢â‚¬Å“From WindowsÃ¢â‚¬Â appears live | ![Active profile switch synced](assets/validation/28-profile-switch-synced.jpg) **28 Ã¢â‚¬â€ Shared active profile:** Windows followed Android to Studio 32 |
+| ![Shared profile editor](assets/validation/29-shared-profile-editor.jpg) **29 Ã¢â‚¬â€ Shared editor:** Android profile editor with sync copy | ![After server restart](assets/validation/30-sync-after-server-restart.jpg) **30 Ã¢â‚¬â€ After restart:** persisted profile and user's original key |
+
+**How the Windows side was exercised.** The Windows client was built, launched,
+and driven through WebView2's remote-debugging port (CDP) for the profile-sync
+pass: connect, open the editor, add/remove keys, save, and switch active profile.
+Its rendered window was captured with `PrintWindow` (screenshots 23, 26Ã¢â‚¬â€œ28).
+Remote debugging was enabled only for testing (env
+`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`); the client was relaunched without it at
+handoff. The Windows UI proved it receives and sends live updates through the
+same server protocol as Android.
+
+**Notes and limits:**
+
+- Profiles are shared **per server instance**, not synced across separate PCs; the
+  two test servers were seeded identically, but later edits are per server.
+- A server with no `shared_profiles.json` adopts the first connecting client's
+  local set (`profiles_bootstrap`); that migration path preserves local edits.
+  Offline profile-editing UI mutations are refused while disconnected, and
+  concurrent edits are last-writer-wins per operation (revision broadcast, no
+  per-key merge).
+- Server action definitions (`[actions]`/`[[scripts]]`) are still loaded at
+  server startup: adding a new server action requires a restart. Profile/key
+  changes sync live; a catalog hot-reload was not implemented.
+- Revision trail during testing: seed=1; Android Studio 32 switch=2; back to
+  Streaming 15=3; Android added key=4; Windows Studio 32=5; back to Streaming
+  15=6; Windows added key=7; cleanup=8. Both test servers were seeded at 1.
+
+## Follow-up: action builder and inline scripts (2026-12-17)
+
+**Request:** add Stream Deck-style per-key action options to the key list, keep
+the existing app design, let users write script code directly in an editor (no
+external script files), and include everything in one export file so import
+restores runnable actions.
+
+**Implemented (protocol v3):**
+
+- Grouped Action list in the profile editor: saved **Custom actions**, config
+  **Server actions**, and **Create** categories Ã¢â‚¬â€ Script (inline
+  Python/PowerShell/sh/bash), Multi-action, Hotkey, Text, Open website, Open
+  application/file, Wait, Close window (Alt+F4), Play/pause, Next/previous track,
+  Volume up/down, Mute, and Switch profile.
+- Inline script editor (language, code, timeout) and dynamic multi-step builder
+  (steps run top-to-bottom; failure stops the action) inside the existing
+  inspector. Title/label/icon/color overrides and placeholders remain.
+- Custom action definitions + inline source live in the shared deck state
+  (`shared_profiles.json`), compile into the action catalog live
+  (`catalog_changed`), and are included in the one-file `ProfileBundle` export.
+  Import installs/compiles them; `--import-profiles` covers offline migration.
+- `Save profile` saves dirty custom actions first, then the profile. Custom
+  actions can be deleted from the inspector (keys bound to them are cleared and
+  the profile auto-saved); imported code never auto-runs on import.
+- Server-side execution: inline sources materialize to managed files under
+  `<data>/custom_scripts/` and run through the existing hardened script runner
+  (timeouts, tree-kill, bounded logs). Open URL / launch / switch-profile steps
+  use a new server `SystemExecutor`; config actions can use them too.
+
+| Flow | Result | Evidence |
+|---|---|---|
+| Action list/options | Ã¢Å“â€¦ Pass | Inspector showed `<optgroup>` groups: Custom actions, Server actions (16), and Create groups with 15 templates; selecting Script created a draft bound to slot 17 |
+| Inline script editor + save | Ã¢Å“â€¦ Pass | Created **Inline Script Demo** (Python) in the Windows editor, saved; server rev 10Ã¢â€ â€™11, catalog recompiled, key appeared; pressing ran the PC script (`ui-inline-ok`, exit 0, toast Ã¢â‚¬Å“Action completed.Ã¢â‚¬Â) |
+| Live sync to Android | Ã¢Å“â€¦ Pass | Rebuilt protocol-v3 APK connected to Editing Station and displayed **Inline Script Demo** on Streaming 15 without edits; pressing the Android key ran the same PC script |
+| One-file export includes code | Ã¢Å“â€¦ Pass | `Profiles Ã¢â€ â€™ Export` produced a 13,167-byte JSON with 3 profiles + `custom_actions`; the action's `steps[0].code` contained the inline Python source (screenshot 32) |
+| Import restores runnable actions | Ã¢Å“â€¦ Pass | Windows switched to **Streaming Rig** (fixed PIN `246810`), imported the exported bundle via Profiles Ã¢â€ â€™ Import (Merge); Streaming Rig rev 2 installed **Inline Script Demo** + 17-key Streaming 15; pressing the imported key executed the script on that server |
+| Multi-action builder | Ã¢Å“â€¦ Pass | Built **Multi-action Demo** on Streaming Rig (script A + wait 200 ms + script B), saved, pressed; both outputs written (`multi-a-ok`, `multi-b-ok`) and run succeeded |
+| Delete custom action | Ã¢Å“â€¦ Pass | Created a temporary Wait action on Editing Station, then deleted it from the inspector; server rev 15, catalog/custom list dropped it, bound key cleared, profile auto-saved |
+| Persistence/recompile | Ã¢Å“â€¦ Pass | Automated loopback test covers bootstrap Ã¢â€ â€™ save Ã¢â€ â€™ execute Ã¢â€ â€™ import Ã¢â€ â€™ save Ã¢â€ â€™ delete Ã¢â€ â€™ server restart Ã¢â€ â€™ execute; 43 server unit + 8 loopback tests green |
+| Regressions | Ã¢Å“â€¦ Pass | Existing macro/script/toggle/pairing/profile tests green; frontend + Windows + Android builds green |
+
+| | |
+|---|---|
+| ![Action builder editor](assets/validation/31-action-builder-editor.jpg) **31 Ã¢â‚¬â€ Action builder:** streaming keys, grouped Action list, custom action editor, Delete action | ![Export includes inline script](assets/validation/32-export-includes-inline-script.jpg) **32 Ã¢â‚¬â€ One-file export:** `custom_actions` with inline `code` included |
+| ![Android live custom action](assets/validation/33-android-live-custom-action.jpg) **33 Ã¢â‚¬â€ Live on Android:** Windows-authored inline script key appears and runs | |
+
+**What is and is not covered from the Stream Deck action reference:**
+
+- **Implemented:** inline script, multi-action, hotkey, text, open website, open
+  application/file, wait/delay, close window (Alt+F4), play/pause, next/previous
+  track, volume up/down, mute, switch profile; delete action; live catalog sync;
+  one-file export/import with code.
+- **Not implemented yet:** folders and pages (create folder, previous/next/go-to
+  page, page indicator), multi-action switch, random action, key logic,
+  soundboard (play/stop sound), hardware/system controls (timer, brightness,
+  sleep, show/hide virtual deck), custom image icons, press/hold/release or
+  double-tap triggers, per-key parameters, third-party plugin/marketplace
+  actions, and an in-app Ã¢â‚¬Å“TestÃ¢â‚¬Â button or log viewer.
+
+**Notes and limits:**
+
+- Custom actions are **per server instance**; config actions/scripts remain
+  PC-specific and are not exported. Inline script source is exported by design,
+  so treat exported bundles as executable content. Any paired client can author
+  actions; the PC approval/roles model for authoring is future hardening.
+- After the script pass, the user removed **Inline Script Demo** from Editing
+  Station and created their own **Open website** action (`https://google.com`,
+  slot 17) from the Android app; pressing it executed the `open_url` system step
+  successfully. That key/action is preserved. **Streaming Rig** still contains
+  the test artifacts **Inline Script Demo** and **Multi-action Demo** (slots 17
+  and 18); remove them from the editor via **Delete action** if desired. The
+  user's original `Placeholder` remains at slot 16 on both servers.
+- The exported bundle was saved from the UI to `target/ui-export-utf8.json` for
+  inspection. Revision trail: Editing Station rev 9 Ã¢â€ â€™ 10 Ã¢â€ â€™ 11 (script action +
+  profile) Ã¢â€ â€™ 13 (temporary Wait action + profile) Ã¢â€ â€™ 15 (Wait deleted) Ã¢â€ â€™ 16 Ã¢â€ â€™ 17
+  (user deleted Inline Script Demo) Ã¢â€ â€™ 18 Ã¢â€ â€™ 19 (user created/ran Open website) Ã¢â€ â€™
+  20 Ã¢â€ â€™ 21 (Hotkey recorder test action + profile) Ã¢â€ â€™ 22 Ã¢â€ â€™ 23 (Hotkey action
+  deleted; Open website preserved); Streaming Rig rev 1 Ã¢â€ â€™ 2 (import) Ã¢â€ â€™ 4
+  (multi-action + profile).
+- Config `[actions]`/`[[scripts]]` still need a server restart; app-authored
+  actions compile and sync live (this closes the earlier catalog hot-reload gap
+  for app-authored actions only).
+
+## Follow-up: hotkey recorder (2026-12-17)
+
+**Request:** the Hotkey step's **Key chord** should be recorded, not typed. Click
+the field, get a modal that says it is listening, press the combination, then
+click **Save**; the Save click must not become part of the combination.
+
+**Implemented:**
+
+- The **Key chord** field is now a button; clicking it opens a dedicated
+  **Record hotkey** listening modal (nested above the profile editor) with a
+  pulsing *Listening for keysâ€¦* area, live modifier preview (`Ctrl + Shift + â€¦`),
+  captured chord preview (`Ctrl + Shift + F9` + canonical `ctrl+shift+f9`), and
+  **Cancel** / **Save**.
+- Keys are captured from `keydown` with capture-phase listeners and mapped from
+  `KeyboardEvent.code`/`key` to the app's chord vocabulary: letters, digits,
+  F1â€“F20, numpad, arrows, Space/Tab/Enter/Backspace/Delete, Home/End/Page,
+  CapsLock, punctuation, media keys, and volume keys. Browser shortcuts are
+  suppressed while listening. Modifier-only input keeps Save disabled. Esc
+  cancels the recorder without closing the profile editor.
+- **Save is never part of the combination:** mouse clicks emit no keydown; key
+  events whose target is a recorder control (`Cancel`, `Save`, close) are ignored
+  by the capture handler; and Save unmounts the recorder. The Save button can
+  also be activated with Enter/Space after tabbing to it; those keys are ignored
+  for capture.
+- Unsupported keys show an inline message and keep the previous capture. OS-level
+  combinations (Alt+Tab, Alt+F4, Win+L, Ctrl+Alt+Del, â€¦) are intercepted before
+  the WebView sees them and cannot be recorded; the modal says so. Android needs
+  a hardware keyboard for recording (the modal notes this).
+
+| Flow | Result | Evidence |
+|---|---|---|
+| Open recorder | âœ… Pass | Clicking **Key chord** opened **Record hotkey**; focus moved to the listening area; **Save** disabled until a key was captured; current `ctrl+shift+s` shown as context |
+| Modifier-only input | âœ… Pass | Holding Ctrl showed `Ctrl + â€¦` (listening preview) and kept **Save** disabled |
+| Capture combination | âœ… Pass | Ctrl+Shift+F9 produced `Ctrl + Shift + F9` / `ctrl+shift+f9`; Save enabled |
+| Save click excluded | âœ… Pass | Pressing Enter with the Save button as event target left the preview unchanged (`Ctrl + Shift + F9`); clicking Save closed the modal and the field showed only `Ctrl + Shift + F9` â€” no `enter`, `space`, or mouse tokens |
+| Esc cancels safely | âœ… Pass | With focus on the listening area, Esc closed only the recorder; the profile editor remained open and unsaved state intact |
+| Persisted/compiled chord | âœ… Pass | Saving the profile stored the Hotkey action with `steps[0].key = "ctrl+shift+f9"` and compiled it into the catalog (server rev 21); the temporary test action was then deleted (rev 23) |
+| Regression/cleanup | âœ… Pass | The user-created **Open website** action (slot 17, `https://google.com`) was preserved and executed via `open_url`; final Editing Station state has no recorder test artifacts |
+| Builds/tests | âœ… Pass | TypeScript/build green; Windows/Android rebuilt; Rust tests/format unchanged and green |
+
+![Hotkey recorder](assets/validation/34-hotkey-recorder.jpg)
+
+**Notes / limits:**
+
+- Capture was validated through WebView2 DOM keyboard events (CDP synthetic
+  `KeyboardEvent`s with `code`/modifier flags), not a physical keypress run;
+  the mapping mirrors the app's accepted chord vocabulary.
+- OS-reserved combinations cannot reach the WebView and remain uncaptured. There
+  is no manual text fallback in the recorder yet; use an existing template/import
+  if a reserved chord is required.
+- Android's on-screen keyboard does not emit hardware key events; recording
+  there requires a hardware keyboard.
+- The temporary **Hotkey** test action created during validation was deleted after
+  saving/compiling; Streaming Rig's earlier demo actions are untouched.
+
+## Follow-up: wait-before delay fix (2026-12-17)
+
+**Reported issue:** a **Mute** key with a Hotkey step `mute` and a 5000 ms delay
+muted immediately; the delay did not appear to be respected.
+
+**Root cause:** app-authored step `delay_ms` was compiled into the engine's
+**after-step** delay. The order was `Mute → wait 5 s`, so the mute happened at
+press time and the action merely stayed "running" for 5 s. The server logs proved
+the delay executed: three Mute runs on Editing Station lasted 5014, 5004, and
+5009 ms (started 23:42:07, 23:42:15, 23:42:25), yet the audible mute occurred
+immediately at the start.
+
+**Fix:**
+
+- The custom-action compiler now emits `Wait { ms: delay_ms }` **before** the
+  step and sets the engine step's post-delay to 0. A Hotkey step `mute` with
+  `delay_ms = 5000` compiles to `Wait 5000 → Macro(key_tap mute)`.
+- The editor field is renamed **Wait before (ms)** with helper text explaining
+  the order; **Add step → Wait** remains for pausing after a step.
+- Config-defined `[[actions.steps]]` keep their documented after-step
+  `delay_ms`; only app-authored step delays changed.
+- Existing stored actions (the user's Mute action, `delay_ms: 5000`) need no
+  migration: the server compiles the new order from the same field.
+
+**Validation:**
+
+- New loopback test `custom_action_wait_before_delay_runs_before_its_step`:
+  two inline Python steps each write an epoch-ms timestamp; step 2 has
+  `delay_ms: 600`. The second timestamp is required to be at least 500 ms after
+  the first (it measured ~650 ms), proving the wait happens before step 2 rather
+  than after it. Full loopback suite: 6 passed, 1 ignored.
+- Server rebuilt/restarted with the fix; shared state preserved the user's Mute
+  action (`delay_ms: 5000`) and Open website action. Windows and Android clients
+  were rebuilt with the **Wait before (ms)** label; the Mute action now waits
+  five seconds before sending the mute key.
+
+![Mute wait-before delay](assets/validation/35-mute-wait-before.jpg)
+
+**Notes:** The delay fix is a compiler/UI change only; no wire shape change.
+The existing Mute action stayed at `delay_ms: 5000`; after the server restart it
+compiles to `Wait 5000 -> Macro(key_tap mute)`. The loopback timestamp test proves
+the wait-before ordering; an audible check by pressing the Mute key after the
+update is the final user-side confirmation.
+The existing `delay_ms` field name is unchanged for compatibility, with
+wait-before semantics for app-authored actions (documented in
+[protocol §7.4](./protocol.md#74-custom-actions-and-inline-scripts-v3) and
+[ADR-0007](./adr/0007-in-app-actions-and-inline-scripts.md)).
+
+## Follow-up: on-key countdown (2026-12-17)
+
+**Request:** "when there is a delay > 0 show me the count down of that delay in
+the place of the icon of the key."
+
+**Implemented (protocol v4):**
+
+- The engine now announces each wait: `ActionCountdown { action_id, remaining_ms
+  }` at the start of every non-zero delay and `remaining_ms: 0` when it ends or is
+  cancelled. This covers explicit **Wait** steps, app-authored **Wait before**
+  delays (including Mute's `delay_ms: 5000`), and config action `delay_ms`.
+- Countdowns are transient, separate from `StateRevision`, and included in
+  `StateSnapshot.countdowns` (and `CatalogChanged` snapshots) so a client that
+  connects/reconnects mid-wait restores the remaining time.
+- The client projection anchors each countdown locally, ticks it every 250 ms,
+  and exposes `KeyView.countdown_seconds = ceil(remaining_ms / 1000)`. The deck
+  replaces the key's icon with that number (running border/pulse stay), updates
+  the accessible label (`"5 seconds remaining, running"`), and restores the icon
+  on the `0` event or local expiry.
+- Protocol bump: **v4** (`ALPN streamdeck/4`, mDNS `pv=4`,
+  `protocol_version=4`); server and all clients must be updated together. Old
+  v3 peers cannot decode the new event and are hidden as incompatible.
+- No effect on config action timing semantics: v4 only observes existing waits.
+
+| Flow | Result | Evidence |
+|---|---|---|
+| Engine/loopback countdown events | ✅ Pass | New loopback test `action_delay_emits_countdown_events_in_order` (Wait 600 ms) reads raw events: `running=true` → `ActionCountdown(600)` → `ActionCountdown(0)` → `running=false` → `ExecutionFinished`. Engine test `wait_emits_countdown_and_snapshot_reports_remaining` verifies a mid-wait subscriber sees `remaining_ms` in its snapshot. |
+| Client projection/tick | ✅ Pass | `countdown_events_tick_down_and_feed_key_views`: 5000 ms shows 5 → 4 → 1 → gone; reconnect snapshot `remaining_ms: 4200` seeds 5; explicit `0` clears immediately. |
+| Windows live countdown | ✅ Pass | Temporary **Countdown Test** (Wait 5000 ms, slot 19) created in the editor; pressing it showed `5, 4, 3, 2, 1` in place of the icon, with the icon removed from the DOM (`hasIcon: false`) and the accessible label updating (`"3 seconds remaining, running"`). After the wait the icon returned and the run succeeded in 5003 ms. |
+| Android live countdown | ✅ Pass | While the same run was started from Windows, the S25 Ultra displayed **4** in place of the Countdown Test icon (Windows showed **3** at the same moment), proving the countdown is server-broadcast and shared, not local-only optimism. |
+| Mute action path | ✅ Pass (by construction) | The user's Mute action (`hotkey: mute`, `delay_ms: 5000`) compiles to `Wait 5000 → key_tap mute`, so it uses the exact same countdown signal exercised above. The Mute key was not pressed during this pass to avoid toggling the desktop audio state; pressing it now should show `5 … 1` then mute. |
+| Cleanup/regression | ✅ Pass | Countdown Test deleted through the editor; final Editing Station state has the user's `Open website` + `Mute` intact. All tests green: protocol 46+1, engine 47, client-core 37, server 45 unit + 7 loopback (1 ignored) + 1 console e2e, fmt clean. |
+| Builds | ✅ Pass | Server (v4), Windows client, and Android APK rebuilt; frontend typecheck/build green; bindings regenerated with `countdownSeconds`. |
+
+![Android on-key countdown](assets/validation/36-on-key-countdown-android.jpg)
+
+![Windows on-key countdown](assets/validation/37-on-key-countdown-windows.jpg)
+
+**Notes / limits:**
+
+- Countdowns display whole seconds (rounding up); sub-second waits briefly show
+  `1`. For parallel runs of the same action, the most recently started countdown
+  wins on clients.
+- Countdown events are transient: restarting the server/clients mid-wait simply
+  ends the wait; a reconnect snapshot still carries remaining time if the server
+  is still in the wait.
+- Protocol v4 is intentionally incompatible with v3 peers. Rebuild/install the
+  server, Windows client, and Android APK together (done in this pass).
+
+## Follow-up: folder action (2026-12-17)
+
+> **View layout superseded:** the folder view described here (header Back, empty
+> slots hidden) was changed in the next follow-up to always show the full grid
+> with Back fixed as the first grid key and a key-count chip. The creation,
+> navigation, edit and delete flows below remain valid; see [Folder grid, Back key
+> and key count](#follow-up-folder-grid-back-key-and-key-count-2026-12-18).
+
+**Request:** "add a folder action, like stream deck, if i add a folder and click on
+it in the app it should open like a clear space no buttons or keys … all is empty
+except for the back button it should always added by default to any folder inside."
+
+**Implemented (protocol v5):**
+
+- New Action-list template **Folder (empty page with Back button)…**. Selecting it
+  adds a navigation-only folder action with a fresh folder profile ID; saving
+  creates the empty folder page, saves the action, and binds the key in the
+  current profile (root or another folder).
+- Clicking the folder key opens the folder page **client-locally** (the shared
+  active root profile is unchanged). Folder view hides the profile picker, shows
+  **Back** in its header plus the folder name, hides all empty slots, and renders
+  only keys that exist inside the folder. A newly created folder is therefore a
+  clean empty space with just Back (no empty tiles, no keys).
+- **Back is always rendered by the client** for every folder page (never stored
+  as a key, never deletable) and pops one folder level; nested folders use the
+  same stack. `Edit folder` opens the normal profile editor against the folder
+  profile so keys can be added inside with all existing action types, including
+  another folder.
+- Folder pages are ordinary shared profiles (sync, export/import, persistence)
+  but are hidden from the root profile picker and Profile Manager while a folder
+  action references them. Deleting a folder action clears its keys and deletes its
+  folder page unless another folder action still targets it; deleting a key/action
+  inside a folder clears only that binding.
+- Server side: `CustomActionStep::Folder { profile_id }` must be the action's only
+  step; the compiler checks the target profile exists and compiles the action to a
+  no-op, so a direct `Execute` cannot run or open anything on the PC. Folder keys
+  are intercepted by clients before `Execute`.
+- Protocol bump: **v5** (`ALPN streamdeck/5`, mDNS `pv=5`,
+  `protocol_version=5`); server and all clients rebuilt together.
+
+| Flow | Result | Evidence |
+|---|---|---|
+| Create folder | ✅ Pass | Folder template added a folder action; saving created an empty `Folder` profile (0 keys), the folder action (`folder → profile_id`), and bound the key at slot 19 in Streaming 15 (rev 32). Root profile picker listed only the three root profiles. |
+| Open empty folder (Windows) | ✅ Pass | Clicking the Folder key showed the folder view with `Back`, title `Folder`, `keyTiles: []`, `emptyPlaceholders: 0`, no profile selector, and `Edit folder` in the header — an otherwise empty screen. |
+| Add key inside folder | ✅ Pass | `Edit folder` → bound a Wait 2000 ms key at slot 1; folder view then showed only `Folder Key` at its grid position. Pressing it showed the 2 → 1 countdown (slot 0), then succeeded (run 2007 ms), proving actions inside folders execute normally. |
+| Back | ✅ Pass | Back returned to the root Streaming 15 deck with the profile selector visible; no folder key state leaked. |
+| Android folder page | ✅ Pass | Rebuilt v5 APK: tapping the Folder key on the S25 Ultra showed the same empty folder view (Back + Folder, no keys); tapping Back returned to the root deck. Folder view was client-local (Windows/Android navigated independently). |
+| Delete/cascade | ✅ Pass | Deleting `Folder Key` inside the folder left the folder empty; deleting the Folder action from root cleared its key, removed the folder custom action, and removed the `Folder` profile. Final Editing Station state: 3 profiles, custom actions `[Open website, Mute]`, Streaming 15 = 18 keys (rev 45). User actions preserved. |
+| Tests/builds | ✅ Pass | Protocol 47+1, engine 47, client-core 37, server 45 unit + 8 loopback (1 ignored) + 1 console e2e; frontend/Windows/Android builds green; fmt clean. New loopback test covers folder target validation + no-op execute. |
+
+![Empty folder (Windows)](assets/validation/38-folder-empty-windows.jpg)
+
+![Folder with a key inside (Windows)](assets/validation/39-folder-with-key-windows.jpg)
+
+![Folder page (Android)](assets/validation/40-folder-android.jpg)
+
+**Notes / limits:**
+
+- Navigation is client-local by design: two clients can browse different folders
+  at once, and opening a folder does not switch the shared active profile. A
+  reconnect/reload returns to the root deck.
+- Folder pages are profiles with the same grid rules; empty slots are hidden in
+  folder view but shown for placement in the editor. Back is a fixed header
+  control (no per-folder custom back label/icon).
+- Nested folders are implemented with the same folder stack (Back pops one
+  level); only one folder level was exercised live in this pass.
+- Folder pages are shared and bundled with export/import like any profile; export
+  includes the folder page plus its folder action. Export/import of a folder
+  bundle was not separately exercised in this pass.
+- Protocol v5 is intentionally incompatible with v4 peers; rebuild server,
+  Windows client, and Android APK together (done).
+
+## Follow-up: folder grid, Back key and key count (2026-12-18)
+
+**Request:** "i want you to always show the grid and the number of keys configured
+in general, but in that empty grid always Back button when i'm inside a folder,
+for now the folder inside there is no grid just the key i created."
+
+**Implemented (client-only, protocol stays v5):**
+
+- Folder view now always renders the **full grid** (same density/empty tiles as
+  the root deck). The **Back** key is a fixed first grid cell, always present on
+  every folder page, including empty folders and full grids. It is rendered by
+  the client, never stored, and never deletable.
+- Folder page keys are stored with slot 1 reserved for Back; the UI displays
+  stored key slot `n` at cell `n + 1`. A legacy folder page that already used the
+  first cell keeps its key (it moves to the second cell) — no data migration and
+  no data loss. The folder page's stored keys/rev are unchanged until the user
+  edits and saves.
+- The folder editor shows slot 1 as a disabled **Back** cell with an `Always`
+  badge and a hint ("slot 1 is the fixed Back key … put your keys in slot 2
+  onward"); it cannot be selected or bound. Existing keys are shifted one cell
+  for display and mapped back on save.
+- Both root and folder headers now show a **key-count chip**: `configured keys /
+  grid slots` (for example root `19 / 40 keys`, folder `1 / 40 keys`). The fixed
+  Back key is not counted as a configured key.
+- The header Back button was removed; Back lives inside the grid. A fallback Back
+  button is still shown if a folder page was deleted externally.
+- No server or protocol change: folder step, pages and sync remain protocol v5.
+  Only the Windows and Android clients were rebuilt.
+
+| Flow | Result | Evidence |
+|---|---|---|
+| Root key count | ✅ Pass | Root Streaming 15 header showed `19 / 40 keys` (15 demo actions + Placeholder + Open website + Mute + user's Level 1 folder key). |
+| User folder full grid | ✅ Pass | The user's existing **Level 1** folder (1 key: Open website in stored slot 1) opened as a full 5×8 grid: `Back` at cell 1, `Open website` at cell 2, **38 empty cells**, title `Level 1`, count `1 / 40 keys`, no header Back, no profile selector. User's stored folder profile was unchanged (`key slot 0`, 1 key, rev 49). |
+| Folder grid Back | ✅ Pass | Clicking the grid `Back` key returned to the root deck (`19 / 40 keys`, profile selector visible). On the S25 Ultra, tapping Back in the same grid position also returned to the root deck. |
+| Folder editor reservation | ✅ Pass | `Edit folder` showed slot 1 as disabled `Back · Always`, slot 2 as `Open website` (selected), slots 3+ empty, with the folder hint. Closing without saving left the stored folder profile and revision untouched. |
+| Android | ✅ Pass | Rebuilt APK displayed the same full grid for Level 1: Back + Open website + 38 empty slots, `1 / 40 keys`; grid Back returned to root. |
+| Tests/builds | ✅ Pass | Client-only change; protocol 47+1, engine 47, client-core 37, server 45 unit + 8 loopback (1 ignored) + 1 console e2e all green (server untouched); frontend typecheck/build green; Windows/Android rebuilt; fmt and docs links clean. |
+
+![Folder grid with Back and key count (Windows)](assets/validation/41-folder-grid-windows.jpg)
+
+![Folder grid on Android](assets/validation/42-folder-grid-android.jpg)
+
+**Notes / limits:**
+
+- Folder pages reserve the first grid cell for Back, so a folder grid holds at
+  most `cells - 1` configured keys; the key-count chip's denominator remains the
+  grid cell count (Back is not a configured key). Configuring capacity is
+  reflected by the editor allowing slots 2..N only.
+- Legacy folder keys are displayed shifted one cell; their stored slot values
+  are not rewritten unless the folder is edited and saved. A key stored in the
+  last grid cell is moved to a free display cell (edge case; no data loss).
+- Back is fixed UI: no custom Back label/icon/position; the grid Back is always
+  the first cell.
+
+## Follow-up: key drag-and-drop and Home key (2026-12-18)
+
+**Request:** "if i hold on a key and move i should drag and drop it in the chosen
+place in the grid, also if i go more then one level in folders add a key Home to
+get me to the main level."
+
+**Implemented (client-only; protocol stays v5, server untouched):**
+
+- **Drag & drop in the profile/folder editor:** pointer events (`pointerdown` /
+  `pointermove` / `pointerup`, with pointer capture) make any configured key or
+  placeholder draggable by mouse or touch. After a 6 px movement threshold the
+  source tile dims and the cell under the pointer is highlighted; releasing on an
+  empty cell **moves** the key, releasing on another key **swaps** the two.
+  Dropping outside the grid or on a fixed Back/Home cell cancels. The drag updates
+  the editor state only — **Save profile** persists it; closing without saving
+  discards it. Because folder editors display keys shifted by the reserved
+  navigation cells, saving maps moved keys back to stored slots correctly.
+- **Home key for nested folders:** Back is always grid cell 1; when folder depth
+  is greater than one, **Home** is added as fixed grid cell 2 and jumps straight
+  to the root deck. Back still pops one level. At depth 1 there is no Home (Back
+  already returns to the main level). Folder keys are displayed after the fixed
+  cells: offset 1 at depth 1, offset 2 at depth 2+; the editor reserves the same
+  slots (slot 1 Back; slot 2 Home when nested) and shows them as disabled
+  `Always` cells. A folder page's stored keys are not rewritten by nesting depth.
+- Nested folders were already supported by the folder stack; this pass validated
+  two levels live (Level 1 → Folder 2) and Home at depth 2.
+
+| Flow | Result | Evidence |
+|---|---|---|
+| Drag to empty cell (Windows, saved) | ✅ Pass | Temporary **Drag Test** folder (root slot 21) bound existing Open website at display slot 2 and Mute at slot 3. Editor drag moved Open website to display slot 6; after Save the stored folder keys were Mute slot 2 (stored 1) and Open website slot 5 (stored 4), and the folder view showed Back, Mute in cell 3 and Open website in cell 6. |
+| Drag onto occupied cell = swap (Windows, saved) | ✅ Pass | Dragging Mute (display slot 3) onto Open website (display slot 6) swapped them in the editor; after Save, stored keys were Open website slot 2 (stored 1) and Mute slot 5 (stored 4); folder view showed the swap. |
+| Real touch drag (Android) | ✅ Pass | In the Android root editor, an `adb input swipe` holding **My Script Hello** (slot 20) and releasing on **Level 1** (slot 19) swapped the two tiles (editor showed My Script Hello selected at 19, Level 1 at 20, title "unsaved changes"). Closing without saving left the server at rev 70 with the original slots. |
+| Home/Back navigation | ✅ Pass | User's **Level 1** (depth 1): Back, Open website, Folder 2 — no Home, 37 empty. Its **Folder 2** (depth 2): Back + Home, 0 / 40 keys, 38 empty. Grid Home returned to the root deck (`20 / 40 keys`); Back from Folder 2 returned to Level 1; Back from Level 1 returned to root. Android showed the same Back + Home on Folder 2 and Home returned to root. |
+| Cleanup / user data | ✅ Pass | Drag Test folder/action deleted; no custom actions orphaned (only existing actions were bound). No stored folder keys were rewritten by drag/depth. Final state (rev 70) keeps the user's Level 1 (Open website, Folder 2), Folder 2, My Script Hello (restored at root slot 20), and their earlier actions. |
+| Tests/builds | ✅ Pass | Client-only change: protocol 47+1, engine 47, client-core 37, server 45 unit + 8 loopback (1 ignored) + 1 console e2e unchanged and green; frontend typecheck/build green; Windows and Android rebuilt; `cargo fmt --check` and docs links clean. |
+
+![Nested folder with Home key (Windows)](assets/validation/43-folder-home-windows.jpg)
+
+![Nested folder with Home key (Android)](assets/validation/44-folder-home-android.jpg)
+
+![Hold-drag swap in the Android editor](assets/validation/45-editor-drag-android.jpg)
+
+**Notes / limits:**
+
+- Drag & drop is scoped to the open editor: no dragging between profiles,
+  folders, or servers, and no keyboard-only reorder fallback. It starts after a
+  6 px move (no long-press timer); draggable tiles use `touch-action: none`, so
+  swiping on a bound key drags it rather than scrolling — scroll the editor from
+  empty cells, headings, or margins.
+- Windows drag tests drove DOM `PointerEvent`s through WebView2 (source event
+  handlers, target hit-testing, swap/move and save mapping); the same handlers
+  were exercised with a real Android touch swipe via `adb input swipe`. A physical
+  mouse drag was not separately recorded.
+- Fixed navigation cells (Back, Home) are never drag sources or drop targets.
+  The drag is an unsaved edit until Save profile.
+- Home appears only at depth 2+ (cell 2); it always goes to the root deck, while
+  Back pops one level. Neither Back nor Home can be renamed, moved, or bound.
+- Nesting validation was two levels (root → Level 1 → Folder 2); deeper stacks
+  use the same code path but were not separately exercised. Folder export/import
+  of nested pages was not separately exercised.
+- While preparing the drag test an empty-slot assumption was wrong because the
+  user had just added **My Script Hello** at root slot 20; the temporary folder
+  briefly replaced that key. It was removed and the My Script Hello binding was
+  restored before the drag tests; the final state above was verified from
+  `shared_profiles.json`.
+
+## Follow-up: My Script Hello failure (2026-12-18)
+
+**Report:** "my script hello not working test it."
+
+**Root cause (confirmed from server logs):** the action **My Script Hello** was
+stored as `language: "bash"` with Python code:
+
+```python
+print("Hello from StreamDeck")
+```
+
+On this Windows PC, `bash` resolves to the WSL launcher, and WSL has no installed
+distribution. Each press exited with code 1 and emitted 504 bytes of UTF-16 text
+on stdout: `Windows Subsystem for Linux has no installed distributions.` Five
+failed runs were recorded (00:49:13, 00:49:19, 00:49:25, 00:49:30, 01:00:21);
+the runner and UI behaved correctly (exit 1 → error flash/toast). This was not a
+server or runner bug — the selected language, the code, and the installed
+interpreters did not match.
+
+**Fix:**
+
+- Edited **My Script Hello** in the profile editor: changed **Language** from
+  `bash` to **Python** and kept the existing code unchanged; saved the action and
+  profile. `shared_profiles.json` now stores `language: "python"` with the same
+  code (rev 73). The action's key position was not changed by this fix.
+- Added a warning in the script editor when `sh`/`bash` is selected: on Windows
+  those need Git Bash or WSL; if bash is unavailable the run exits non-zero, so
+  use Python or PowerShell, and make sure the code matches the selected language.
+  Windows and Android clients were rebuilt with this hint.
+
+| Check | Result | Evidence |
+|---|---|---|
+| Before (bash + Python code) | ❌ Failed as expected | Runs at 01:00:21 exited 1 in 62 ms; stdout tail `Windows Subsystem for Linux has no installed distributions.`; UI error flash/toast. |
+| After (Python) | ✅ Pass | Pressing **My Script Hello** at 01:02:43: `run started` → `script finished status=Exited exit_code=Some(0) duration_ms=44 stdout_bytes=23` → stdout tail `Hello from StreamDeck` → `run succeeded duration_ms=51`; UI showed **DONE** on the key and toast **“Action completed.”** |
+| Repeat press | ✅ Pass | Second press also succeeded; DONE badge and “Action completed.” toast captured. |
+| State | ✅ Pass | Rev 73; My Script Hello language now `python`; code unchanged; no other action/profile changed. The user had moved its key to root slot 21 (slot 20 empty) before this fix; that position is preserved. |
+
+![My Script Hello now succeeds](assets/validation/46-my-script-hello-fixed.jpg)
+
+**Notes / limits:**
+
+- The script editor does not probe installed interpreters before saving; choosing
+  an unavailable language remains allowed and fails at run time (the server logs
+  preflight warnings and the run's exit code). The new inline warning explains the
+  Windows sh/bash requirement.
+- `bash` on this machine is the WSL launcher with no distribution; Git Bash was
+  not on PATH. If bash scripts are needed later, install WSL or Git Bash, or use
+  `sh`/PowerShell/Python as appropriate. The config's demo `sh` action has the
+  same Windows limitation.
+
+## Follow-up: bash scripts and visible console (2026-12-18)
+
+**Request:** "i added a bash script and selected bach is not openning the bash
+console to show me the script executed, test it and see."
+
+**What the user had:** an inline **My Script Hello** action set to `language:
+bash`:
+
+```bash
+#!/usr/bin/env bash
+
+echo "Hello, World!"
+sleep 3
+exit 0
+```
+
+**Two problems found:**
+
+1. **Bash resolved to the WSL stub, not Git Bash.** On this Windows PC `bash` on
+   PATH is `%LOCALAPPDATA%\Microsoft\WindowsApps\bash.exe`; WSL has no installed
+   distribution, so runs exited 1 with `Windows Subsystem for Linux has no
+   installed distributions.` Git for Windows **was** installed
+   (`C:\Program Files\Git\bin\bash.exe`), but the resolver only tried `bash`.
+2. **Git Bash rejected the runner's script path.** After preferring Git Bash, the
+   first run still exited 127 with:
+   `/usr/bin/bash: ?C:UsersdevtipsDocumentsStreamDeckv2.streamdeck-device2custom_scriptssdinline.a4.s0.sh: No such file or directory`.
+   The runner passed a canonicalized Windows verbatim path (`\\?\C:\...`); Git
+   Bash strips the backslashes, producing an invalid path.
+
+**Fixes (server-side; protocol stays v5):**
+
+- `streamdeck-script` now detects Git for Windows (`find_git_bash`, via the
+  `git` executable / standard install locations) and tries `Git\bin\bash.exe`
+  and `Git\usr\bin\bash.exe` for `bash` (and `sh`) **before** PATH `bash`/`sh`;
+  PATH/WSL remains the fallback.
+- For `sh`/`bash` on Windows the runner passes a forward-slash path with the
+  `\\?\` prefix stripped (`C:/...` or `//server/share/...`), which Git Bash opens
+  correctly.
+- Managed inline **sh/bash** scripts now open a visible **Git Bash console**
+  window at run start. A small viewer script prints “StreamDeck - bash console /
+  Waiting for the script to finish…”, waits for the run's transcript, prints
+  action name, language, result, exit code, duration, stdout and stderr, then
+  “Press Enter to close this window.” The viewer is independent of the script's
+  process tree; the runner still captures output for logs, applies timeout/cancel
+  tree-kill, and drives the normal DONE/error feedback. The console stays open
+  after the run for reading; it opens even if the run fails before execution and
+  shows the failure.
+- Config-defined scripts and Python/PowerShell inline scripts stay headless;
+  non-Windows hosts keep the previous headless behavior (no console viewer).
+- The script editor's Windows note was updated: sh/bash use Git Bash
+  (auto-detected) or WSL, a bash action opens a console window, and Python or
+  PowerShell should be used if neither shell is installed.
+
+| Check | Result | Evidence |
+|---|---|---|
+| Before fixes | ❌ Failed | 01:09:44 run: bash → WSL stub → exit 1, stdout `Windows Subsystem for Linux has no installed distributions.` |
+| Git Bash preferred, first attempt | ❌ Path bug found | 01:14:54 run: exit 127, stderr `/usr/bin/bash: ?C:Usersdevtips…sdinline.a4.s0.sh: No such file or directory` (verbatim `\\?\` path mangled). Console viewer opened but showed the failure only after the path fix was tested. |
+| After path conversion + viewer | ✅ Pass | Pressing **My Script Hello** at 01:16:29 opened a **StreamDeck Bash Console** window immediately (“Waiting for the script to finish…”), then: `run started` → `script finished status=Exited exit_code=Some(0) duration_ms=3050 stdout_bytes=14` → stdout tail `Hello, World!` → `run succeeded duration_ms=3085`. The console then showed `StreamDeck - My Script Hello`, `Language: bash / sh (Git Bash)`, `Result: success (exit code 0)`, `Duration: 3050 ms`, `---- output ----`, `Hello, World!`, and `Press Enter to close this window.` |
+| Console stays open / independent | ✅ Pass | The window persisted after the run completed (waits for Enter/close); the action itself completed in ~3.1 s, not blocked by the viewer. Closing the viewer does not affect the run lifecycle; transcripts are written for success and failure. |
+| State | ✅ Pass | User's My Script Hello remains `language: bash` with their `#!/usr/bin/env bash` / `echo "Hello, World!"` / `sleep 3` code, at root slot 21; no user data changed. Action now executes; console viewer opened. |
+
+![Bash console showing the executed script](assets/validation/47-bash-console.jpg)
+
+**Notes / limits:**
+
+- Console windows are only opened for **app-authored inline sh/bash** actions on
+  Windows with Git for Windows installed; config-defined shell scripts and
+  Python/PowerShell remain headless. Shell scripts on Linux/macOS still run
+  headless. If Git Bash is absent, sh/bash fall back to PATH/WSL (the previous
+  behavior) and the editor hint tells the user to use Python/PowerShell.
+- The console is a **viewer**: the script itself still runs through the captured,
+  hardened runner. It shows “Waiting…” while running and the complete transcript
+  after completion (stdout/stderr are not streamed character-by-character into
+  the window). Viewer processes left open are independent; closing the window or
+  pressing Enter ends them. Each run opens its own console window.
+- The action name in the transcript comes from the compiled action; the console
+  window title is fixed (“StreamDeck Bash Console”).
+
+## Follow-up: installed application picker (2026-12-18)
+
+**Request:** when adding a key/action, the **Application** option should show a
+list of applications installed on the operating system and let the user choose
+one instead of typing an executable path.
+
+**Implemented:**
+
+- **Server app discovery** (`apps.rs`): best-effort list of GUI applications,
+  cached for 60 seconds:
+  - Windows: Start-menu `.lnk` shortcuts resolved to their `.exe`/`.com` target
+    (ProgramData + user Start Menu), plus packaged/UWP apps from `Get-StartApps`
+    (launched as `explorer.exe` with `shell:AppsFolder\<AppID>`). Uninstallers,
+    help/readme shortcuts, and shortcut targets that are not executables are
+    skipped; names are de-duplicated.
+  - Linux: `.desktop` launchers (`Name`/`Exec`) from standard application dirs.
+  - macOS: `.app` bundles under `/Applications`, `/System/Applications`, and
+    `~/Applications`, launched via `/usr/bin/open -a`.
+  - Entries are bounded/sanitized and capped at 400.
+- **Transport:** `HelloAccepted` now carries an optional `applications:
+  [InstalledApplication]` (`{name, path, optional args[]}`). This is an additive,
+  defaulted field — **no protocol bump**: old clients ignore it; new clients
+  talking to an old server treat it as empty. Docs: [protocol §5.3](protocol.md).
+- **Editor:** the **Open application / file** step has **Choose from installed
+  applications…**. It opens a searchable modal (name/path/args), lists the
+  count reported by the PC, marks the current target, and selecting an entry
+  fills both **Application / file** and the launch arguments (e.g. UWP apps).
+  Manual path entry remains available; if the list is empty the modal explains
+  how to refresh or type a path. The list is cached up to 60 s; reconnect after
+  that or restart the server to refresh.
+- No change to the Launch execution path: the server still validates and spawns
+  the chosen target/args directly (no shell).
+
+| Check | Result | Evidence |
+|---|---|---|
+| List arrives from PC | ✅ Pass | `My Script Hello` etc. still work; Windows client reported **121 installed applications** in the picker (Start-menu exes + packaged apps such as Bloc-notes/Calculatrice). |
+| Search/filter | ✅ Pass | Searching `bloc` narrowed to `1 of 121 applications` — `Bloc-notes · explorer.exe · shell:AppsFolder\Microsoft.WindowsNotepad_8wekyb3d8bbwe!App`. |
+| Pick fills Launch fields | ✅ Pass | Selecting Bloc-notes closed the picker and set the Launch step to target `explorer.exe` with arguments `shell:AppsFolder\Microsoft.WindowsNotepad_8wekyb3d8bbwe!App`. |
+| Launch chosen app end-to-end | ✅ Pass | Saved a temporary **Open application** action at root slot 22 (chosen Bloc-notes) and pressed it: server logged `run started` → `run succeeded` in 8 ms, and a Notepad window appeared (`Notepad` PID 7668, window `*streamline.log – Bloc-notes`). The temporary action was then deleted; user keys/profiles preserved. |
+| Manual fallback / empty list | ✅ Pass | Path/args inputs remain editable; the picker explains the empty state and the list TTL; selecting an app with a comma in its args would need manual editing (none of the reported apps had commas). |
+| Tests/builds | ✅ Pass | Server 45 unit tests (two new app-list tests), protocol 47+1, engine 47, client-core 37, server loopback 8 + 1 ignored + 1 console e2e; frontend typecheck/build green; Windows/Android rebuilt; fmt and docs links clean. |
+
+![Installed application picker](assets/validation/48-app-picker.jpg)
+
+**Notes / limits:**
+
+- The list is **GUI applications** only: Start-menu shortcuts that resolve to
+  `.exe`/`.com` plus packaged apps on Windows; console tools, services, drivers,
+  and apps without launchers are not enumerated. App icons are not extracted;
+  entries show the app name and path (plus arguments for packaged apps).
+- The list is a **snapshot cached up to 60 seconds**, not a live query per
+  open; reconnect after that or restart the server to refresh after installing
+  apps. Linux `.desktop` and macOS `.app` enumeration are implemented but were
+  not runtime-tested in this Windows pass.
+- Shortcut arguments are intentionally not imported for Start-menu shortcuts
+  (only packaged-app arguments are applied); a shortcut that needs custom flags
+  can be edited manually in the Arguments field.
+- An app selected here is launched by the existing direct-spawn Launch step;
+  it is not run through a shell.
+
+## Remaining validation (not covered by this session)
+
+- Two physically separate PCs (only two server instances on one host were
+  tested); DHCP/IP change; Wi-Fi drop/roam while the app is open.
+- A true 16 KB-page device (the S25 Ultra reports 4096-byte pages; the APK's
+  native library is statically verified 16 KB-aligned).
+- Release APK/AAB signing and Play packaging.
+- Offline profile editing merge/conflict rules (UI currently refuses offline
+  mutations); simultaneous multi-client edits (last-writer-wins), profile replace
+  import on device, and cancel-pairing flows.
+- **Config** action-catalog hot reload (adding `[actions]`/`[[scripts]]` requires
+  a server restart; app-authored actions and profiles sync live).
+- Stream Deck actions not implemented: folders/pages, multi-action switch,
+  random action, key logic, soundboard, timer/brightness/sleep/show-hide, custom
+  image icons, press/hold/release triggers, per-key parameters, plugin actions,
+  and an in-app action test/log viewer.
+- Authoring roles/per-action PC approval for custom actions/imports (today any
+  paired client can author code).
+- Hotkey recorder: validation used WebView2 DOM keyboard events (synthetic
+  `KeyboardEvent`s), not a physical keyboard run; recording on Android with a
+  hardware keyboard and OS-reserved combinations (Alt+Tab, Alt+F4, Win+L) are not
+  covered. A manual chord-entry fallback for reserved keys is not implemented.
+- Decks shared across two separate PC servers (shared state is per server
+  instance; cross-PC exchange uses export/import or `--import-profiles`).
+- `multi.demo` and text/copy/paste/mic macros (avoided to not inject input into
+  the desktop); engine tests cover sequencing.
+- Android 15/16 behavior (this phone is already on Android 17).
+- Long soak/battery, Doze, process death under memory pressure, and token
+  encryption at rest (Phase 5 hardening).
+- QR/PAKE pairing and manual-IP fallback.
+
+## Current machine state at handoff
+
+- Test servers are still running (release build, protocol v5 with app-list
+  discovery, Git Bash detection, visible bash console, drag/drop, Home-key,
+  app-picker and script-hint clients, countdowns, wait-before, git-ignored test
+  configs):
+  - PID **47944** — Streaming Rig (`config/server.local.toml`, fixed PIN
+    **246810**, auto approval, `.streamdeck-device/`; shared state at **revision
+    4**, 3 profiles, 2 custom actions (`Inline Script Demo`, `Multi-action
+    Demo`), Streaming 15 has 18 keys: the user's placeholder + the two demo
+    actions)
+  - PID **46804** — Editing Station (`config/server2.local.toml`,
+    `pairing = "disabled"` — no PIN required, auto approval,
+    `.streamdeck-device2/`; shared state at **revision 81**, 5 profiles:
+    Streaming 15 (20 keys; slot 20 empty, **My Script Hello** at slot 21),
+    Studio 32, Control 40, **Level 1** folder page (2 keys: Open website,
+    Folder 2), and **Folder 2** nested folder page (0 keys); custom actions:
+    `Open website`, `Mute` (Hotkey `mute`, wait-before `5000` ms), `Level 1`
+    (folder), `Folder 2` (nested folder), and `My Script Hello`
+    (`language: bash`, `echo "Hello, World!"`, `sleep 3`, `exit 0`). Header count
+    `20 / 40 keys`. The temporary app-picker test action at slot 22 was deleted;
+    no test artifacts remain; the user's folders, keys and bash script are
+    preserved. Console `console/` transcripts/viewer and app-list cache (60 s
+    TTL) are runtime data under the git-ignored data dirs.
+- The S25 Ultra has the final protocol-v5 debug APK installed (installed-app
+  picker, bash console hint, drag/drop, nested Home, full folder grid,
+  script-language warning, countdown, wait-before, hotkey recorder, live sync),
+  is connected to **Editing Station** with `Streaming 15` active at the root
+  deck. Its `profiles.json` cache matches the server (5 profiles, 20 root keys).
+  The app is foregrounded; `svc power stayon` is restored after testing.
+- The Windows desktop client is open and connected to **Editing Station**
+  (PID **17204**, window “StreamDeck”), showing Streaming 15 with the `20 / 40
+  keys` count, My Script Hello at slot 21, nested Back/Home support and the
+  installed-app picker (121 applications reported by the PC). Its `profiles.json`
+  and server-specific active preference match the server. It is a clean relaunch
+  without the temporary WebView2 remote-debugging flag (CDP port 9222 is closed);
+  it remains paired with Streaming Rig as well (from the import test).
+- Stop the test servers with `Stop-Process -Id 47944,46804`; stop the Windows
+  client with `Stop-Process -Id 17204`.
+- The test configs/data dirs are git-ignored. For normal use, start with
+  `config/server.example.toml` (random rotating PIN + console approval). The
+  current local test configs deliberately demonstrate fixed PIN, open access,
+  shared profiles/actions, and demo actions; do not reuse them on a shared
+  network. Streaming Rig's `Inline Script Demo` and `Multi-action Demo` entries
+  are test artifacts; use **Edit profile → select key → Delete action** to
+  remove them. Editing Station's `Open website`, `Mute`, `Level 1` (with
+  `Folder 2`), `Folder 2`, and `My Script Hello` are the user's own actions/pages
+  and should be kept.

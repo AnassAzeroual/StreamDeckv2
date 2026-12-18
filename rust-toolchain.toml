@@ -1,0 +1,5 @@
+[toolchain]
+# Tested with this toolchain. The workspace MSRV is 1.95 (set in Cargo.toml);
+# Tauri 2.13 requires 1.92 and the chosen IPC/typing crates require 1.94/1.95.
+channel = "1.98.1"
+components = ["clippy", "rustfmt"]

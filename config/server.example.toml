@@ -1,0 +1,430 @@
+# StreamDeck v2 — example server configuration.
+#
+# Validate without opening sockets or advertising:
+#   cargo run -p streamdeck-server -- --check --config config/server.example.toml
+#
+# Run the server (first run creates <data-dir>/identity.json and a TLS identity):
+#   cargo run -p streamdeck-server -- --config config/server.example.toml
+#
+# Paths: relative paths in this file resolve against *this file's directory*
+# (`config/`), so `script_root = "../scripts"` points at the repository's
+# `scripts/` folder and `file_exists` preflight paths use `../scripts/...`.
+# `[[scripts]] path` is relative to `runner.script_root`.
+#
+# Unknown fields are rejected at every level to catch typos early.
+# Actions and scripts are server-owned: clients only receive action IDs,
+# names, icons, colors, and feedback modes (the public catalog).
+
+[identity]
+# Required display name: 1–48 characters, trimmed, no control characters.
+# Advertised as mDNS TXT `name`; changing it does not invalidate pairings.
+name = "Streaming Rig"
+
+[network]
+# Wildcard bind survives LAN IP changes; use 127.0.0.1 for local-only loops.
+bind = "0.0.0.0"
+# UDP port for QUIC and the mDNS SRV record. Give each server instance its own.
+port = 41920
+max_connections = 16
+keepalive_secs = 5
+idle_timeout_secs = 15
+
+[discovery]
+enabled = true
+host_ttl_secs = 60
+other_ttl_secs = 300
+
+[security]
+# "pin": new clients need the six-digit PIN shown on the PC console.
+# "disabled": trusted-LAN mode; clients connect without a PIN (unsafe on shared LANs).
+pairing = "pin"
+# Optional fixed six-digit PIN. When set, this PIN never rotates or expires and
+# can be reused to remove/re-pair a client; pairing_pin_ttl_secs then becomes the
+# wrong-attempt lockout window. Leave unset for the default random rotating PIN.
+# pairing_pin = "246810"
+# "console": the operator must approve each Pair request on the PC console.
+# "auto": a valid PIN issues a token immediately (unattended setups).
+pairing_approval = "console"
+# Random-PIN rotation interval; fixed-PIN wrong-attempt lockout window.
+pairing_pin_ttl_secs = 120
+max_pairing_attempts = 5
+pairing_approval_timeout_secs = 60
+# RequestId idempotency cache TTL (bounded, in-memory).
+dedupe_ttl_secs = 300
+
+[runner]
+# Script root, relative to this config file's directory.
+script_root = "../scripts"
+# Per-stream cap for captured stdout and stderr (bytes each).
+max_output_bytes = 8192
+default_timeout_ms = 30000
+max_timeout_ms = 120000
+max_parallel_scripts = 4
+# Interpreter overrides (any subset; omit for OS defaults). An override replaces
+# the default interpreter chain for that runner kind.
+# [runner.interpreters.python]
+# program = "py"
+# args = ["-3"]
+
+[logging]
+# error | warn | info | debug | trace (also overridable with --log-level / RUST_LOG).
+level = "info"
+# Append-only structured server log under <data-dir>/logs/server.log (v1; rotate externally).
+file = true
+# Per-run stdout/stderr captures + metadata under <data-dir>/logs/scripts/<run-id>.log.
+script_logs = true
+
+# ---------------------------------------------------------------------------
+# Scripts
+# ---------------------------------------------------------------------------
+# Runner kinds: python, sh, bash, pwsh, powershell. `path` is relative to
+# `runner.script_root`; absolute paths and `..` are rejected. Fixed `args` are
+# passed as argv (never through a shell). Scripts receive STREAMDECK_RUN_ID,
+# STREAMDECK_ACTION_ID, STREAMDECK_REQUEST_ID plus configured `env` overrides.
+# Preflight checks run immediately before every spawn, in declared order;
+# `file_exists` paths resolve relative to this config file's directory.
+
+[[scripts]]
+id = "hello_python"
+display_name = "Hello Python"
+runner = "python"
+path = "examples/hello_python.py"
+args = ["--from-streamdeck"]
+timeout_ms = 10000
+env = { STREAMDECK_DEMO = "1" }
+
+[[scripts.preflight]]
+kind = "file_exists"
+path = "../scripts/examples/hello_python.py"
+
+[[scripts.preflight]]
+kind = "env_set"
+name = "STREAMDECK_DEMO"
+
+[[scripts]]
+id = "hello_powershell"
+display_name = "Hello PowerShell"
+runner = "powershell"
+path = "examples/hello_powershell.ps1"
+args = ["-FromStreamDeck"]
+timeout_ms = 10000
+env = { STREAMDECK_DEMO = "1" }
+
+[[scripts.preflight]]
+kind = "env_set"
+name = "STREAMDECK_DEMO"
+
+[[scripts]]
+id = "hello_shell"
+display_name = "Hello Shell"
+runner = "sh"
+path = "examples/hello_shell.sh"
+args = ["from-streamdeck"]
+timeout_ms = 10000
+
+# On Windows `sh` only exists with Git Bash/WSL; this preflight turns a missing
+# shell into a clear bounded failure instead of a spawn error.
+[[scripts.preflight]]
+kind = "command_available"
+command = "sh"
+
+[[scripts]]
+id = "obs_record_toggle"
+display_name = "OBS Record Toggle"
+runner = "python"
+path = "examples/obs_record_toggle.py"
+timeout_ms = 15000
+
+[[scripts]]
+id = "obs_replay_save"
+display_name = "OBS Replay Save"
+runner = "python"
+path = "examples/obs_replay_save.py"
+timeout_ms = 15000
+
+# Demonstrates a `file_exists` prerequisite outside the script file itself.
+[[scripts.preflight]]
+kind = "file_exists"
+path = "../scripts/examples/demo_prereq.txt"
+
+[[scripts]]
+id = "scene_next"
+display_name = "OBS Next Scene"
+runner = "python"
+path = "examples/scene_next.py"
+timeout_ms = 10000
+
+[[scripts]]
+id = "brb_toggle"
+display_name = "BRB Overlay Toggle"
+runner = "python"
+path = "examples/brb_toggle.py"
+timeout_ms = 10000
+
+[[scripts]]
+id = "sequence"
+display_name = "Multi-action Final Step"
+runner = "python"
+path = "examples/sequence.py"
+timeout_ms = 10000
+
+[[scripts]]
+id = "fail_demo"
+display_name = "Fail Demo (exit 1)"
+runner = "python"
+path = "examples/fail_demo.py"
+timeout_ms = 10000
+
+# ---------------------------------------------------------------------------
+# Actions
+# ---------------------------------------------------------------------------
+# Steps: `script` (runs a [[scripts]] id, delay_ms after), `macro` (atomic
+# typed input batch, delay_ms after), `wait` (ms). Up to 32 steps; delay_ms
+# <= 60000; total declared delay <= 600000 ms. Execution is fail-fast.
+# Concurrency: drop (default) | queue (one waiting) | cancel_previous | parallel
+# ("parallel" is rejected with feedback = "toggle"). Toggle runs flip `active`
+# only after a fully successful run.
+
+[[actions]]
+id = "mic.toggle"
+name = "Mic"
+description = "Toggle the microphone (sends Ctrl+Shift+M, the mute shortcut in many meeting apps)"
+icon = "mic"
+color = "#38bdf8"
+feedback = "toggle"
+initial_active = false
+concurrency = "drop"
+enabled = true
+
+[[actions.steps]]
+type = "macro"
+ops = [{ type = "key_tap", key = "ctrl+shift+m", delay_ms = 30 }]
+
+[[actions]]
+id = "obs.record.toggle"
+name = "Record"
+description = "Toggle OBS recording; the key stays lit while recording is active"
+icon = "record"
+color = "#f97316"
+feedback = "toggle"
+initial_active = false
+concurrency = "drop"
+enabled = true
+
+[[actions.steps]]
+type = "script"
+script = "obs_record_toggle"
+delay_ms = 0
+
+[[actions]]
+id = "obs.replay.save"
+name = "Replay"
+description = "Save the OBS replay buffer (needs scripts/examples/demo_prereq.txt)"
+icon = "save"
+color = "#f59e0b"
+feedback = "momentary"
+concurrency = "drop"
+enabled = true
+
+[[actions.steps]]
+type = "script"
+script = "obs_replay_save"
+
+[[actions]]
+id = "scene.next"
+name = "Scene"
+description = "Switch to the next OBS scene; overlapping presses are queued"
+icon = "skip-forward"
+color = "#38bdf8"
+feedback = "momentary"
+concurrency = "queue"
+enabled = true
+
+[[actions.steps]]
+type = "script"
+script = "scene_next"
+
+[[actions]]
+id = "brb.toggle"
+name = "BRB"
+description = "Toggle the Be Right Back overlay; the key stays lit while on air"
+icon = "pause"
+color = "#8b5cf6"
+feedback = "toggle"
+initial_active = false
+concurrency = "drop"
+enabled = true
+
+[[actions.steps]]
+type = "script"
+script = "brb_toggle"
+
+[[actions]]
+id = "volume.down"
+name = "Vol -"
+description = "Lower the system volume by two steps"
+icon = "volume-down"
+color = "#22c55e"
+feedback = "momentary"
+concurrency = "parallel"
+enabled = true
+
+[[actions.steps]]
+type = "macro"
+ops = [
+  { type = "key_tap", key = "volumedown", delay_ms = 40 },
+  { type = "key_tap", key = "volumedown" },
+]
+
+[[actions]]
+id = "volume.up"
+name = "Vol +"
+description = "Raise the system volume by two steps"
+icon = "volume-up"
+color = "#22c55e"
+feedback = "momentary"
+concurrency = "parallel"
+enabled = true
+
+[[actions.steps]]
+type = "macro"
+ops = [
+  { type = "key_tap", key = "volumeup", delay_ms = 40 },
+  { type = "key_tap", key = "volumeup" },
+]
+
+[[actions]]
+id = "media.play_pause"
+name = "Play"
+description = "Play or pause the current media track"
+icon = "play"
+color = "#14b8a6"
+feedback = "momentary"
+concurrency = "parallel"
+enabled = true
+
+[[actions.steps]]
+type = "macro"
+ops = [{ type = "key_tap", key = "mediaplaypause" }]
+
+[[actions]]
+id = "macro.copy"
+name = "Copy"
+description = "Copy the selection (Ctrl+C)"
+icon = "scissors"
+color = "#64748b"
+feedback = "momentary"
+concurrency = "drop"
+enabled = true
+
+[[actions.steps]]
+type = "macro"
+ops = [{ type = "key_tap", key = "ctrl+c", delay_ms = 20 }]
+
+[[actions]]
+id = "macro.paste"
+name = "Paste"
+description = "Paste the clipboard (Ctrl+V)"
+icon = "clipboard"
+color = "#64748b"
+feedback = "momentary"
+concurrency = "drop"
+enabled = true
+
+[[actions.steps]]
+type = "macro"
+ops = [{ type = "key_tap", key = "ctrl+v", delay_ms = 20 }]
+
+[[actions]]
+id = "macro.text"
+name = "Type"
+description = "Type a fixed demonstration string"
+icon = "keyboard"
+color = "#0ea5e9"
+feedback = "momentary"
+concurrency = "drop"
+enabled = true
+
+[[actions.steps]]
+type = "macro"
+ops = [{ type = "text", text = "StreamDeck v2", delay_ms = 50 }]
+
+[[actions]]
+id = "demo.python"
+name = "Python"
+description = "Run the demo Python script (fixed args, env overrides, file_exists + env_set preflight)"
+icon = "terminal"
+color = "#a78bfa"
+feedback = "momentary"
+concurrency = "drop"
+enabled = true
+
+[[actions.steps]]
+type = "script"
+script = "hello_python"
+
+[[actions]]
+id = "demo.powershell"
+name = "PowerShell"
+description = "Run the demo PowerShell script (fixed args, STREAMDECK_DEMO env + env_set preflight)"
+icon = "terminal"
+color = "#60a5fa"
+feedback = "momentary"
+concurrency = "drop"
+enabled = true
+
+[[actions.steps]]
+type = "script"
+script = "hello_powershell"
+
+[[actions]]
+id = "demo.shell"
+name = "Shell"
+description = "Run the demo POSIX shell script (Windows needs Git Bash or WSL for sh)"
+icon = "terminal"
+color = "#94a3b8"
+feedback = "momentary"
+concurrency = "drop"
+enabled = true
+
+[[actions.steps]]
+type = "script"
+script = "hello_shell"
+
+[[actions]]
+id = "multi.demo"
+name = "Multi"
+description = "Chain: wait 150 ms, type text, then run the final sequence script"
+icon = "zap"
+color = "#eab308"
+feedback = "momentary"
+# A newer press cancels the running chain and starts over ("latest wins").
+concurrency = "cancel_previous"
+enabled = true
+
+[[actions.steps]]
+type = "wait"
+ms = 150
+
+[[actions.steps]]
+type = "macro"
+ops = [{ type = "text", text = "StreamDeck v2" }]
+delay_ms = 100
+
+[[actions.steps]]
+type = "script"
+script = "sequence"
+
+[[actions]]
+id = "demo.fail"
+name = "Fail Demo"
+description = "Always fails (exit 1) to demonstrate error feedback and bounded failure messages"
+icon = "alert-triangle"
+color = "#ef4444"
+feedback = "momentary"
+concurrency = "drop"
+enabled = true
+
+[[actions.steps]]
+type = "script"
+script = "fail_demo"

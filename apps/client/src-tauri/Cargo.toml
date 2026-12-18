@@ -1,0 +1,44 @@
+[package]
+name = "streamdeck-client"
+description = "StreamDeck v2 Android/desktop client (Tauri v2 shell around streamdeck-client-core)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+# The `_lib` suffix avoids a Windows bin/lib name collision; staticlib and
+# cdylib are required for Android/iOS. See tauri-apps/tauri.
+name = "streamdeck_client_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build.workspace = true
+
+[features]
+custom-protocol = ["tauri/custom-protocol"]
+
+[dependencies]
+streamdeck-client-core.workspace = true
+streamdeck-protocol.workspace = true
+
+tauri.workspace = true
+tauri-plugin-dialog.workspace = true
+tauri-plugin-fs.workspace = true
+
+# Typed IPC: thin DTO layer in src/dto.rs, bindings exported to ../src/bindings.ts.
+tauri-specta.workspace = true
+specta.workspace = true
+specta-typescript.workspace = true
+
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true

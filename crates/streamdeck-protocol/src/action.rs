@@ -1,0 +1,230 @@
+//! Public action catalog and synchronized runtime state.
+//!
+//! The server owns the executable action library and its state. Clients own
+//! presentation (profiles): they bind keys to [`ActionId`]s and react to the
+//! catalog and state pushed by the server.
+
+use serde::{Deserialize, Serialize};
+
+use crate::{
+    icon::IconName,
+    ids::ActionId,
+    text::{ColorHex, DisplayName, StateRevision, TimestampMs},
+};
+
+/// Maximum number of actions accepted in one catalog.
+pub const MAX_ACTIONS_IN_CATALOG: usize = 256;
+
+/// Per-action admission policy for concurrent requests.
+///
+/// Shared by server configuration and app-authored custom actions; the engine
+/// enforces the same semantics for both.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ConcurrencyPolicy {
+    /// Reject a new request while a run is active (`action_busy`).
+    #[default]
+    Drop,
+    /// Accept one waiting request behind the active run; further requests get
+    /// `queue_full`.
+    Queue,
+    /// Cancel the active run, wait for cleanup, then start the new one.
+    CancelPrevious,
+    /// Start alongside active runs. Rejected with `toggle` feedback because
+    /// concurrent toggles have no well-defined final illumination state.
+    Parallel,
+}
+
+impl ConcurrencyPolicy {
+    /// Canonical configuration name.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Drop => "drop",
+            Self::Queue => "queue",
+            Self::CancelPrevious => "cancel_previous",
+            Self::Parallel => "parallel",
+        }
+    }
+}
+
+/// How an action's activation indicator behaves after a successful run.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FeedbackMode {
+    /// The button flashes success/error but has no persistent on/off state.
+    #[default]
+    Momentary,
+    /// The server flips `active` after a successful run, providing a persistent
+    /// illuminated indicator (for example, recording on/off).
+    Toggle,
+}
+
+/// Public metadata for one executable action.
+///
+/// Execution details (macro operations, script paths, arguments, preflight
+/// checks) are deliberately absent: they remain on the server and are never
+/// trusted to, or disclosed to, clients.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ActionDescriptor {
+    /// Stable action identifier used by profiles and execute requests.
+    pub id: ActionId,
+    /// Default label shown when a key has no label override.
+    pub name: DisplayName,
+    /// Optional short description shown in the binding picker.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    /// Default icon shown when a key has no icon override.
+    #[serde(default)]
+    pub icon: IconName,
+    /// Optional default accent color.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<ColorHex>,
+    /// Indicator behavior.
+    pub feedback: FeedbackMode,
+    /// Disabled actions stay visible in bind pickers but cannot run.
+    pub enabled: bool,
+}
+
+/// Public action catalog delivered during the connection handshake.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ActionCatalog {
+    /// Actions configured on the server, including disabled ones.
+    #[serde(default)]
+    pub actions: Vec<ActionDescriptor>,
+}
+
+impl ActionCatalog {
+    /// Look up one action by identifier.
+    #[must_use]
+    pub fn get(&self, id: &ActionId) -> Option<&ActionDescriptor> {
+        self.actions.iter().find(|action| &action.id == id)
+    }
+}
+
+/// Authoritative runtime state of one action, keyed by action ID (not key or
+/// profile), so every connected client sees the same indicator state.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ActionState {
+    /// Action this state belongs to.
+    pub action_id: ActionId,
+    /// Persistent illumination state; only meaningful for [`FeedbackMode::Toggle`]
+    /// actions, false for momentary actions.
+    pub active: bool,
+    /// True while at least one execution of this action is in progress.
+    pub running: bool,
+    /// Server wall-clock time of the last state mutation.
+    pub updated_at_ms: TimestampMs,
+}
+
+/// One application installed on the PC, offered to the editor's app picker.
+///
+/// Additive to `HelloAccepted` (optional/defaulted field) so older peers remain
+/// compatible. The server caps the list size and string lengths; clients only
+/// display entries and copy `path`/`args` into a Launch step (which the server
+/// re-validates).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InstalledApplication {
+    /// Display name (Start-menu shortcut name or packaged app name).
+    pub name: String,
+    /// Executable path or launch target (e.g. `explorer.exe` for packaged apps).
+    pub path: String,
+    /// Fixed arguments (packaged apps use `shell:AppsFolder\\<AppID>`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub args: Vec<String>,
+}
+
+/// One action's active wait/countdown at snapshot time (v4).
+///
+/// Countdowns are transient UI timing state, separate from `StateRevision`.
+/// `remaining_ms` is measured when the snapshot/event is produced; clients run
+/// a local countdown from receipt.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ActionCountdown {
+    /// Action currently waiting.
+    pub action_id: ActionId,
+    /// Remaining wait in milliseconds (never 0 in a snapshot; 0 clears an event).
+    pub remaining_ms: u32,
+}
+
+/// Complete state snapshot, always sent as the first event of an authenticated
+/// session (and again after any reconnect).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StateSnapshot {
+    /// Revision the snapshot was taken at. Clients discard deltas with a
+    /// revision less than or equal to this value.
+    pub revision: StateRevision,
+    /// State for every action in the catalog.
+    pub actions: Vec<ActionState>,
+    /// Actions currently waiting on a delay/countdown (v4). Additive; older
+    /// peers ignore this unknown field.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub countdowns: Vec<ActionCountdown>,
+}
+
+/// Terminal outcome of one action execution.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "status", rename_all = "snake_case")]
+pub enum ExecutionOutcome {
+    /// Every step completed successfully.
+    Succeeded,
+    /// A step failed or a preflight check rejected the run. `message` is a
+    /// bounded, server-authored summary; detailed stdout/stderr stays in server
+    /// logs and never traverses the control channel by default.
+    Failed {
+        /// Safe, human-readable failure summary.
+        message: String,
+    },
+    /// The run was cancelled by a newer request or server shutdown.
+    Cancelled,
+}
+
+impl ExecutionOutcome {
+    /// Whether the run completed successfully.
+    #[must_use]
+    pub const fn is_success(&self) -> bool {
+        matches!(self, Self::Succeeded)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ids::ActionId;
+
+    fn descriptor() -> ActionDescriptor {
+        ActionDescriptor {
+            id: ActionId::new("mic.toggle").unwrap(),
+            name: DisplayName::new("Mic").unwrap(),
+            description: Some("Toggle the microphone".to_owned()),
+            icon: IconName::Mic,
+            color: None,
+            feedback: FeedbackMode::Toggle,
+            enabled: true,
+        }
+    }
+
+    #[test]
+    fn catalog_round_trips() {
+        let catalog = ActionCatalog {
+            actions: vec![descriptor()],
+        };
+        let json = serde_json::to_string(&catalog).unwrap();
+        let parsed: ActionCatalog = serde_json::from_str(&json).unwrap();
+        assert_eq!(catalog, parsed);
+        assert!(parsed.get(&ActionId::new("mic.toggle").unwrap()).is_some());
+        assert!(parsed.get(&ActionId::new("missing").unwrap()).is_none());
+    }
+
+    #[test]
+    fn outcome_serialization_is_tagged() {
+        let success = serde_json::to_value(ExecutionOutcome::Succeeded).unwrap();
+        assert_eq!(success["status"], "succeeded");
+        let failed = serde_json::to_value(ExecutionOutcome::Failed {
+            message: "timed out".to_owned(),
+        })
+        .unwrap();
+        assert_eq!(failed["status"], "failed");
+        assert_eq!(failed["message"], "timed out");
+    }
+}

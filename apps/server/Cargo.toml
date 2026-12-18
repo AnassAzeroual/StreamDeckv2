@@ -1,0 +1,54 @@
+[package]
+name = "streamdeck-server"
+description = "StreamDeck v2 PC server: mDNS identity, QUIC sessions, action engine, and script/input execution"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+name = "streamdeck_server"
+path = "src/lib.rs"
+
+[[bin]]
+name = "streamdeck-server"
+path = "src/main.rs"
+
+[dependencies]
+streamdeck-protocol.workspace = true
+streamdeck-discovery.workspace = true
+streamdeck-transport = { workspace = true, features = ["server"] }
+streamdeck-input.workspace = true
+streamdeck-script.workspace = true
+streamdeck-engine.workspace = true
+
+anyhow.workspace = true
+async-trait.workspace = true
+clap.workspace = true
+directories.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+toml.workspace = true
+tracing.workspace = true
+tracing-appender.workspace = true
+tracing-log.workspace = true
+tracing-subscriber.workspace = true
+uuid.workspace = true
+sha2.workspace = true
+hex.workspace = true
+rand.workspace = true
+base64.workspace = true
+subtle.workspace = true
+
+[dev-dependencies]
+# Feature unification: tests build a loopback client while the binary only needs
+# the server side. `client` adds no rcgen; `server` adds no client verifier.
+streamdeck-transport = { workspace = true, features = ["client"] }

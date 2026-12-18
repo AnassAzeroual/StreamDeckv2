@@ -1,0 +1,45 @@
+# Rust
+/target/
+**/target/
+*.pdb
+
+# Cargo-generated Tauri schema/model files
+/apps/client/src-tauri/gen/schemas/
+
+# Gradle/Kotlin local build state (generated Android build outputs are ignored
+# by apps/client/src-tauri/gen/android/.gitignore)
+.gradle/
+.kotlin/
+
+# Node / frontend
+node_modules/
+dist/
+dist-ssr/
+*.local
+npm-debug.log*
+pnpm-debug.log*
+
+# Local runtime state and secrets (never commit)
+/apps/server/config/server.local.toml
+/apps/server/.streamdeck/
+/config/*.local.toml
+/.streamdeck-*/
+/state/
+*.pem
+*.key
+*.keystore
+.env
+.env.*
+!.env.example
+
+# Script run logs
+/logs/
+*.log
+
+# Editors / OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+*.swp

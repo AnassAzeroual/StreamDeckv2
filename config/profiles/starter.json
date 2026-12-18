@@ -1,0 +1,561 @@
+{
+  "format": "streamdeck.profiles",
+  "schema_version": 1,
+  "profiles": [
+    {
+      "id": "4a7c1e02-5b6d-4f8a-9c3e-1d2f3a4b5c01",
+      "name": "Streaming 15",
+      "layout": {
+        "columns": 3,
+        "rows": 5
+      },
+      "keys": [
+        {
+          "slot": 0,
+          "action_id": "mic.toggle",
+          "label": "Mic",
+          "icon": "mic",
+          "color": "#f97316"
+        },
+        {
+          "slot": 1,
+          "action_id": "obs.record.toggle",
+          "label": "Record",
+          "icon": "record",
+          "color": "#ef4444"
+        },
+        {
+          "slot": 2,
+          "action_id": "obs.replay.save",
+          "label": "Replay",
+          "icon": "save",
+          "color": "#22c55e"
+        },
+        {
+          "slot": 3,
+          "action_id": "scene.next",
+          "label": "Scene",
+          "icon": "skip-forward",
+          "color": "#38bdf8"
+        },
+        {
+          "slot": 4,
+          "action_id": "brb.toggle",
+          "label": "BRB",
+          "icon": "pause",
+          "color": "#a855f7"
+        },
+        {
+          "slot": 5,
+          "action_id": "volume.down",
+          "label": "Vol -",
+          "icon": "volume-down"
+        },
+        {
+          "slot": 6,
+          "action_id": "volume.up",
+          "label": "Vol +",
+          "icon": "volume-up"
+        },
+        {
+          "slot": 7,
+          "action_id": "media.play_pause",
+          "label": "Play",
+          "icon": "play"
+        },
+        {
+          "slot": 8,
+          "action_id": "macro.copy",
+          "label": "Copy",
+          "icon": "scissors"
+        },
+        {
+          "slot": 9,
+          "action_id": "macro.paste",
+          "label": "Paste",
+          "icon": "clipboard"
+        },
+        {
+          "slot": 10,
+          "action_id": "macro.text",
+          "label": "Type",
+          "icon": "keyboard"
+        },
+        {
+          "slot": 11,
+          "action_id": "demo.python",
+          "label": "Python",
+          "icon": "terminal",
+          "color": "#38bdf8"
+        },
+        {
+          "slot": 12,
+          "action_id": "demo.powershell",
+          "label": "PowerShell",
+          "icon": "terminal",
+          "color": "#38bdf8"
+        },
+        {
+          "slot": 13,
+          "action_id": "demo.shell",
+          "label": "Shell",
+          "icon": "terminal",
+          "color": "#38bdf8"
+        },
+        {
+          "slot": 14,
+          "action_id": "multi.demo",
+          "label": "Multi",
+          "icon": "zap",
+          "color": "#facc15"
+        }
+      ],
+      "appearance": {
+        "theme": "midnight",
+        "accent": "#38bdf8"
+      }
+    },
+    {
+      "id": "6b8d2f13-6c7e-4a9b-8d4f-2e3a4b5c6d02",
+      "name": "Studio 32",
+      "layout": {
+        "columns": 4,
+        "rows": 8
+      },
+      "keys": [
+        {
+          "slot": 0,
+          "action_id": "mic.toggle",
+          "label": "Mic",
+          "icon": "mic",
+          "color": "#f97316"
+        },
+        {
+          "slot": 1,
+          "action_id": "obs.record.toggle",
+          "label": "Record",
+          "icon": "record",
+          "color": "#ef4444"
+        },
+        {
+          "slot": 2,
+          "action_id": "obs.replay.save",
+          "label": "Replay",
+          "icon": "save",
+          "color": "#22c55e"
+        },
+        {
+          "slot": 3,
+          "action_id": "scene.next",
+          "label": "Scene",
+          "icon": "skip-forward",
+          "color": "#38bdf8"
+        },
+        {
+          "slot": 4,
+          "action_id": "brb.toggle",
+          "label": "BRB",
+          "icon": "pause",
+          "color": "#a855f7"
+        },
+        {
+          "slot": 5,
+          "action_id": "volume.down",
+          "label": "Vol -",
+          "icon": "volume-down"
+        },
+        {
+          "slot": 6,
+          "action_id": "volume.up",
+          "label": "Vol +",
+          "icon": "volume-up"
+        },
+        {
+          "slot": 7,
+          "action_id": "media.play_pause",
+          "label": "Play",
+          "icon": "play"
+        },
+        {
+          "slot": 8,
+          "action_id": "macro.copy",
+          "label": "Copy",
+          "icon": "scissors"
+        },
+        {
+          "slot": 9,
+          "action_id": "macro.paste",
+          "label": "Paste",
+          "icon": "clipboard"
+        },
+        {
+          "slot": 10,
+          "action_id": "macro.text",
+          "label": "Type",
+          "icon": "keyboard"
+        },
+        {
+          "slot": 11,
+          "action_id": "demo.python",
+          "label": "Python",
+          "icon": "terminal",
+          "color": "#38bdf8"
+        },
+        {
+          "slot": 12,
+          "action_id": "demo.powershell",
+          "label": "PowerShell",
+          "icon": "terminal",
+          "color": "#38bdf8"
+        },
+        {
+          "slot": 13,
+          "action_id": "demo.shell",
+          "label": "Shell",
+          "icon": "terminal",
+          "color": "#38bdf8"
+        },
+        {
+          "slot": 14,
+          "action_id": "multi.demo",
+          "label": "Multi",
+          "icon": "zap",
+          "color": "#facc15"
+        },
+        {
+          "slot": 15,
+          "action_id": "demo.fail",
+          "label": "Fail Demo",
+          "icon": "alert-triangle",
+          "color": "#f43f5e"
+        },
+        {
+          "slot": 16,
+          "label": "Open",
+          "icon": "layout-grid"
+        },
+        {
+          "slot": 17,
+          "label": "Open",
+          "icon": "layout-grid"
+        },
+        {
+          "slot": 18,
+          "label": "Open",
+          "icon": "layout-grid"
+        },
+        {
+          "slot": 19,
+          "label": "Open",
+          "icon": "layout-grid"
+        },
+        {
+          "slot": 20,
+          "label": "Open",
+          "icon": "layout-grid"
+        },
+        {
+          "slot": 21,
+          "label": "Open",
+          "icon": "layout-grid"
+        },
+        {
+          "slot": 22,
+          "label": "Open",
+          "icon": "layout-grid"
+        },
+        {
+          "slot": 23,
+          "label": "Open",
+          "icon": "layout-grid"
+        },
+        {
+          "slot": 24,
+          "label": "Open",
+          "icon": "layout-grid"
+        },
+        {
+          "slot": 25,
+          "label": "Open",
+          "icon": "layout-grid"
+        },
+        {
+          "slot": 26,
+          "label": "Open",
+          "icon": "layout-grid"
+        },
+        {
+          "slot": 27,
+          "label": "Open",
+          "icon": "layout-grid"
+        },
+        {
+          "slot": 28,
+          "label": "Open",
+          "icon": "layout-grid"
+        },
+        {
+          "slot": 29,
+          "label": "Open",
+          "icon": "layout-grid"
+        },
+        {
+          "slot": 30,
+          "label": "Open",
+          "icon": "layout-grid"
+        },
+        {
+          "slot": 31,
+          "label": "Open",
+          "icon": "layout-grid"
+        }
+      ],
+      "appearance": {
+        "theme": "midnight",
+        "accent": "#38bdf8"
+      }
+    },
+    {
+      "id": "7c9e3a24-7d8f-4b0c-9e5a-3f4b5c6d7e03",
+      "name": "Control 40",
+      "layout": {
+        "columns": 5,
+        "rows": 8
+      },
+      "keys": [
+        {
+          "slot": 0,
+          "action_id": "mic.toggle",
+          "label": "Mic",
+          "icon": "mic",
+          "color": "#f97316"
+        },
+        {
+          "slot": 1,
+          "action_id": "obs.record.toggle",
+          "label": "Record",
+          "icon": "record",
+          "color": "#ef4444"
+        },
+        {
+          "slot": 2,
+          "action_id": "obs.replay.save",
+          "label": "Replay",
+          "icon": "save",
+          "color": "#22c55e"
+        },
+        {
+          "slot": 3,
+          "action_id": "scene.next",
+          "label": "Scene",
+          "icon": "skip-forward",
+          "color": "#38bdf8"
+        },
+        {
+          "slot": 4,
+          "action_id": "brb.toggle",
+          "label": "BRB",
+          "icon": "pause",
+          "color": "#a855f7"
+        },
+        {
+          "slot": 5,
+          "action_id": "volume.down",
+          "label": "Vol -",
+          "icon": "volume-down"
+        },
+        {
+          "slot": 6,
+          "action_id": "volume.up",
+          "label": "Vol +",
+          "icon": "volume-up"
+        },
+        {
+          "slot": 7,
+          "action_id": "media.play_pause",
+          "label": "Play",
+          "icon": "play"
+        },
+        {
+          "slot": 8,
+          "action_id": "macro.copy",
+          "label": "Copy",
+          "icon": "scissors"
+        },
+        {
+          "slot": 9,
+          "action_id": "macro.paste",
+          "label": "Paste",
+          "icon": "clipboard"
+        },
+        {
+          "slot": 10,
+          "action_id": "macro.text",
+          "label": "Type",
+          "icon": "keyboard"
+        },
+        {
+          "slot": 11,
+          "action_id": "demo.python",
+          "label": "Python",
+          "icon": "terminal",
+          "color": "#38bdf8"
+        },
+        {
+          "slot": 12,
+          "action_id": "demo.powershell",
+          "label": "PowerShell",
+          "icon": "terminal",
+          "color": "#38bdf8"
+        },
+        {
+          "slot": 13,
+          "action_id": "demo.shell",
+          "label": "Shell",
+          "icon": "terminal",
+          "color": "#38bdf8"
+        },
+        {
+          "slot": 14,
+          "action_id": "multi.demo",
+          "label": "Multi",
+          "icon": "zap",
+          "color": "#facc15"
+        },
+        {
+          "slot": 15,
+          "action_id": "demo.fail",
+          "label": "Fail Demo",
+          "icon": "alert-triangle",
+          "color": "#f43f5e"
+        },
+        {
+          "slot": 16,
+          "label": "Open",
+          "icon": "layout-grid"
+        },
+        {
+          "slot": 17,
+          "label": "Open",
+          "icon": "layout-grid"
+        },
+        {
+          "slot": 18,
+          "label": "Open",
+          "icon": "layout-grid"
+        },
+        {
+          "slot": 19,
+          "label": "Open",
+          "icon": "layout-grid"
+        },
+        {
+          "slot": 20,
+          "label": "Open",
+          "icon": "layout-grid"
+        },
+        {
+          "slot": 21,
+          "label": "Open",
+          "icon": "layout-grid"
+        },
+        {
+          "slot": 22,
+          "label": "Open",
+          "icon": "layout-grid"
+        },
+        {
+          "slot": 23,
+          "label": "Open",
+          "icon": "layout-grid"
+        },
+        {
+          "slot": 24,
+          "label": "Open",
+          "icon": "layout-grid"
+        },
+        {
+          "slot": 25,
+          "label": "Open",
+          "icon": "layout-grid"
+        },
+        {
+          "slot": 26,
+          "label": "Open",
+          "icon": "layout-grid"
+        },
+        {
+          "slot": 27,
+          "label": "Open",
+          "icon": "layout-grid"
+        },
+        {
+          "slot": 28,
+          "label": "Open",
+          "icon": "layout-grid"
+        },
+        {
+          "slot": 29,
+          "label": "Open",
+          "icon": "layout-grid"
+        },
+        {
+          "slot": 30,
+          "label": "Open",
+          "icon": "layout-grid"
+        },
+        {
+          "slot": 31,
+          "label": "Open",
+          "icon": "layout-grid"
+        },
+        {
+          "slot": 32,
+          "label": "Open",
+          "icon": "layout-grid"
+        },
+        {
+          "slot": 33,
+          "label": "Open",
+          "icon": "layout-grid"
+        },
+        {
+          "slot": 34,
+          "label": "Open",
+          "icon": "layout-grid"
+        },
+        {
+          "slot": 35,
+          "label": "Open",
+          "icon": "layout-grid"
+        },
+        {
+          "slot": 36,
+          "label": "Open",
+          "icon": "layout-grid"
+        },
+        {
+          "slot": 37,
+          "label": "Open",
+          "icon": "layout-grid"
+        },
+        {
+          "slot": 38,
+          "label": "Open",
+          "icon": "layout-grid"
+        },
+        {
+          "slot": 39,
+          "label": "Open",
+          "icon": "layout-grid"
+        }
+      ],
+      "appearance": {
+        "theme": "midnight",
+        "accent": "#38bdf8"
+      }
+    }
+  ],
+  "exported_at_ms": 1766000000000,
+  "app_version": "0.1.0"
+}

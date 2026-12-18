@@ -1,0 +1,19 @@
+[package]
+name = "streamdeck-discovery"
+description = "mDNS advertisement and browsing for StreamDeck v2 servers"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+streamdeck-protocol.workspace = true
+mdns-sd.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true

@@ -1,0 +1,9 @@
+StreamDeck v2 demo prerequisite file.
+
+The `obs.replay.save` action declares a `file_exists` preflight check for this
+file (path resolved relative to the directory containing server.toml:
+`../scripts/examples/demo_prereq.txt`). It stands in for an external
+prerequisite such as an OBS config or credential file.
+
+Delete or rename this file and press "Save Replay": the run fails before any
+script is spawned, with a bounded `preflight check ... failed` message.

@@ -1,0 +1,1057 @@
+//! Application protocol messages, framing, and error taxonomy.
+//!
+//! ## Connection model
+//!
+//! Every authenticated connection has two QUIC streams:
+//!
+//! * a **control stream** (client-initiated bidirectional): length-prefixed
+//!   [`RequestFrame`] / [`ReplyFrame`] JSON messages, correlated by [`RequestId`];
+//! * an **event stream** (server-initiated unidirectional): a snapshot first,
+//!   then state changes and execution feedback.
+//!
+//! The stream is reliable and ordered, so no application-level ACK/retransmit
+//! layer is needed. [`RequestId`] doubles as the idempotency key for
+//! [`ClientRequest::Execute`]: retrying the same request after a reconnect must
+//! not run an action twice. The server keeps a bounded dedupe cache keyed by
+//! `RequestId`.
+//!
+//! ## Framing
+//!
+//! Each message is `u32` big-endian payload length (at most [`MAX_FRAME_BYTES`])
+//! followed by UTF-8 JSON. JSON keeps the protocol inspectable with standard
+//! tools and avoids codegen; gameplay/state messages are tiny (<1 KiB) while
+//! shared profile sync carries the profile bundle (bounded by [`MAX_FRAME_BYTES`]
+//! and the 2 MiB profile-bundle cap). Unknown fields are ignored for additive
+//! forward compatibility; enum tags are
+//! stable. Breaking changes bump [`PROTOCOL_VERSION`] and the profile
+//! `schema_version` independently.
+
+use std::{fmt, str::FromStr};
+
+use serde::{Deserialize, Serialize};
+use thiserror::Error;
+
+use crate::{
+    action::{
+        ActionCatalog, ActionState, ExecutionOutcome, InstalledApplication, MAX_ACTIONS_IN_CATALOG,
+        StateSnapshot,
+    },
+    deck::CustomAction,
+    discovery::{ClientPlatform, PairingMode, ServerPlatform},
+    ids::{
+        ActionId, ClientId, ClientToken, PairingPin, ProfileId, RequestId, RunId, ServerId,
+        SessionId,
+    },
+    profile::{Profile, ProfileBundle},
+    text::{DisplayName, StateRevision, TimestampMs},
+};
+
+/// Application protocol version negotiated in the Hello exchange and advertised
+/// as the `pv` mDNS TXT value.
+///
+/// Version 2 added server-authoritative shared profiles: initial state in
+/// `HelloAccepted`, live `ProfilesChanged` events, and profile RPCs.
+/// Version 3 added app-authored custom actions and inline scripts in the shared
+/// deck state and portable bundles, `CustomActionSave`/`CustomActionDelete`,
+/// and live `CatalogChanged` events. Version 4 added transient action wait
+/// countdowns (`StateSnapshot.countdowns`, `ServerEvent::ActionCountdown`).
+/// Version 5 adds folder actions (`CustomActionStep::Folder`) that open a
+/// folder page profile with a client-provided Back button.
+pub const PROTOCOL_VERSION: u16 = 5;
+
+/// ALPN identifier for the QUIC/TLS handshake.
+///
+/// The ALPN is versioned so a future incompatible protocol cannot even complete
+/// the TLS handshake against an older server. The in-band `protocol_version` in
+/// [`ClientRequest::Hello`] is a second check for fast fail with a structured
+/// [`ErrorCode::UnsupportedProtocol`]. mDNS `pv` lets the UI hide incompatible
+/// servers before connecting.
+pub const ALPN: &[u8] = b"streamdeck/5";
+
+/// Hard upper bound for one framed message (payload bytes, excluding prefix).
+///
+/// Ordinary control messages are well under 1 KiB. Profile sync carries a full
+/// profile bundle, so the bound accommodates a maximum-size (2 MiB) bundle plus
+/// envelope overhead while still limiting per-connection allocation. Profile
+/// content is additionally validated against the profile schema and count caps.
+pub const MAX_FRAME_BYTES: usize = 4 * 1024 * 1024;
+
+/// Maximum characters in a server-authored error/outcome message.
+pub const MAX_ERROR_MESSAGE_CHARS: usize = 240;
+
+/// Stable client identity and display metadata sent on every connection.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClientInfo {
+    /// Persisted random UUID identifying this installed client.
+    pub client_id: ClientId,
+    /// User-visible device name, for example "Galaxy S25 Ultra".
+    pub name: DisplayName,
+    /// Client OS family.
+    pub platform: ClientPlatform,
+    /// Client application version string (for diagnostics).
+    pub app_version: String,
+}
+
+impl ClientInfo {
+    /// Validate free-form fields the protocol newtypes do not cover.
+    pub fn validate(&self) -> Result<(), RpcError> {
+        let version = self.app_version.trim();
+        if version.is_empty()
+            || version.chars().count() > 32
+            || version.chars().any(char::is_control)
+        {
+            return Err(RpcError::new(
+                ErrorCode::InvalidRequest,
+                "app_version must be 1-32 printable characters",
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// How a profile bundle is applied to the server's shared profile set.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProfileImportMode {
+    /// Replace profiles with matching IDs and append new ones, keeping the rest.
+    Merge,
+    /// Replace the complete shared profile set (must not be empty).
+    Replace,
+}
+
+/// Server-authoritative shared deck state for one PC server.
+///
+/// Includes profiles plus app-authored custom actions (which may contain inline
+/// script source). Profiles themselves remain layout/labels/action-ID bindings;
+/// custom actions are the executable extension and are covered by the
+/// authoring/import trust model. `revision` is monotonic per server and
+/// increments on every accepted change; `revision == 0` with no profiles means
+/// the server has not been seeded yet (the first authenticated client
+/// bootstraps it from its local state).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProfilesState {
+    /// Monotonic shared-state revision (0 = not initialized yet).
+    pub revision: u64,
+    /// Shared active profile for this server.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub active_profile_id: Option<ProfileId>,
+    /// Shared profiles in server order.
+    #[serde(default)]
+    pub profiles: Vec<Profile>,
+    /// App-authored actions with inline scripts/steps, synced and exported with
+    /// the profiles.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub custom_actions: Vec<CustomAction>,
+}
+
+impl ProfilesState {
+    /// Whether the shared set has been initialized.
+    #[must_use]
+    pub fn is_initialized(&self) -> bool {
+        self.revision > 0 && !self.profiles.is_empty()
+    }
+
+    /// Whether this is the uninitialized empty state.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        !self.is_initialized()
+    }
+}
+
+/// Requests sent by the client on the control stream.
+///
+/// The frame's [`RequestId`] is the correlation and idempotency key. `Execute`
+/// intentionally carries only an [`ActionId`]; all executable details are
+/// server-side.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum ClientRequest {
+    /// First request on every connection. With a valid token the server opens
+    /// an authenticated session; without one it replies [`ServerReply::AuthRequired`]
+    /// (unless pairing is disabled).
+    Hello {
+        /// Protocol version proposed by the client.
+        protocol_version: u16,
+        /// Client identity/display metadata.
+        client: ClientInfo,
+        /// Persisted token from a previous pairing, if any.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        token: Option<ClientToken>,
+    },
+    /// Exchange a one-time PIN for a long-lived client token. Only valid before
+    /// the connection is authenticated, and only when pairing is enabled.
+    Pair {
+        /// Client identity/display metadata.
+        client: ClientInfo,
+        /// Six-digit PIN shown by the PC server.
+        pin: PairingPin,
+    },
+    /// Execute one server-side action. The enclosing [`RequestFrame::id`]
+    /// deduplicates retries.
+    Execute {
+        /// Action to run from the server's catalog.
+        action_id: ActionId,
+    },
+    /// Round-trip latency / liveness probe.
+    Ping {
+        /// Opaque client nonce echoed back in `pong`.
+        nonce: u64,
+    },
+    /// Create or replace one profile in the server's shared profile set.
+    ///
+    /// Upsert semantics: an existing profile ID is replaced, a new ID is
+    /// appended. The server validates the profile, increments the shared
+    /// revision, persists it, broadcasts [`ServerEvent::ProfilesChanged`], and
+    /// replies [`ServerReply::ProfilesAccepted`].
+    ProfileSave {
+        /// Complete validated profile document.
+        profile: Profile,
+    },
+    /// Delete one profile from the shared set (the final profile is protected).
+    ProfileDelete {
+        /// Profile to remove.
+        profile_id: ProfileId,
+    },
+    /// Select the shared active profile for this server.
+    ProfileActivate {
+        /// Profile that must already exist in the shared set.
+        profile_id: ProfileId,
+    },
+    /// Merge or replace the shared profile set from a portable bundle.
+    ProfilesImport {
+        /// Portable bundle; validated all-or-nothing before applying.
+        bundle: ProfileBundle,
+        /// How to apply the bundle.
+        mode: ProfileImportMode,
+    },
+    /// Create or replace one app-authored action in the shared deck state.
+    ///
+    /// The action is validated and compiled into the server catalog; the server
+    /// persists it, broadcasts [`ServerEvent::ProfilesChanged`] and
+    /// [`ServerEvent::CatalogChanged`], and replies
+    /// [`ServerReply::ProfilesAccepted`].
+    CustomActionSave {
+        /// Complete custom action, including inline script source/steps.
+        action: CustomAction,
+    },
+    /// Remove one app-authored action from the shared deck state.
+    CustomActionDelete {
+        /// Action to remove.
+        action_id: ActionId,
+    },
+    /// One-time seed for an uninitialized server.
+    ///
+    /// If the server has no shared profiles yet, it adopts these local profiles,
+    /// app-authored actions, and the optional active selection (first profile if
+    /// absent/invalid). If it is already initialized this is a read: the reply
+    /// carries the current shared state and nothing changes. This makes
+    /// concurrent first connections race-safe and idempotent.
+    ProfilesBootstrap {
+        /// The connecting client's local profiles (must be non-empty when
+        /// seeding an empty server).
+        profiles: Vec<Profile>,
+        /// Local active profile, when it exists in `profiles`.
+        active_profile_id: Option<ProfileId>,
+        /// Local app-authored actions/scripts to seed alongside the profiles.
+        #[serde(default)]
+        custom_actions: Vec<CustomAction>,
+    },
+}
+
+/// One request frame on the control stream.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RequestFrame {
+    /// Unique request ID; also the idempotency key for `Execute`.
+    pub id: RequestId,
+    /// Request payload.
+    pub request: ClientRequest,
+}
+
+/// Machine-readable RPC error codes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ErrorCode {
+    /// The request was malformed or invalid for the current session state.
+    InvalidRequest,
+    /// The client and server protocol versions are incompatible.
+    UnsupportedProtocol,
+    /// The connection has not completed authentication.
+    Unauthorized,
+    /// Pairing was attempted while pairing is disabled.
+    PairingDisabled,
+    /// The pairing PIN was wrong, expired, or already consumed.
+    PairingFailed,
+    /// Too many attempts or requests; retry later.
+    RateLimited,
+    /// The action ID is not present in the catalog.
+    UnknownAction,
+    /// The action exists but is disabled.
+    ActionDisabled,
+    /// The action is already running and its concurrency policy rejects this request.
+    ActionBusy,
+    /// The per-action queue is full.
+    QueueFull,
+    /// The server is shutting down or overloaded; retry later.
+    Overloaded,
+    /// Internal error; details are in server logs.
+    Internal,
+}
+
+/// Structured error returned in a [`ServerReply::Error`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RpcError {
+    /// Stable error code for programmatic handling.
+    pub code: ErrorCode,
+    /// Bounded, safe, server-authored description. Never contains script paths,
+    /// arguments, stack traces, or stdout/stderr.
+    pub message: String,
+    /// Whether retrying the same request later may succeed.
+    #[serde(default)]
+    pub retryable: bool,
+}
+
+impl RpcError {
+    /// Construct a sanitized error message bounded to [`MAX_ERROR_MESSAGE_CHARS`].
+    #[must_use]
+    pub fn new(code: ErrorCode, message: impl AsRef<str>) -> Self {
+        Self {
+            code,
+            message: sanitize_message(message.as_ref()),
+            retryable: false,
+        }
+    }
+
+    /// Mark the error retryable.
+    #[must_use]
+    pub const fn retryable(mut self) -> Self {
+        self.retryable = true;
+        self
+    }
+}
+
+/// Sanitize a server-authored message: replace control characters, collapse
+/// excess length, and guarantee a non-empty string.
+#[must_use]
+pub fn sanitize_message(message: &str) -> String {
+    let cleaned: String = message
+        .chars()
+        .map(|ch| if ch.is_control() { ' ' } else { ch })
+        .collect();
+    let trimmed = cleaned.trim();
+    let trimmed = if trimmed.is_empty() {
+        "request failed"
+    } else {
+        trimmed
+    };
+    if trimmed.chars().count() <= MAX_ERROR_MESSAGE_CHARS {
+        return trimmed.to_owned();
+    }
+    let mut truncated: String = trimmed.chars().take(MAX_ERROR_MESSAGE_CHARS).collect();
+    truncated.push('…');
+    truncated
+}
+
+/// How the engine admitted an execute request.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ExecuteDisposition {
+    /// The run started immediately.
+    Started,
+    /// The run was accepted and queued behind the current run.
+    Queued,
+    /// This request ID was already accepted; it was not re-executed.
+    Duplicate,
+}
+
+/// Public server identity returned in handshake replies.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ServerInfo {
+    /// Stable server ID.
+    pub server_id: ServerId,
+    /// Configurable display name.
+    pub name: DisplayName,
+    /// Server application version.
+    pub app_version: String,
+    /// Application protocol version implemented by the server.
+    pub protocol_version: u16,
+    /// Server OS family.
+    pub platform: ServerPlatform,
+}
+
+/// Replies sent by the server on the control stream.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum ServerReply {
+    /// Authentication requires pairing (or re-pairing) with a PIN.
+    AuthRequired {
+        /// Public server info.
+        server: ServerInfo,
+        /// Pairing mode; `pin` in normal operation.
+        pairing: PairingMode,
+    },
+    /// Pairing succeeded; the token is presented to `Hello` exactly once.
+    PairAccepted {
+        /// Client the token is bound to.
+        client_id: ClientId,
+        /// Bearer token; store it in platform-protected app storage.
+        token: ClientToken,
+    },
+    /// Authentication succeeded; control and event streams are active.
+    HelloAccepted {
+        /// Session ID for diagnostics/log correlation.
+        session_id: SessionId,
+        /// Public server info.
+        server: ServerInfo,
+        /// Server action catalog.
+        catalog: ActionCatalog,
+        /// Shared profile state for this server. `revision == 0` with an empty
+        /// list means no client has seeded profiles yet; the client should send
+        /// [`ClientRequest::ProfilesBootstrap`] with its local profiles.
+        profiles: ProfilesState,
+        /// Installed applications offered by the PC's app picker. Additive and
+        /// optional: older servers omit it, older clients ignore it.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        applications: Vec<InstalledApplication>,
+    },
+    /// A shared profile operation was accepted. `state` is the authoritative
+    /// state after the operation; `added`/`replaced` are non-zero only for
+    /// import/bootstrap results.
+    ProfilesAccepted {
+        /// Shared profile state after the operation.
+        state: ProfilesState,
+        /// Profiles newly added by this operation (imports/bootstrap).
+        #[serde(default)]
+        added: u32,
+        /// Profiles replaced by ID by this operation (imports).
+        #[serde(default)]
+        replaced: u32,
+    },
+    /// An execute request was admitted (or recognized as a duplicate).
+    ExecuteAccepted {
+        /// Action requested.
+        action_id: ActionId,
+        /// Unique run identifier; echoed in failure/finish events.
+        run_id: RunId,
+        /// Admission disposition.
+        disposition: ExecuteDisposition,
+    },
+    /// Response to [`ClientRequest::Ping`].
+    Pong {
+        /// Echoed nonce.
+        nonce: u64,
+        /// Server wall-clock time when the pong was produced.
+        server_time_ms: TimestampMs,
+    },
+    /// The request failed. Protocol and action-validation failures use this
+    /// variant; an execution that was admitted and later failed is reported via
+    /// [`ServerEvent::ExecutionFinished`] instead.
+    Error {
+        /// Structured error.
+        error: RpcError,
+    },
+}
+
+/// One reply frame, correlated with [`RequestFrame::id`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReplyFrame {
+    /// ID of the request being answered.
+    pub id: RequestId,
+    /// Reply payload.
+    pub reply: ServerReply,
+}
+
+/// Why the server is closing the session.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ShutdownReason {
+    /// Normal shutdown; wait for discovery before reconnecting.
+    ShuttingDown,
+    /// Restarting soon; reconnect with backoff.
+    Restarting,
+}
+
+/// Events pushed by the server on the event stream.
+///
+/// The first event of every authenticated session is exactly one
+/// [`ServerEvent::Snapshot`]. Later events are ordered on the stream and carry
+/// monotonically increasing state revisions where applicable.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum ServerEvent {
+    /// Authoritative complete state snapshot.
+    Snapshot {
+        /// Snapshot contents and revision.
+        snapshot: crate::action::StateSnapshot,
+    },
+    /// One action's state changed (running flag and/or toggle state).
+    ActionStateChanged {
+        /// Revision after this mutation.
+        revision: StateRevision,
+        /// New action state.
+        state: ActionState,
+    },
+    /// A wait/countdown started, changed run, or ended (v4).
+    ///
+    /// `remaining_ms` is measured when the event is produced; clients run a
+    /// local countdown from receipt. `0` clears the countdown. Countdown events
+    /// are independent of `StateRevision` and may interleave with state events.
+    ActionCountdown {
+        /// Action currently waiting.
+        action_id: ActionId,
+        /// Remaining wait in milliseconds (`0` = clear).
+        remaining_ms: u32,
+    },
+    /// A run finished. Drives success/error flashes and clears optimistic UI.
+    ExecutionFinished {
+        /// Request that initiated the run.
+        request_id: RequestId,
+        /// Run identifier issued on admission.
+        run_id: RunId,
+        /// Action that ran.
+        action_id: ActionId,
+        /// Terminal outcome.
+        outcome: ExecutionOutcome,
+        /// Total run duration in milliseconds.
+        duration_ms: u64,
+        /// Server wall-clock time when the run finished.
+        finished_at_ms: TimestampMs,
+    },
+    /// The server's shared deck state (profiles, active profile, and custom
+    /// actions) changed.
+    ///
+    /// Sent to every authenticated session immediately after an accepted
+    /// operation (including bootstrap and custom action edits), so all clients
+    /// converge in real time. Clients apply the newest `revision`; older/equal
+    /// revisions are ignored. Initial state is delivered in
+    /// [`ServerReply::HelloAccepted`].
+    ProfilesChanged {
+        /// Authoritative shared deck state.
+        state: ProfilesState,
+    },
+    /// The action catalog changed at runtime (app-authored custom actions were
+    /// added, edited, removed, or imported).
+    ///
+    /// Carries the complete new catalog and a matching full state snapshot;
+    /// clients replace their catalog and action states and refresh the UI.
+    CatalogChanged {
+        /// New authoritative catalog.
+        catalog: ActionCatalog,
+        /// Action-state snapshot matching the new catalog.
+        state: StateSnapshot,
+    },
+    /// Server is shutting down; the QUIC connection follows with a close.
+    ServerShutdown {
+        /// Shutdown reason.
+        reason: ShutdownReason,
+        /// Optional suggested reconnect delay.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        retry_after_ms: Option<u64>,
+    },
+}
+
+/// Error returned while encoding or decoding a frame.
+#[derive(Debug, Error)]
+pub enum FrameError {
+    /// Frame payload exceeded [`MAX_FRAME_BYTES`].
+    #[error("frame length {len} exceeds maximum {max} bytes")]
+    TooLarge {
+        /// Declared or actual payload length.
+        len: usize,
+        /// Maximum allowed.
+        max: usize,
+    },
+    /// A frame buffer did not contain a complete length prefix.
+    #[error("frame is missing its 4-byte length prefix")]
+    MissingPrefix,
+    /// The prefix and actual payload length disagreed.
+    #[error("frame prefix declares {declared} payload bytes, but {actual} were provided")]
+    LengthMismatch {
+        /// Declared payload length.
+        declared: usize,
+        /// Actual payload length.
+        actual: usize,
+    },
+    /// Zero-length payloads are not valid messages.
+    #[error("frame payload must not be empty")]
+    EmptyPayload,
+    /// Payload was not valid JSON for the expected type.
+    #[error("invalid JSON frame payload: {0}")]
+    Json(#[from] serde_json::Error),
+}
+
+/// Validate a payload length read from the wire before allocating a buffer.
+pub fn validate_frame_length(length: usize) -> Result<(), FrameError> {
+    if length == 0 {
+        return Err(FrameError::EmptyPayload);
+    }
+    if length > MAX_FRAME_BYTES {
+        return Err(FrameError::TooLarge {
+            len: length,
+            max: MAX_FRAME_BYTES,
+        });
+    }
+    Ok(())
+}
+
+/// Encode a value as a length-prefixed JSON frame.
+pub fn encode_frame<T: Serialize>(value: &T) -> Result<Vec<u8>, FrameError> {
+    let payload = serde_json::to_vec(value)?;
+    validate_frame_length(payload.len())?;
+    if payload.len() > MAX_FRAME_BYTES {
+        return Err(FrameError::TooLarge {
+            len: payload.len(),
+            max: MAX_FRAME_BYTES,
+        });
+    }
+    let mut frame = Vec::with_capacity(4 + payload.len());
+    let length = u32::try_from(payload.len()).map_err(|_| FrameError::TooLarge {
+        len: payload.len(),
+        max: MAX_FRAME_BYTES,
+    })?;
+    frame.extend_from_slice(&length.to_be_bytes());
+    frame.extend_from_slice(&payload);
+    Ok(frame)
+}
+
+/// Decode a payload that has already had its 4-byte prefix stripped.
+pub fn decode_payload<T: for<'de> Deserialize<'de>>(payload: &[u8]) -> Result<T, FrameError> {
+    validate_frame_length(payload.len())?;
+    Ok(serde_json::from_slice(payload)?)
+}
+
+/// Decode one complete length-prefixed frame.
+pub fn decode_frame<T: for<'de> Deserialize<'de>>(frame: &[u8]) -> Result<T, FrameError> {
+    if frame.len() < 4 {
+        return Err(FrameError::MissingPrefix);
+    }
+    let declared = u32::from_be_bytes([frame[0], frame[1], frame[2], frame[3]]) as usize;
+    validate_frame_length(declared)?;
+    let actual = frame.len() - 4;
+    if declared != actual {
+        return Err(FrameError::LengthMismatch { declared, actual });
+    }
+    decode_payload(&frame[4..])
+}
+
+impl fmt::Display for ErrorCode {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::InvalidRequest => "invalid_request",
+            Self::UnsupportedProtocol => "unsupported_protocol",
+            Self::Unauthorized => "unauthorized",
+            Self::PairingDisabled => "pairing_disabled",
+            Self::PairingFailed => "pairing_failed",
+            Self::RateLimited => "rate_limited",
+            Self::UnknownAction => "unknown_action",
+            Self::ActionDisabled => "action_disabled",
+            Self::ActionBusy => "action_busy",
+            Self::QueueFull => "queue_full",
+            Self::Overloaded => "overloaded",
+            Self::Internal => "internal",
+        })
+    }
+}
+
+impl FromStr for ErrorCode {
+    type Err = String;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        match value {
+            "invalid_request" => Ok(Self::InvalidRequest),
+            "unsupported_protocol" => Ok(Self::UnsupportedProtocol),
+            "unauthorized" => Ok(Self::Unauthorized),
+            "pairing_disabled" => Ok(Self::PairingDisabled),
+            "pairing_failed" => Ok(Self::PairingFailed),
+            "rate_limited" => Ok(Self::RateLimited),
+            "unknown_action" => Ok(Self::UnknownAction),
+            "action_disabled" => Ok(Self::ActionDisabled),
+            "action_busy" => Ok(Self::ActionBusy),
+            "queue_full" => Ok(Self::QueueFull),
+            "overloaded" => Ok(Self::Overloaded),
+            "internal" => Ok(Self::Internal),
+            other => Err(format!("unknown error code {other:?}")),
+        }
+    }
+}
+
+/// Validate a catalog received from a server before exposing it to the UI.
+pub fn validate_catalog(catalog: &ActionCatalog) -> Result<(), RpcError> {
+    if catalog.actions.len() > MAX_ACTIONS_IN_CATALOG {
+        return Err(RpcError::new(
+            ErrorCode::InvalidRequest,
+            "action catalog exceeds the supported size",
+        ));
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    for action in &catalog.actions {
+        if !seen.insert(action.id.clone()) {
+            return Err(RpcError::new(
+                ErrorCode::InvalidRequest,
+                "action catalog contains duplicate action ids",
+            ));
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        action::ActionDescriptor,
+        deck::{CustomAction, CustomActionStep, ScriptLanguage},
+        discovery::PairingMode,
+        icon::IconName,
+        ids::{ClientId, ProfileId},
+    };
+
+    fn client_info() -> ClientInfo {
+        ClientInfo {
+            client_id: ClientId::new(),
+            name: DisplayName::new("Galaxy S25 Ultra").unwrap(),
+            platform: ClientPlatform::Android,
+            app_version: "0.1.0".to_owned(),
+        }
+    }
+
+    fn hello_frame() -> RequestFrame {
+        RequestFrame {
+            id: RequestId::new(),
+            request: ClientRequest::Hello {
+                protocol_version: PROTOCOL_VERSION,
+                client: client_info(),
+                token: None,
+            },
+        }
+    }
+
+    #[test]
+    fn request_frame_round_trips() {
+        let frame = hello_frame();
+        let encoded = encode_frame(&frame).expect("encode");
+        let decoded: RequestFrame = decode_frame(&encoded).expect("decode");
+        assert_eq!(decoded, frame);
+        assert_eq!(
+            u32::from_be_bytes([encoded[0], encoded[1], encoded[2], encoded[3]]) as usize,
+            encoded.len() - 4
+        );
+    }
+
+    #[test]
+    fn server_events_round_trip() {
+        let event = ServerEvent::ActionStateChanged {
+            revision: StateRevision::new(4),
+            state: ActionState {
+                action_id: ActionId::new("mic.toggle").unwrap(),
+                active: true,
+                running: false,
+                updated_at_ms: TimestampMs::from_unix_ms(123),
+            },
+        };
+        let encoded = encode_frame(&event).expect("encode");
+        let decoded: ServerEvent = decode_frame(&encoded).expect("decode");
+        assert_eq!(decoded, event);
+
+        let shutdown = ServerEvent::ServerShutdown {
+            reason: ShutdownReason::Restarting,
+            retry_after_ms: Some(500),
+        };
+        let encoded = encode_frame(&shutdown).expect("encode");
+        let decoded: ServerEvent = decode_frame(&encoded).expect("decode");
+        assert_eq!(decoded, shutdown);
+    }
+
+    #[test]
+    fn reply_frames_round_trip() {
+        let reply = ReplyFrame {
+            id: RequestId::new(),
+            reply: ServerReply::HelloAccepted {
+                session_id: SessionId::new(),
+                server: ServerInfo {
+                    server_id: ServerId::new(),
+                    name: DisplayName::new("Streaming Rig").unwrap(),
+                    app_version: "0.1.0".to_owned(),
+                    protocol_version: PROTOCOL_VERSION,
+                    platform: ServerPlatform::Windows,
+                },
+                catalog: ActionCatalog {
+                    actions: vec![ActionDescriptor {
+                        id: ActionId::new("mic.toggle").unwrap(),
+                        name: DisplayName::new("Mic").unwrap(),
+                        description: None,
+                        icon: IconName::Mic,
+                        color: None,
+                        feedback: crate::action::FeedbackMode::Toggle,
+                        enabled: true,
+                    }],
+                },
+                profiles: ProfilesState::default(),
+                applications: vec![crate::InstalledApplication {
+                    name: "Notepad".to_owned(),
+                    path: r"C:\Windows\notepad.exe".to_owned(),
+                    args: Vec::new(),
+                }],
+            },
+        };
+        let encoded = encode_frame(&reply).expect("encode");
+        let decoded: ReplyFrame = decode_frame(&encoded).expect("decode");
+        assert_eq!(decoded, reply);
+    }
+
+    #[test]
+    fn shared_profile_messages_round_trip() {
+        let profile = crate::Profile::new(
+            crate::ProfileName::new("Streaming 15").unwrap(),
+            crate::GridLayout::KEYS_15,
+        );
+        let custom_action = CustomAction {
+            id: ActionId::new("custom.demo").unwrap(),
+            name: DisplayName::new("Demo script").unwrap(),
+            description: None,
+            icon: IconName::Terminal,
+            color: None,
+            feedback: crate::FeedbackMode::Momentary,
+            initial_active: false,
+            concurrency: crate::ConcurrencyPolicy::Drop,
+            steps: vec![CustomActionStep::Script {
+                language: ScriptLanguage::Python,
+                code: "print('hi')".to_owned(),
+                timeout_ms: Some(5_000),
+                delay_ms: 0,
+            }],
+        };
+        let state = ProfilesState {
+            revision: 3,
+            active_profile_id: Some(profile.id),
+            profiles: vec![profile.clone()],
+            custom_actions: vec![custom_action.clone()],
+        };
+        for request in [
+            ClientRequest::ProfileSave {
+                profile: profile.clone(),
+            },
+            ClientRequest::ProfileDelete {
+                profile_id: profile.id,
+            },
+            ClientRequest::ProfileActivate {
+                profile_id: profile.id,
+            },
+            ClientRequest::ProfilesImport {
+                bundle: ProfileBundle::new(vec![profile.clone()], None)
+                    .with_custom_actions(vec![custom_action.clone()]),
+                mode: ProfileImportMode::Replace,
+            },
+            ClientRequest::ProfilesBootstrap {
+                profiles: vec![profile.clone()],
+                active_profile_id: Some(profile.id),
+                custom_actions: vec![custom_action.clone()],
+            },
+            ClientRequest::CustomActionSave {
+                action: custom_action.clone(),
+            },
+            ClientRequest::CustomActionDelete {
+                action_id: custom_action.id.clone(),
+            },
+        ] {
+            let frame = RequestFrame {
+                id: RequestId::new(),
+                request,
+            };
+            let decoded: RequestFrame =
+                decode_frame(&encode_frame(&frame).expect("encode")).expect("decode");
+            assert_eq!(decoded, frame);
+        }
+
+        let reply = ServerReply::ProfilesAccepted {
+            state: state.clone(),
+            added: 1,
+            replaced: 2,
+        };
+        let decoded: ReplyFrame = decode_frame(
+            &encode_frame(&ReplyFrame {
+                id: RequestId::new(),
+                reply: reply.clone(),
+            })
+            .expect("encode"),
+        )
+        .expect("decode");
+        assert_eq!(decoded.reply, reply);
+
+        let event = ServerEvent::ProfilesChanged {
+            state: state.clone(),
+        };
+        let decoded: ServerEvent =
+            decode_frame(&encode_frame(&event).expect("encode")).expect("decode");
+        assert_eq!(decoded, event);
+        assert_eq!(state.revision, 3);
+        assert!(!state.is_empty());
+
+        let catalog_event = ServerEvent::CatalogChanged {
+            catalog: ActionCatalog {
+                actions: vec![crate::ActionDescriptor {
+                    id: custom_action.id,
+                    name: custom_action.name,
+                    description: None,
+                    icon: custom_action.icon,
+                    color: None,
+                    feedback: custom_action.feedback,
+                    enabled: true,
+                }],
+            },
+            state: crate::StateSnapshot {
+                revision: crate::StateRevision::INITIAL,
+                actions: Vec::new(),
+                countdowns: Vec::new(),
+            },
+        };
+        let decoded: ServerEvent =
+            decode_frame(&encode_frame(&catalog_event).expect("encode")).expect("decode");
+        assert_eq!(decoded, catalog_event);
+    }
+
+    #[test]
+    fn action_countdown_events_and_snapshot_round_trip() {
+        let action_id = ActionId::new("custom.mute").unwrap();
+        for remaining_ms in [5000, 0] {
+            let event = ServerEvent::ActionCountdown {
+                action_id: action_id.clone(),
+                remaining_ms,
+            };
+            let decoded: ServerEvent =
+                decode_frame(&encode_frame(&event).expect("encode")).expect("decode");
+            assert_eq!(decoded, event);
+        }
+        let snapshot = crate::StateSnapshot {
+            revision: crate::StateRevision::new(3),
+            actions: Vec::new(),
+            countdowns: vec![crate::ActionCountdown {
+                action_id: action_id.clone(),
+                remaining_ms: 4200,
+            }],
+        };
+        let decoded: ServerEvent = decode_frame(
+            &encode_frame(&ServerEvent::Snapshot {
+                snapshot: snapshot.clone(),
+            })
+            .expect("encode"),
+        )
+        .expect("decode");
+        match decoded {
+            ServerEvent::Snapshot { snapshot: got } => assert_eq!(got, snapshot),
+            other => panic!("expected snapshot, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn auth_required_and_error_round_trip() {
+        let reply = ReplyFrame {
+            id: RequestId::new(),
+            reply: ServerReply::AuthRequired {
+                server: ServerInfo {
+                    server_id: ServerId::new(),
+                    name: DisplayName::new("Rig").unwrap(),
+                    app_version: "0.1.0".to_owned(),
+                    protocol_version: PROTOCOL_VERSION,
+                    platform: ServerPlatform::Linux,
+                },
+                pairing: PairingMode::Pin,
+            },
+        };
+        let decoded: ReplyFrame =
+            decode_frame(&encode_frame(&reply).unwrap()).expect("decode reply");
+        assert_eq!(decoded, reply);
+
+        let error = ReplyFrame {
+            id: RequestId::new(),
+            reply: ServerReply::Error {
+                error: RpcError::new(ErrorCode::UnknownAction, "action \"x\" is not configured")
+                    .retryable(),
+            },
+        };
+        let decoded: ReplyFrame =
+            decode_frame(&encode_frame(&error).unwrap()).expect("decode error");
+        assert_eq!(decoded, error);
+    }
+
+    #[test]
+    fn oversized_frame_is_rejected_on_encode_and_decode() {
+        let huge = "x".repeat(MAX_FRAME_BYTES + 1);
+        assert!(matches!(
+            encode_frame(&huge),
+            Err(FrameError::TooLarge { .. })
+        ));
+
+        let payload_len = (MAX_FRAME_BYTES + 1) as u32;
+        let mut bytes = payload_len.to_be_bytes().to_vec();
+        bytes.extend_from_slice(b"{}");
+        assert!(matches!(
+            decode_frame::<serde_json::Value>(&bytes),
+            Err(FrameError::TooLarge { .. })
+        ));
+    }
+
+    #[test]
+    fn malformed_frames_are_rejected() {
+        assert!(matches!(
+            decode_frame::<serde_json::Value>(&[0, 0, 0]),
+            Err(FrameError::MissingPrefix)
+        ));
+        assert!(matches!(
+            decode_frame::<serde_json::Value>(&[0, 0, 0, 0]),
+            Err(FrameError::EmptyPayload)
+        ));
+        let mut mismatch = 5u32.to_be_bytes().to_vec();
+        mismatch.extend_from_slice(b"{}");
+        assert!(matches!(
+            decode_frame::<serde_json::Value>(&mismatch),
+            Err(FrameError::LengthMismatch { .. })
+        ));
+        let mut invalid = 3u32.to_be_bytes().to_vec();
+        invalid.extend_from_slice(b"not");
+        assert!(matches!(
+            decode_frame::<serde_json::Value>(&invalid),
+            Err(FrameError::Json(_))
+        ));
+    }
+
+    #[test]
+    fn error_messages_are_bounded_and_control_free() {
+        let message = format!("bad\n{}", "x".repeat(MAX_ERROR_MESSAGE_CHARS + 10));
+        let error = RpcError::new(ErrorCode::Internal, message);
+        assert!(!error.message.contains('\n'));
+        assert!(error.message.chars().count() <= MAX_ERROR_MESSAGE_CHARS + 1);
+        assert_eq!(
+            RpcError::new(ErrorCode::Internal, "  ").message,
+            "request failed"
+        );
+    }
+
+    #[test]
+    fn catalog_validation_rejects_duplicates() {
+        let action = ActionDescriptor {
+            id: ActionId::new("mic.toggle").unwrap(),
+            name: DisplayName::new("Mic").unwrap(),
+            description: None,
+            icon: IconName::Mic,
+            color: None,
+            feedback: crate::action::FeedbackMode::Toggle,
+            enabled: true,
+        };
+        let catalog = ActionCatalog {
+            actions: vec![action.clone(), action],
+        };
+        assert_eq!(
+            validate_catalog(&catalog).unwrap_err().code,
+            ErrorCode::InvalidRequest
+        );
+    }
+
+    #[test]
+    fn profile_id_is_not_confused_with_request_id_at_type_level() {
+        // Compile-time demonstration: distinct newtypes.
+        fn takes_request(_: RequestId) {}
+        let request = RequestId::new();
+        let _profile = ProfileId::new();
+        takes_request(request);
+    }
+}

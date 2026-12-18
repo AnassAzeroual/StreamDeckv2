@@ -1,0 +1,12 @@
+{
+  "identifier": "default",
+  "description": "Default capability for the StreamDeck client window: core IPC/events, file dialogs, and text file read/write for profile import/export.",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "dialog:default",
+    "fs:default",
+    "fs:allow-read-text-file",
+    "fs:allow-write-text-file"
+  ]
+}
