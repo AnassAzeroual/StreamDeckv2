@@ -26,10 +26,10 @@ use std::{
 };
 
 use streamdeck_protocol::{
-    ActionCatalog, ActionId, ClientInfo, ClientPlatform, ClientRequest, CustomAction, ErrorCode,
-    InstalledApplication, PROTOCOL_VERSION, PairingMode, PairingPin, Profile, ProfileBundle,
-    ProfileId, ProfileImportMode, ProfilesState, ReplyFrame, RequestFrame, RequestId, RpcError,
-    ServerEvent, ServerId, ServerInfo, ServerReply, wire::validate_catalog,
+    ActionCatalog, ActionId, ClientInfo, ClientPlatform, ClientRequest, CustomAction, DisplayName,
+    ErrorCode, InstalledApplication, PROTOCOL_VERSION, PairingMode, PairingPin, Profile,
+    ProfileBundle, ProfileId, ProfileImportMode, ProfilesState, ReplyFrame, RequestFrame,
+    RequestId, RpcError, ServerEvent, ServerId, ServerInfo, ServerReply, wire::validate_catalog,
 };
 use streamdeck_transport::{
     ClientEndpoint, accept_event_stream, open_control_stream,
@@ -184,6 +184,10 @@ enum SessionCommand {
     Ping {
         nonce: u64,
         reply: oneshot::Sender<Result<u64, CoreError>>,
+    },
+    RenameServer {
+        name: DisplayName,
+        reply: oneshot::Sender<Result<ServerInfo, CoreError>>,
     },
     Profile {
         request: ProfileRequest,
@@ -561,6 +565,44 @@ impl ConnectionSupervisor {
         Ok(rtt)
     }
 
+    /// Rename the connected PC live.
+    ///
+    /// The server validates and persists the new name, updates its mDNS
+    /// advertisement, and broadcasts the change to every connected client. This
+    /// client's header, server-list cache, and stored pairing name are updated
+    /// before the method resolves; the rename also arrives as a
+    /// `ServerRenamed` event.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`CoreError::NotConnected`] when no session is active, or a
+    /// rejected/invalid-input error from the server (for example a read-only
+    /// config file).
+    pub async fn rename_server(&self, name: DisplayName) -> Result<ServerInfo, CoreError> {
+        let (tx, (reply_tx, reply_rx)) = {
+            let shared = self.lock();
+            if shared.view.phase != ConnectionPhase::Connected {
+                return Err(CoreError::NotConnected);
+            }
+            let tx = shared.session_tx.clone().ok_or(CoreError::NotConnected)?;
+            (tx, oneshot::channel())
+        };
+        if tx
+            .send(SessionCommand::RenameServer {
+                name,
+                reply: reply_tx,
+            })
+            .await
+            .is_err()
+        {
+            return Err(CoreError::NotConnected);
+        }
+        timeout(RPC_TIMEOUT + Duration::from_secs(1), reply_rx)
+            .await
+            .map_err(|_| CoreError::Internal("rename timed out".to_owned()))?
+            .map_err(|_| CoreError::NotConnected)?
+    }
+
     /// Create or update one shared profile on the connected server.
     ///
     /// The server validates and persists the set, broadcasts the change to every
@@ -769,6 +811,36 @@ fn update_view<F: FnOnce(&mut SupervisorView)>(
 
 fn emit(ctx: &SessionContext, event: ClientEvent) {
     let _ = ctx.event_tx.send(event);
+}
+
+/// Apply a live PC rename to the header, discovery cache, and stored pairing name.
+fn apply_server_renamed(
+    ctx: &SessionContext,
+    generation: u64,
+    server_id: ServerId,
+    server: &ServerInfo,
+) -> bool {
+    let fingerprint = lock_cache(&ctx.cache)
+        .route(server_id)
+        .map(|route| route.txt.fingerprint);
+    let _ = lock_cache(&ctx.cache).rename_server(server_id, server.name.clone());
+    {
+        let mut shared = lock_shared(&ctx.shared);
+        if shared.generation != generation {
+            return false;
+        }
+        if shared.selected == Some(server_id) {
+            shared.view.server_name = Some(server.name.to_string());
+        }
+    }
+    if let Some(fingerprint) = fingerprint {
+        let _ = ctx
+            .store
+            .save_pairing(server_id, fingerprint, None, Some(server.name.clone()));
+    }
+    emit(ctx, ClientEvent::ServersChanged);
+    emit(ctx, ClientEvent::ConnectionChanged);
+    true
 }
 
 fn set_connection(
@@ -1126,6 +1198,9 @@ async fn run_session(
                                 Some(SessionCommand::SubmitPin(pin)) => break Some(pin),
                                 Some(SessionCommand::Execute { .. }) => {}
                                 Some(SessionCommand::Ping { reply, .. }) => {
+                                    let _ = reply.send(Err(CoreError::NotConnected));
+                                }
+                                Some(SessionCommand::RenameServer { reply, .. }) => {
                                     let _ = reply.send(Err(CoreError::NotConnected));
                                 }
                                 Some(SessionCommand::Profile { reply, .. }) => {
@@ -1713,6 +1788,45 @@ async fn run_session(
                                 }
                             }
                         }
+                        SessionCommand::RenameServer { name, reply } => {
+                            let frame = RequestFrame {
+                                id: RequestId::new(),
+                                request: ClientRequest::RenameServer { name },
+                            };
+                            match rpc_frame(&mut send, &mut recv, &frame, RPC_TIMEOUT).await {
+                                Ok(reply_frame) => match reply_frame.reply {
+                                    ServerReply::ServerRenamed { server } => {
+                                        if apply_server_renamed(&ctx, generation, server_id, &server) {
+                                            let _ = reply.send(Ok(server));
+                                        } else {
+                                            let _ = reply.send(Err(CoreError::NotConnected));
+                                        }
+                                    }
+                                    ServerReply::Error { error } => {
+                                        let _ = reply.send(Err(CoreError::Rejected(format!(
+                                            "{}: {}",
+                                            error.code, error.message
+                                        ))));
+                                    }
+                                    _ => {
+                                        let _ = reply.send(Err(CoreError::Internal(
+                                            "unexpected reply to rename request".to_owned(),
+                                        )));
+                                    }
+                                },
+                                Err(failure) => {
+                                    let message = failure.to_string();
+                                    let _ = reply.send(Err(CoreError::Internal(message)));
+                                    if matches!(
+                                        failure,
+                                        RpcFailure::Transport(_) | RpcFailure::Closed
+                                    ) {
+                                        connection_lost = true;
+                                        break;
+                                    }
+                                }
+                            }
+                        }
                         SessionCommand::Ping { nonce, reply } => {
                             let started = Instant::now();
                             let frame = RequestFrame {
@@ -1749,13 +1863,22 @@ async fn run_session(
                         connection_lost = true;
                         break;
                     };
-                    let effect = {
-                        let mut shared = lock_shared(&ctx.shared);
-                        if shared.generation != generation {
-                            reader.abort();
-                            return;
+                    let effect = match event {
+                        ServerEvent::ServerRenamed { server } => {
+                            if !apply_server_renamed(&ctx, generation, server_id, &server) {
+                                reader.abort();
+                                return;
+                            }
+                            continue;
                         }
-                        shared.view.projection.apply_server_event(event, now_ms())
+                        other => {
+                            let mut shared = lock_shared(&ctx.shared);
+                            if shared.generation != generation {
+                                reader.abort();
+                                return;
+                            }
+                            shared.view.projection.apply_server_event(other, now_ms())
+                        }
                     };
                     match effect {
                         ProjectionEffect::Snapshot | ProjectionEffect::StateChanged(_) => {

@@ -95,6 +95,11 @@ export async function pingServer(): Promise<PingDto> {
   return unwrap(await commands.pingServer());
 }
 
+/** Rename the connected PC; the server persists the name and broadcasts it live. */
+export async function renameServer(name: string): Promise<void> {
+  unwrap(await commands.renameServer(name));
+}
+
 export async function getProfile(profileId: string): Promise<ProfileDto> {
   return unwrap(await commands.getProfile(profileId));
 }

@@ -56,8 +56,10 @@ use crate::{
 /// and live `CatalogChanged` events. Version 4 added transient action wait
 /// countdowns (`StateSnapshot.countdowns`, `ServerEvent::ActionCountdown`).
 /// Version 5 adds folder actions (`CustomActionStep::Folder`) that open a
-/// folder page profile with a client-provided Back button.
-pub const PROTOCOL_VERSION: u16 = 5;
+/// folder page profile with a client-provided Back button. Version 6 adds
+/// live PC renaming: `ClientRequest::RenameServer`, `ServerReply::ServerRenamed`,
+/// and broadcast `ServerEvent::ServerRenamed`.
+pub const PROTOCOL_VERSION: u16 = 6;
 
 /// ALPN identifier for the QUIC/TLS handshake.
 ///
@@ -66,7 +68,7 @@ pub const PROTOCOL_VERSION: u16 = 5;
 /// [`ClientRequest::Hello`] is a second check for fast fail with a structured
 /// [`ErrorCode::UnsupportedProtocol`]. mDNS `pv` lets the UI hide incompatible
 /// servers before connecting.
-pub const ALPN: &[u8] = b"streamdeck/5";
+pub const ALPN: &[u8] = b"streamdeck/6";
 
 /// Hard upper bound for one framed message (payload bytes, excluding prefix).
 ///
@@ -196,6 +198,17 @@ pub enum ClientRequest {
     Ping {
         /// Opaque client nonce echoed back in `pong`.
         nonce: u64,
+    },
+    /// Rename this PC (the server identity display name) live.
+    ///
+    /// The server validates the name, rewrites `[identity] name` in its config
+    /// file, updates the mDNS advertisement, broadcasts
+    /// [`ServerEvent::ServerRenamed`] to every authenticated session, and
+    /// replies [`ServerReply::ServerRenamed`]. Pairings and server ID are
+    /// unchanged. Only valid on an authenticated session.
+    RenameServer {
+        /// New display name, 1–48 characters, already trimmed.
+        name: DisplayName,
     },
     /// Create or replace one profile in the server's shared profile set.
     ///
@@ -442,6 +455,12 @@ pub enum ServerReply {
         /// Server wall-clock time when the pong was produced.
         server_time_ms: TimestampMs,
     },
+    /// Response to [`ClientRequest::RenameServer`].
+    ServerRenamed {
+        /// Server info with the new display name. Server ID, platform, version
+        /// and protocol version are unchanged.
+        server: ServerInfo,
+    },
     /// The request failed. Protocol and action-validation failures use this
     /// variant; an execution that was admitted and later failed is reported via
     /// [`ServerEvent::ExecutionFinished`] instead.
@@ -538,6 +557,15 @@ pub enum ServerEvent {
         catalog: ActionCatalog,
         /// Action-state snapshot matching the new catalog.
         state: StateSnapshot,
+    },
+    /// The PC's display name changed (v6).
+    ///
+    /// Broadcast to every authenticated session after `RenameServer`; clients
+    /// update their header, server list cache, and stored pairing name. Initial
+    /// state is delivered in [`ServerReply::HelloAccepted`].
+    ServerRenamed {
+        /// Server info with the new display name.
+        server: ServerInfo,
     },
     /// Server is shutting down; the QUIC connection follows with a close.
     ServerShutdown {
@@ -735,6 +763,16 @@ mod tests {
             u32::from_be_bytes([encoded[0], encoded[1], encoded[2], encoded[3]]) as usize,
             encoded.len() - 4
         );
+
+        let rename = RequestFrame {
+            id: RequestId::new(),
+            request: ClientRequest::RenameServer {
+                name: DisplayName::new("Editing Studio").unwrap(),
+            },
+        };
+        let encoded = encode_frame(&rename).expect("encode");
+        let decoded: RequestFrame = decode_frame(&encoded).expect("decode");
+        assert_eq!(decoded, rename);
     }
 
     #[test]
@@ -759,6 +797,19 @@ mod tests {
         let encoded = encode_frame(&shutdown).expect("encode");
         let decoded: ServerEvent = decode_frame(&encoded).expect("decode");
         assert_eq!(decoded, shutdown);
+
+        let renamed = ServerEvent::ServerRenamed {
+            server: ServerInfo {
+                server_id: ServerId::new(),
+                name: DisplayName::new("Editing Studio").unwrap(),
+                app_version: "0.1.0".to_owned(),
+                protocol_version: PROTOCOL_VERSION,
+                platform: ServerPlatform::Windows,
+            },
+        };
+        let encoded = encode_frame(&renamed).expect("encode");
+        let decoded: ServerEvent = decode_frame(&encoded).expect("decode");
+        assert_eq!(decoded, renamed);
     }
 
     #[test]
@@ -796,6 +847,22 @@ mod tests {
         let encoded = encode_frame(&reply).expect("encode");
         let decoded: ReplyFrame = decode_frame(&encoded).expect("decode");
         assert_eq!(decoded, reply);
+
+        let renamed = ReplyFrame {
+            id: RequestId::new(),
+            reply: ServerReply::ServerRenamed {
+                server: ServerInfo {
+                    server_id: ServerId::new(),
+                    name: DisplayName::new("Editing Studio").unwrap(),
+                    app_version: "0.1.0".to_owned(),
+                    protocol_version: PROTOCOL_VERSION,
+                    platform: ServerPlatform::Windows,
+                },
+            },
+        };
+        let encoded = encode_frame(&renamed).expect("encode");
+        let decoded: ReplyFrame = decode_frame(&encoded).expect("decode");
+        assert_eq!(decoded, renamed);
     }
 
     #[test]

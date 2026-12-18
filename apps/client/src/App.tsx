@@ -10,6 +10,7 @@ import {
   forgetServer,
   getAppSnapshot,
   pingServer,
+  renameServer,
   selectServer,
   submitPairingPin,
   subscribeToEvents,
@@ -139,6 +140,19 @@ export default function App() {
         showToast("info", "Pairing removed. You can pair this PC again.");
       } catch (error) {
         showToast("error", errorMessage(error));
+      }
+    },
+    [refresh, showToast],
+  );
+
+  const renameServerAction = useCallback(
+    async (_serverId: string, name: string) => {
+      try {
+        await renameServer(name);
+        await refresh(false);
+        showToast("success", `PC renamed to “${name}”.`);
+      } catch (error) {
+        throw error instanceof Error ? error : new Error(errorMessage(error));
       }
     },
     [refresh, showToast],
@@ -353,7 +367,9 @@ export default function App() {
             incompatible={snapshot.incompatibleServers}
             discovery={snapshot.discovery}
             lastServerId={snapshot.lastServerId}
+            selectedServerId={snapshot.selectedServerId}
             busy={busy}
+            onRename={renameServerAction}
             onSelect={(id) => void selectServerAction(id)}
             onForget={(id) => void forgetServerAction(id)}
             onRefresh={() => void refresh(true)}

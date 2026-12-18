@@ -883,6 +883,143 @@ async fn pairing_disabled_accepts_anonymous_hello_and_runs_scripts() {
 }
 
 // ---------------------------------------------------------------------------
+// Live PC rename: persisted, broadcast to all sessions, visible to new Hello.
+// ---------------------------------------------------------------------------
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn rename_server_broadcasts_persists_and_new_hello_uses_new_name() {
+    let data_dir = temp_data_dir("rename");
+    let mut loaded = loopback_loaded("rename", PairingMode::Disabled);
+    // Keep the test's config writes out of the shared fixture.
+    let config_dir = data_dir.join("config");
+    std::fs::create_dir_all(&config_dir).expect("config dir");
+    let config_path = config_dir.join("server.toml");
+    std::fs::copy(repo_config_path(), &config_path).expect("copy config");
+    loaded.config_path = config_path.clone();
+
+    let shutdown = CancellationToken::new();
+    let server = serve(loaded, data_dir.clone(), shutdown.clone())
+        .await
+        .expect("server starts");
+    let endpoint = ClientEndpoint::new().expect("client endpoint");
+
+    // Two authenticated clients (pairing disabled) with snapshots consumed.
+    let conn_a = connect(&endpoint, &server).await;
+    let (mut send_a, mut recv_a) = open_control_stream(&conn_a).await.expect("control a");
+    let hello_a = send(
+        &mut send_a,
+        ClientRequest::Hello {
+            protocol_version: PROTOCOL_VERSION,
+            client: android_client(ClientId::new()),
+            token: None,
+        },
+    )
+    .await;
+    assert_eq!(read_reply(&mut recv_a).await.id, hello_a);
+    let mut events_a = accept_event_stream(&conn_a).await.expect("events a");
+    let _ = read_event(&mut events_a).await;
+
+    let conn_b = connect(&endpoint, &server).await;
+    let (mut send_b, mut recv_b) = open_control_stream(&conn_b).await.expect("control b");
+    let hello_b = send(
+        &mut send_b,
+        ClientRequest::Hello {
+            protocol_version: PROTOCOL_VERSION,
+            client: android_client(ClientId::new()),
+            token: None,
+        },
+    )
+    .await;
+    assert_eq!(read_reply(&mut recv_b).await.id, hello_b);
+    let mut events_b = accept_event_stream(&conn_b).await.expect("events b");
+    let _ = read_event(&mut events_b).await;
+
+    // Rename from client A; reply carries the updated public ServerInfo.
+    let old_server_id = server.server_id();
+    let rename_id = send(
+        &mut send_a,
+        ClientRequest::RenameServer {
+            name: DisplayName::new("Editing Studio").expect("name"),
+        },
+    )
+    .await;
+    let reply = read_reply(&mut recv_a).await;
+    assert_eq!(reply.id, rename_id);
+    match reply.reply {
+        ServerReply::ServerRenamed { server: renamed } => {
+            assert_eq!(renamed.name.as_str(), "Editing Studio");
+            assert_eq!(renamed.server_id, old_server_id);
+            assert_eq!(renamed.protocol_version, PROTOCOL_VERSION);
+        }
+        other => panic!("expected server_renamed, got {other:?}"),
+    }
+
+    // Both connected sessions receive the broadcast with the same identity.
+    for (label, events) in [("a", &mut events_a), ("b", &mut events_b)] {
+        match read_event_raw(events).await {
+            ServerEvent::ServerRenamed { server: renamed } => {
+                assert_eq!(renamed.name.as_str(), "Editing Studio", "client {label}");
+                assert_eq!(renamed.server_id, old_server_id, "client {label}");
+            }
+            other => panic!("client {label}: expected server_renamed, got {other:?}"),
+        }
+    }
+
+    // The config file was rewritten in place (other fields/comments preserved).
+    let text = std::fs::read_to_string(&config_path).expect("config text");
+    let value: toml::Value = toml::from_str(&text).expect("config remains valid TOML");
+    assert_eq!(
+        value["identity"]["name"].as_str(),
+        Some("Editing Studio"),
+        "config identity.name persisted"
+    );
+    assert_eq!(value["network"]["port"].as_integer(), Some(41920));
+
+    // A new Hello (after reconnecting) sees the new name.
+    let conn_c = connect(&endpoint, &server).await;
+    let (mut send_c, mut recv_c) = open_control_stream(&conn_c).await.expect("control c");
+    let hello_c = send(
+        &mut send_c,
+        ClientRequest::Hello {
+            protocol_version: PROTOCOL_VERSION,
+            client: android_client(ClientId::new()),
+            token: None,
+        },
+    )
+    .await;
+    let reply = read_reply(&mut recv_c).await;
+    assert_eq!(reply.id, hello_c);
+    match reply.reply {
+        ServerReply::HelloAccepted { server: info, .. } => {
+            assert_eq!(info.name.as_str(), "Editing Studio");
+            assert_eq!(info.server_id, old_server_id);
+        }
+        other => panic!("expected hello_accepted after rename, got {other:?}"),
+    }
+
+    // Rename before authentication is rejected.
+    let conn_d = connect(&endpoint, &server).await;
+    let (mut send_d, mut recv_d) = open_control_stream(&conn_d).await.expect("control d");
+    let early_id = send(
+        &mut send_d,
+        ClientRequest::RenameServer {
+            name: DisplayName::new("Nope").expect("name"),
+        },
+    )
+    .await;
+    match read_reply(&mut recv_d).await.reply {
+        ServerReply::Error { error } => assert_eq!(error.code, ErrorCode::Unauthorized),
+        other => panic!("expected unauthorized rename, got {other:?}"),
+    }
+    let _ = early_id;
+
+    shutdown.cancel();
+    server.shutdown().await.expect("shutdown");
+    endpoint.close(0, b"done");
+    cleanup(&data_dir);
+}
+
+// ---------------------------------------------------------------------------
 // Shared profiles: bootstrap, live broadcast, save/activate/import, reconnect.
 // ---------------------------------------------------------------------------
 

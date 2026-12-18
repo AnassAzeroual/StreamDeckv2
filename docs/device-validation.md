@@ -15,26 +15,30 @@ profile, server persistence), and the protocol-v3 **app-authored actions /
 inline scripts** pass (in-app script editor, live catalog sync, one-file
 export/import restoring runnable actions, multi-action, delete). No app crash,
 ANR, or protocol desync was observed. At handoff the Android and Windows clients
-are both connected to **Editing Station** and show the clean Streaming 15 deck
+are both connected to **Editing Station** and show the clean **Devtips PC** deck
 (5×8, **5 keys**, `5 / 40 keys`): **Open website**, **Mute**, **Level 1** folder,
 **Android Studio** and **My Script Hello**. All demo actions/scripts/keys, the
 demo-only Streaming Rig server, and the old Placeholder tile are gone (shipped
-config has 0 actions/0 scripts; profiles are Streaming 15, Level 1 and Folder 2;
+config has 0 actions/0 scripts; profiles are Devtips PC, Level 1 and Folder 2;
 six user custom actions intact). The header has **no Edit button**: clicking an
 empty key opens the **New key** action grid (grouped Create tiles + Your actions),
 while **right-click** (or Android long-press) on a key opens **Edit key** with
 Change action / Remove key / Delete action, Label/Icon/Color and **Save key**.
-Level 1 contains Open website and the nested **Folder 2**; Folder 2 is two levels
-deep and shows fixed **Back** (cell 1) and **Home** (cell 2), where Home returns
-to the root deck. **My Script Hello** is an inline **bash** action (`echo "Hello,
-World!"`, `sleep 3`); it runs through Git for Windows' bash, exits 0, and opens a
-visible Git Bash console. The **Open application / file** step has a searchable
+The PC itself can be renamed live from **Switch PC → Rename PC**: the server
+persists `[identity] name`, re-registers mDNS, and broadcasts the new identity to
+every client (protocol v6; validated to Editing Studio and back to Editing
+Station with Windows and Android both updating live). Level 1 contains Open
+website and the nested **Folder 2**; Folder 2 is two levels deep and shows fixed
+**Back** (cell 1) and **Home** (cell 2), where Home returns to the root deck.
+**My Script Hello** is an inline **bash** action (`echo "Hello, World!"`,
+`sleep 3`); it runs through Git for Windows' bash, exits 0, and opens a visible
+Git Bash console. The **Open application / file** step has a searchable
 installed-app picker (121 applications on this PC), and picking an app renames
 the action/key after it (Android Studio). Protocol-v4 countdowns, protocol-v5
-folders, hotkey recording, wait-before delays, key counts, drag/drop in
-Profiles → Edit, nested Home, the bash console, app picker, app-name-on-key,
-demo removal, and the click-to-add / right-click key UX were validated on Windows
-and Android.
+folders, protocol-v6 live PC rename, hotkey recording, wait-before delays, key
+counts, drag/drop in Profiles → Edit, nested Home, the bash console, app picker,
+app-name-on-key, demo removal, and the click-to-add / right-click key UX were
+validated on Windows and Android.
 
 ## Environment
 
@@ -1148,6 +1152,83 @@ open the edit page for that key in the same new interface.
 - The protocol/engine still accept legacy placeholder keys for old bundles;
   they are filtered out of the UI and dropped on the next save.
 
+## Follow-up: live PC rename (2026-12-18)
+
+**Request:** "give me the option to rename my pc, and sync it on change."
+
+**Implemented (protocol v6 + server + both clients):**
+
+- **Protocol v6** (`ALPN streamdeck/6`, mDNS `pv=6`):
+  - `ClientRequest::RenameServer { name: DisplayName }` — authenticated only.
+  - `ServerReply::ServerRenamed { server: ServerInfo }` — new public identity.
+  - `ServerEvent::ServerRenamed { server: ServerInfo }` — broadcast to **every**
+    authenticated session (including the requester).
+  - `ServerInfo.server_id`, platform, app version and pairings are unchanged.
+- **Server identity** (`server_identity.rs`): shared live `ServerInfo`, config
+  path, mDNS advertiser and a rename lock. A rename:
+  1. validates the already-trimmed 1–48 character `DisplayName`;
+  2. rewrites only `[identity] name` in the TOML config using `toml_edit`
+     (comments, layout, scripts/actions and all other fields preserved) and
+     writes it atomically;
+  3. updates the mDNS advertisement in place (`Advertiser::update` now accepts
+     `&self`, registers the new `<name> [<id8>]` instance, unregisters the old
+     fullname);
+  4. updates the shared identity used by `HelloAccepted`/`AuthRequired` and
+     pairing summaries.
+  A config write failure leaves the name unchanged and returns an `internal`
+  error; an mDNS update failure is logged while connected clients still sync via
+  the event. A new `Hello` after rename carries the new name.
+- **Client-core**: `ClientCore::rename_server` / supervisor RPC; the
+  `ServerRenamed` event and reply update the header (`server_name`), the
+  discovery/server cache (`ServerCache::rename_server`) and the stored pairing
+  name, then emit `ServersChanged` + `ConnectionChanged`. All connected clients
+  update without reconnecting.
+- **UI**: **Switch PC** now shows **Rename PC** for the connected server.
+  Clicking it opens an inline **PC name** field (max 48 chars) with **Save name**
+  / **Cancel**; empty names are disabled, server errors are shown inline, and
+  success shows a toast. The action lives in the Switch PC sheet (the same sheet
+  from the request's screenshot) rather than on the deck header.
+- Protocol v6 requires rebuilding server and all clients together; older v5
+  peers fail at ALPN/`pv`/Hello as documented in
+  [protocol.md §8](protocol.md#8-versioning-and-compatibility).
+
+| Check | Result | Evidence |
+|---|---|---|
+| Rename option present | ✅ Pass | Switch PC sheet for the connected **Editing Station** showed **Rename PC** next to **Remove pairing**; clicking opened the inline **PC name** form prefilled with the current name (screenshots 58–59). |
+| Rename applied live (Windows) | ✅ Pass | Saved `Editing Studio`: server logged `mDNS display name updated fullname=Editing Studio [81eddeed]._streamdeck._udp.local.`, `server display name changed`, `PC renamed by client`; `config/server2.local.toml` now contains `name = "Editing Studio"`; deck header and Switch PC list changed to **Editing Studio** immediately and the form closed with a toast. |
+| Sync to the second client | ✅ Pass | Android (v6 APK) connected to the same server showed **Editing Studio** in its deck header (screenshot 60). Renaming back to **Editing Station** from Windows while Android stayed connected changed Android's header live to **Editing Station** without reconnecting (screenshot 61); server log showed the mDNS fullname back to `Editing Station [81eddeed]` and the config restored. |
+| Pairing/server identity preserved | ✅ Pass | Both clients stayed connected through the renames; server ID `81eddeed-…`, certificate fingerprint and pairing records were unchanged. A new `Hello` after rename returns the new name (loopback `rename_server_broadcasts_persists_and_new_hello_uses_new_name`); unauthenticated `RenameServer` is rejected with `unauthorized`. |
+| Persistence / config safety | ✅ Pass | Config file rewritten with `[identity] name` only; unit test asserts comments (`# keep me`, `# header`), surrounding fields (`port = 41920`) and other sections are preserved. Loopback test copies the fixture config to a temp file, renames, and checks the parsed TOML. Real config ended restored to `Editing Station` after the test. |
+| Validation | ✅ Pass | `DisplayName` enforces 1–48 chars, trimmed, no control chars; the form disables Save for empty input and enforces `maxLength=48`; Tauri validates with `IpcError::invalid`; server protocol type rejects invalid names at deserialization. |
+| Tests/builds | ✅ Pass | Protocol 47+1 (rename request/reply/event round-trips added to existing tests); server unit **48** (+2 identity/config tests) + **9** loopback (+1 live-rename test, 1 ignored) + 1 console e2e; engine 47; client-core 37; script 5+21; `npm run build` green; Windows/Android rebuilt with protocol v6; fmt and docs links clean. |
+
+![Switch PC with Rename PC for the connected server](assets/validation/58-switch-pc-rename.jpg)
+
+![Rename PC form](assets/validation/59-pc-rename-form.jpg)
+
+![Android header after the PC was renamed to Editing Studio](assets/validation/60-android-pc-renamed.jpg)
+
+![Android header updated live after renaming back to Editing Station](assets/validation/61-android-pc-renamed-back.jpg)
+
+**Notes / limits:**
+
+- Only the **currently connected** PC can be renamed (the RPC runs on the
+  authenticated session); rename is available from **Switch PC**. Disconnected
+  PCs in the list have no rename button.
+- PC name and **profile name** are independent: the user's root profile is named
+  `Devtips PC`, while the PC/server name is `Editing Station`. Renaming the PC
+  does not rename profiles, and vice versa.
+- Names are 1–48 characters, trimmed; surrounding whitespace or control
+  characters are rejected. The config file must be writable; if not, the rename
+  fails with an inline error and the old name stays.
+- The mDNS advertisement update is best-effort (a discovery failure is logged
+  but connected clients still update live); restarting the server reloads the
+  persisted name from `[identity] name`.
+- Renaming does not restart running actions, invalidate pairings, change the
+  server ID/certificate, or alter profiles/actions.
+- Protocol v6 is intentionally incompatible with v5 peers; rebuild server and
+  both clients together (done in this pass).
+
 ## Remaining validation (not covered by this session)
 
 - Two physically separate PCs (only two server instances on one host were
@@ -1181,42 +1262,48 @@ open the edit page for that key in the same new interface.
 
 ## Current machine state at handoff
 
-- Test server still running (release build, protocol v5, clean demo-free config,
-  app-list discovery, Git Bash detection, visible bash console, click-to-add /
-  right-click key UX clients, countdowns, wait-before, git-ignored local config):
-  - PID **43752** — Editing Station (`config/server2.local.toml`,
+- Test server still running (release build, **protocol v6** with live PC rename,
+  clean demo-free config, app-list discovery, Git Bash detection, visible bash
+  console, click-to-add / right-click key UX clients, countdowns, wait-before,
+  git-ignored local config):
+  - PID **50452** — Editing Station (`config/server2.local.toml`,
     `pairing = "disabled"` — no PIN required, auto approval,
-    `.streamdeck-device2/`; shared state at **revision 93**, **3 profiles**:
-    Streaming 15 (**5 keys**: Open website, Mute, Level 1, Android Studio, My
-    Script Hello; Placeholder removed), **Level 1** folder page (2 keys: Open
-    website, Folder 2), **Folder 2** nested folder page (0 keys); custom actions:
-    `Open website`, `Mute` (Hotkey `mute`, wait-before `5000` ms), `Level 1`
-    (folder), `Folder 2` (nested folder), `My Script Hello` (`language: bash`,
-    `echo "Hello, World!"`, `sleep 3`, `exit 0`), and `Android Studio` (Launch
-    target `C:\Program Files\Android\Android Studio\bin\studio64.exe`).
-    Header count `5 / 40 keys`; catalog has **0** config actions/scripts — only
-    the six custom actions plus Create tiles appear in the key chooser. Console
-    `console/` transcripts/viewer and app-list cache (60 s TTL) are runtime data
-    under git-ignored dirs.
+    `.streamdeck-device2/`; shared state at **revision 98**, **3 profiles**:
+    **Devtips PC** (user-renamed from Streaming 15; **5 keys**: Open website,
+    Mute, Level 1, Android Studio, My Script Hello; Placeholder removed),
+    **Level 1** folder page (2 keys: Open website, Folder 2), **Folder 2** nested
+    folder page (0 keys); custom actions: `Open website`, `Mute` (Hotkey `mute`,
+    wait-before `5000` ms), `Level 1` (folder), `Folder 2` (nested folder),
+    `My Script Hello` (`language: bash`, `echo "Hello, World!"`, `sleep 3`,
+    `exit 0`), and `Android Studio` (Launch target
+    `C:\Program Files\Android\Android Studio\bin\studio64.exe`). Header count
+    `5 / 40 keys`; catalog has **0** config actions/scripts — only the six custom
+    actions plus Create tiles appear in the key chooser. **PC name is
+    `Editing Station`** (tested as `Editing Studio` then renamed back); the
+    config file holds `name = "Editing Station"`; mDNS advertises
+    `Editing Station [81eddeed]`. Console `console/` transcripts/viewer and
+    app-list cache (60 s TTL) are runtime data under git-ignored dirs.
   - **Streaming Rig removed:** demo server stopped; config/data archived to
     `target/demo-archive-20261218-015740/` and removed from the live setup.
     Only Editing Station is advertised/listed.
-- The S25 Ultra has the final protocol-v5 debug APK installed (click-to-add
-  action grid, long-press Edit key, clean starter presets, installed-app picker +
-  app-name-on-key, bash console hint, drag/drop, nested Home, countdown,
-  wait-before, live sync). It is connected to **Editing Station** with the clean
-  Streaming 15 deck (`5 / 40 keys`); cache matches the server (3 profiles, 5 root
-  keys). Foregrounded; `svc power stayon` restored after testing.
+- The S25 Ultra has the final **protocol-v6** debug APK installed (live PC
+  rename list support, click-to-add action grid, long-press Edit key, clean
+  starter presets, installed-app picker + app-name-on-key, bash console hint,
+  drag/drop, nested Home, countdown, wait-before, live sync). It is connected to
+  **Editing Station** with the clean **Devtips PC** deck (`5 / 40 keys`); cache
+  matches the server (3 profiles, 5 root keys). Foregrounded; `svc power stayon`
+  restored after testing.
 - The Windows desktop client is open and connected to **Editing Station**
-  (PID **38012**, window “StreamDeck”), showing Streaming 15 with `5 / 40 keys`,
-  no Edit button, clickable empty cells, the categorized New key action grid and
-  right-click Edit key. Its `profiles.json` and active preference match the
-  server. Clean relaunch without the WebView2 debugging flag (CDP port 9222 is
-  closed).
-- Stop the test server with `Stop-Process -Id 43752`; stop the Windows client
-  with `Stop-Process -Id 38012`.
+  (PID **32504**, window “StreamDeck”), showing the **Devtips PC** profile with
+  `5 / 40 keys`, no Edit button, clickable empty cells, the categorized New key
+  action grid, right-click Edit key, and **Switch PC → Rename PC** for the
+  connected PC. Its `profiles.json` and active preference match the server. Clean
+  relaunch without the WebView2 debugging flag (CDP port 9222 is closed).
+- Stop the test server with `Stop-Process -Id 50452`; stop the Windows client
+  with `Stop-Process -Id 32504`.
 - Local test config/data dirs are git-ignored. For normal use, start with
   `config/server.example.toml` (random rotating PIN + console approval; clean, no
   demo actions/scripts). Do not reuse the current test config on a shared
   network. Editing Station's five keys, Level 1 / Folder 2, and the six custom
-  actions are the user's own data and should be kept.
+  actions are the user's own data and should be kept; the profile name
+  **Devtips PC** is also the user's choice.

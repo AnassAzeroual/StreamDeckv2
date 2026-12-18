@@ -43,8 +43,8 @@ use std::{
 
 use streamdeck_protocol::{
     ClientId, ClientInfo, ClientPlatform, ClientRequest, CustomAction, ErrorCode, PROTOCOL_VERSION,
-    PairingMode, PairingPin, ReplyFrame, RequestFrame, RpcError, ServerEvent, ServerInfo,
-    ServerReply, SessionId, ShutdownReason, TimestampMs,
+    PairingMode, PairingPin, ReplyFrame, RequestFrame, RpcError, ServerEvent, ServerReply,
+    SessionId, ShutdownReason, TimestampMs,
 };
 use streamdeck_transport::{
     TransportError, accept_control_stream, open_event_stream, quinn, read_frame, write_frame,
@@ -60,6 +60,7 @@ use crate::{
         generate_token, pairing_summary,
     },
     profiles::{ProfileChange, ProfileOpError, SharedProfiles},
+    server_identity::ServerIdentity,
 };
 
 /// Application close code: normal shutdown / end of session.
@@ -167,8 +168,8 @@ impl SessionRegistry {
 /// Everything a session task needs from the running server.
 #[derive(Clone, Debug)]
 pub struct SessionContext {
-    /// Public server identity returned in handshake replies.
-    pub server_info: ServerInfo,
+    /// Live public server identity (name can change via `RenameServer`).
+    pub identity: Arc<ServerIdentity>,
     /// Engine handle for admission, catalog, and event subscription.
     pub engine: streamdeck_engine::EngineHandle,
     /// Pairing PIN state machine.
@@ -373,7 +374,7 @@ async fn run_handshake(
                     );
                 }
                 let reply = ServerReply::AuthRequired {
-                    server: ctx.server_info.clone(),
+                    server: ctx.identity.info(),
                     pairing: ctx.pairing.mode(),
                 };
                 if write_reply(send, request_id, reply).await.is_err() {
@@ -388,6 +389,7 @@ async fn run_handshake(
             }
             ClientRequest::Execute { .. }
             | ClientRequest::Ping { .. }
+            | ClientRequest::RenameServer { .. }
             | ClientRequest::ProfileSave { .. }
             | ClientRequest::ProfileDelete { .. }
             | ClientRequest::ProfileActivate { .. }
@@ -479,7 +481,7 @@ async fn handle_pair(
         client_platform_label(client.platform),
         &client.app_version,
         &client.client_id.to_string(),
-        ctx.server_info.name.as_str(),
+        ctx.identity.info().name.as_str(),
     );
     let approval = ctx.approver.request(&summary).await;
     match approval {
@@ -716,7 +718,7 @@ async fn run_authenticated(
         id: hello_request_id,
         reply: ServerReply::HelloAccepted {
             session_id,
-            server: ctx.server_info.clone(),
+            server: ctx.identity.info(),
             catalog: ctx.engine.catalog(),
             profiles: profile_state,
             applications: crate::apps::installed_applications(),
@@ -897,6 +899,27 @@ async fn control_loop(
                 nonce,
                 server_time_ms: TimestampMs::now(),
             },
+            ClientRequest::RenameServer { name } => {
+                let before = ctx.identity.info().name;
+                match ctx.identity.rename(name) {
+                    Ok(server) => {
+                        if before != server.name {
+                            ctx.engine.publish_event(ServerEvent::ServerRenamed {
+                                server: server.clone(),
+                            });
+                            tracing::info!(
+                                client_id = %client_id,
+                                name = %server.name,
+                                "PC renamed by client"
+                            );
+                        }
+                        ServerReply::ServerRenamed { server }
+                    }
+                    Err(message) => ServerReply::Error {
+                        error: RpcError::new(ErrorCode::Internal, message),
+                    },
+                }
+            }
         };
         first = false;
         if write_reply(send, request_id, reply).await.is_err() {

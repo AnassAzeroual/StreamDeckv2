@@ -111,6 +111,10 @@ up to avoid re-pairing if you move the server to another machine.
 ```toml
 [identity]
 name = "Streaming Rig"                 # required, 1–48 chars, trimmed, no control chars
+# The connected client can rename the PC live from Switch PC → Rename PC
+# (protocol v6): the server rewrites only this `name` value, preserving the rest
+# of the file and its comments, re-registers mDNS, and broadcasts the change.
+# Pairings, server ID and the TLS certificate are unchanged.
 
 [network]
 bind = "0.0.0.0"                       # default; wildcard survives IP changes
@@ -553,8 +557,8 @@ filesystem permissions for boundaries.
 
 ## 6. Profiles, custom actions, and inline scripts
 
-The **shared deck** is per server instance (current protocol v5; profiles v2 +
-custom actions v3 + countdowns v4 + folder actions v5): the server owns
+The **shared deck** is per server instance (current protocol v6; profiles v2 +
+custom actions v3 + countdowns v4 + folder actions v5 + live PC rename v6): the server owns
 `<data>/shared_profiles.json` (revision + active profile + profiles +
 custom actions) and syncs every accepted change to all clients in real time.
 Windows and Android connected to the same server therefore show the same keys,

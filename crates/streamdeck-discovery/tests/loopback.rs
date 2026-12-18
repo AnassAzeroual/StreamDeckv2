@@ -66,7 +66,7 @@ async fn advertise_browse_update_verify_and_remove_roundtrip() {
     let expected_instance = mdns_instance_name(&txt.name, server_id);
     let expected_fullname = format!("{expected_instance}._streamdeck._udp.local.");
 
-    let mut advertiser =
+    let advertiser =
         Advertiser::start(txt.clone(), 41920, DiscoveryOptions::default()).expect("advertise");
     assert_eq!(advertiser.fullname(), expected_fullname);
     assert_eq!(advertiser.server_id(), server_id);

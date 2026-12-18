@@ -386,6 +386,24 @@ impl ServerCache {
             .map(|record| record.txt.name.clone())
     }
 
+    /// Apply a live PC rename received over the control/event stream.
+    ///
+    /// Updates the cached display name and instance label immediately so the
+    /// header and Switch PC list reflect the new name without waiting for the
+    /// next mDNS resolve. The DNS-SD fullname is refreshed when mDNS announces
+    /// the renamed instance.
+    ///
+    /// Returns `true` when a cached server was updated.
+    pub fn rename_server(&mut self, server_id: ServerId, name: DisplayName) -> bool {
+        if let Some(record) = self.records.get_mut(&server_id) {
+            record.instance_label = streamdeck_protocol::mdns_instance_name(&name, server_id);
+            record.txt.name = name;
+            true
+        } else {
+            false
+        }
+    }
+
     /// Clear all state (forget/test).
     pub fn clear(&mut self) {
         self.records.clear();

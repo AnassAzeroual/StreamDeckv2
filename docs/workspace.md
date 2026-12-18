@@ -467,7 +467,7 @@ npm run tauri android build -- --apk --target aarch64
   `ClientCore`, `ClientEvent`/
   `CoreSnapshot`. 37 tests.
 - `apps/server`: `streamdeck-server` binary; config, data, pairing, profiles,
-  deck compiler, session, runtime, exec, system, logging, app-list modules; 46 unit + 8
+  deck compiler, session, runtime, exec, system, logging, app-list, server-identity modules; 48 unit + 9
   loopback + 1 console e2e tests (`tests/loopback.rs`, `tests/console_e2e.rs`;
   mDNS advertise test ignored). Shared deck lives in
   `<data>/shared_profiles.json`; inline scripts materialize under

@@ -26,7 +26,7 @@ can build on without re-deciding fundamentals.
       protocol v3 custom actions/inline scripts (`CustomAction`,
       `CustomActionStep`, save/delete RPCs, `catalog_changed`, bundle
       `custom_actions`); protocol v4 wait countdowns (`ActionCountdown`,
-      countdowns in snapshots); protocol v5 folder steps; 47+1 tests.
+      countdowns in snapshots); protocol v5 folder steps and v6 live PC rename; 47+1 tests.
 - [x] Example server config/scripts/profile bundle (checked against validation).
 - [x] Client project structure and dependencies; Tauri v2 + React/Vite skeleton.
 - [x] Research: verified APIs and pitfalls for mdns-sd, quinn/rustls/rcgen,
@@ -333,7 +333,7 @@ writing:
   `--list-paired`/`--unpair`, shared deck store (profiles + custom actions) +
   bootstrap/broadcast + `--import-profiles`, runtime custom-action compile and
   catalog broadcast, inline script execution, open-url/launch/switch-profile
-  system steps â€” 46 unit + 8 QUIC loopback + 1 console e2e tests green; mDNS
+  system steps â€” 48 unit + 9 QUIC loopback + 1 console e2e tests green; mDNS
   advertise test `#[ignore]` by default (passes with `--ignored` on the dev host).
 - **Client:** `streamdeck-client-core` (37 tests), Tauri shell with 23 typed
   commands + 7 events and committed bindings, React UI; `npm run build` and

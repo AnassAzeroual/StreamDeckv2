@@ -2827,3 +2827,43 @@ button.key-tile.key-empty:hover .key-empty-dot {
     min-height: 78px;
   }
 }
+
+/* PC rename controls in the Switch PC list. */
+.server-links {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 0 4px;
+}
+
+.pc-rename-form {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 2px;
+  padding: 9px 10px;
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  border-radius: 11px;
+  background: rgba(8, 13, 25, 0.55);
+}
+
+.pc-rename-form .field {
+  flex: 1 1 220px;
+}
+
+.pc-rename-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 1px;
+}
+
+.form-error {
+  flex-basis: 100%;
+  color: #fca5a5;
+  font-size: 0.78rem;
+  line-height: 1.4;
+}

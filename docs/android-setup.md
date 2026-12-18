@@ -327,7 +327,7 @@ Not run / not verified in this session:
 
 ## Known limitations
 
-- **Shared deck is per PC server (protocol v2/v3/v4/v5):** the Android app's `profiles.json` is a local cache; while
+- **Shared deck is per PC server (protocol v2/v3/v4/v5/v6):** the Android app's `profiles.json` is a local cache; while
   connected, profile changes and app-authored custom actions go through the server and appear on Windows/other
   clients live. Offline edits are refused (connect first), decks do not sync across two different PC servers, and
   concurrent edits are last-writer-wins per operation. Config `[actions]`/`[[scripts]]` still require a server
@@ -337,7 +337,7 @@ Not run / not verified in this session:
   trust. Scripts run on the PC (not Android) with server-side timeouts/output caps/tree-kill. Not yet supported:
   folders/pages, press/hold/release triggers, per-key parameters, custom image icons, plugin/marketplace actions.
   Permission/role separation for authoring is future hardening.
-- **Folders (v5):** folder pages are shared profiles opened from their folder key (hidden from the root profile picker); the full grid is always shown with a client-rendered Back key fixed in the first cell and configured keys after it. At depth 2+ a fixed Home key joins in cell 2 and jumps to the root deck. Folder open/back is client-local, so clients can browse different folders. Use Edit folder while inside to add keys (slot 1 Back; slot 2 Home when nested). Keys can be hold-dragged to move/swap within the editor (touch, Android swipe works); fixed navigation cells are not targets. Deleting a folder action removes its page unless shared by another folder action. The deck header shows a configured-key count chip on root and folder pages.
+- **Folders (v5):** folder pages are shared profiles opened from their folder key (hidden from the root profile picker); the full grid is always shown with a client-rendered Back key fixed in the first cell and configured keys after it. At depth 2+ a fixed Home key joins in cell 2 and jumps to the root deck. Folder open/back is client-local, so clients can browse different folders. Inside a folder, tap an empty key to open the New key action grid and add a key (stored with slot 1 Back / slot 2 Home reserved); long-press a folder key to edit it. Profiles → Edit still exposes the full profile editor for layout/drag (touch works; fixed navigation cells are not drag targets); the profile editor reserves the same fixed cells. Deleting a folder action removes its page unless shared by another folder action. The deck header shows a configured-key count chip on root and folder pages. The connected PC can be renamed live from Switch PC → Rename PC (protocol v6).
 - **On-key countdowns (v4):** waits display whole seconds (`ceil(remaining_ms / 1000)`) in place of the key icon on every connected client; a reconnect mid-wait restores the remaining seconds from the snapshot.
 - **Hotkey recording needs a hardware keyboard on Android:** the Record hotkey modal listens for hardware key events
   (`keydown`/`keyup`); on-screen keyboards do not emit them. OS-reserved combinations (Alt+Tab, Alt+F4, Win+L, …)

@@ -220,7 +220,7 @@ Exact paths and CLI behavior are in [configuration.md](./configuration.md).
 `streamdeck-discovery` wraps `mdns-sd`:
 
 - Advertise `_streamdeck._udp.local.` with TXT `id`, `name`, `proto=quic`,
-  `pv=5`, `fp`, `pair=pin|disabled`, `os`; port is carried by SRV.
+  `pv=6`, `fp`, `pair=pin|disabled`, `os`; port is carried by SRV.
 - `enable_addr_auto()` so interface address changes are republished automatically;
   host TTL 60 s, PTR/TXT TTL 300 s (shorter staleness, modest traffic).
 - `register()` re-announces updated TXT (for example if pairing mode changes).
@@ -234,7 +234,7 @@ Client discovery details are in Ã‚Â§6.3. Naming and TXT semantics are speci
 
 ### 4.4 Transport and sessions
 
-- QUIC v1 over UDP, ALPN `streamdeck/5`, TLS 1.3 only, port 41920.
+- QUIC v1 over UDP, ALPN `streamdeck/6`, TLS 1.3 only, port 41920.
 - Server certificate is self-signed and pinned; client custom verifier checks the
   SHA-256 of the presented DER certificate. No platform trust store, CA, or
   `rustls-platform-verifier` is involved (important for Android).
@@ -683,8 +683,8 @@ sequenceDiagram
     MDNS-->>CC: ServiceResolved (addresses, port, TXT)
     CC->>UI: server card (name, host, pv)
     UI->>CC: tap server Ã¢â€ â€™ connect
-    CC->>SRV: QUIC TLS, pin SHA-256 = TXT.fp, ALPN streamdeck/5
-    CC->>SRV: Hello(protocol_version=5, client, token=null)
+    CC->>SRV: QUIC TLS, pin SHA-256 = TXT.fp, ALPN streamdeck/6
+    CC->>SRV: Hello(protocol_version=6, client, token=null)
     SRV-->>CC: AuthRequired(pairing=pin)
     UI->>CC: enter 6-digit PIN
     CC->>SRV: Pair(client, pin)
@@ -692,7 +692,7 @@ sequenceDiagram
     OP-->>SRV: y
     SRV-->>CC: PairAccepted(client_id, token)
     CC->>CC: persist token + pinned fingerprint
-    CC->>SRV: Hello(protocol_version=5, client, token)
+    CC->>SRV: Hello(protocol_version=6, client, token)
     SRV-->>CC: HelloAccepted(session, server, catalog, profiles/custom actions)
     SRV-->>CC: event stream: Snapshot(revision, states)
     alt profiles.revision == 0 (uninitialized server)
@@ -953,9 +953,9 @@ and profiles are never included in profile exports.
   [roadmap.md](./roadmap.md). Release build needs a signing keystore; never commit
   it.
 - **Updates:** protocol version and profile schema are independent. mDNS `pv` lets
-  the client hide incompatible servers; ALPN `streamdeck/5` prevents mixed-version
+  the client hide incompatible servers; ALPN `streamdeck/6` prevents mixed-version
   TLS sessions. Pairings and TLS identity survive app/server upgrades; schema
-  migrations run before validation. Protocol v5 requires updating server and all
+  migrations run before validation. Protocol v6 requires updating server and all
   clients together (v1/v2 peers are hidden as incompatible).
 - **Backup:** use JSON export, or copy `<server-data>/shared_profiles.json` with
   the server stopped; server pairings and TLS identity are in the data dir (back up
@@ -975,10 +975,10 @@ and profiles are never included in profile exports.
 | Input/script | Key/chord parsing and validation; preflight/path containment; interpreter resolution; timeout/cancel/tree-kill/output-cap integration tests (skip if interpreter absent); Windows probe verified PowerShell + Python |
 | Discovery/transport | TXT/name unit tests; loopback mDNS advertise/browse (bounded, may skip on CI); QUIC pinned handshake success, wrong-pin rejection, frame echo, malformed/oversize handling |
 | Engine | Fake input/script executors: step ordering/delays, fail-fast, toggle-only-on-success, cancellation, concurrency policies, dedupe, state revision/event ordering, reconnect snapshot, countdown start/end and snapshot remaining (47 tests) |
-| Server | Config validation fixtures (`--check`), pairing PIN/token tests with clock injection, shared-deck store/import/delete/activate tests, two-client bootstrap/broadcast loopback test, custom-action inline-script/launch/import/switch-profile/restart loopback tests, malformed frame/rate-limit tests, graceful shutdown (46 unit + 8 loopback + 1 console e2e; mDNS ignored). Loopback and console-e2e tests use the dedicated demo fixture under apps/server/tests/fixtures/demo/; the shipped config and starter profiles contain no demo actions/keys. |
+| Server | Config validation fixtures (`--check`), pairing PIN/token tests with clock injection, shared-deck store/import/delete/activate tests, two-client bootstrap/broadcast loopback test, custom-action inline-script/launch/import/switch-profile/restart loopback tests, malformed frame/rate-limit tests, graceful shutdown (48 unit + 9 loopback + 1 console e2e; mDNS ignored), plus live-rename config/broadcast/Hello coverage. Loopback and console-e2e tests use the dedicated demo fixture under apps/server/tests/fixtures/demo/; the shipped config and starter profiles contain no demo actions/keys. |
 | Client core | Discovery merge/removal/duplicate-ID/fingerprint-change, supervisor reconnect/backoff/switch, shared-deck cache/apply/bootstrap logic, offline mutation refusal, state projection precedence (37 tests) |
 | Frontend | TypeScript strict build; component/store tests for grid sizing, state precedence, import validation errors (Vitest roadmap); Tauri mock IPC via tauri-specta mocks |
-| End-to-end | **Validated on S25 Ultra (Android 17) + Windows client + two servers**: discover/pair, script + macro execution, toggle state/feedback, profile export/import, multi-server switch, reconnect after server loss, background/resume, permission denial, fixed PIN, no-PIN open access, Remove pairing/re-pair, server-side unpair/token rejection; **real-time profile sync** both ways + restart persistence; **v3 action builder**: inline Python script created in Windows editor, run from Windows and Android, exported with source, imported into another server and run immediately, multi-action (script+wait+script) built and executed, live catalog sync; **v4 on-key countdown** (5,4,3,2,1 in place of the icon during waits on Windows and Android); **v5 folders** (folder key opens an empty folder page with only Back; Edit folder adds keys; delete cleans up); still pending: two physical PCs, DHCP change, Wi-Fi drop/roam, AP isolation fallback, macOS/Linux runtime, **config** action hot reload |
+| End-to-end | **Validated on S25 Ultra (Android 17) + Windows client + two servers**: discover/pair, script + macro execution, toggle state/feedback, profile export/import, multi-server switch, reconnect after server loss, background/resume, permission denial, fixed PIN, no-PIN open access, Remove pairing/re-pair, server-side unpair/token rejection; **real-time profile sync** both ways + restart persistence; **v3 action builder**: inline Python script created in Windows editor, run from Windows and Android, exported with source, imported into another server and run immediately, multi-action (script+wait+script) built and executed, live catalog sync; **v4 on-key countdown** (5,4,3,2,1 in place of the icon during waits on Windows and Android); **v5 folders** (folder key opens an empty folder page with only Back; click empty key adds keys; delete cleans up); **v6 live PC rename** (Switch PC → Rename PC persists config, updates mDNS and syncs all clients); still pending: two physical PCs, DHCP change, Wi-Fi drop/roam, AP isolation fallback, macOS/Linux runtime, **config** action hot reload |
 | Android | `aarch64` debug APK built and **run on S25 Ultra / Android 17**: ring/quinn/mdns-sd NDK compile, 16 KB (`0x4000`) LOAD alignment (device page size is 4 KB), API 37 `ACCESS_LOCAL_NETWORK` prompt/grant/denial, MulticastLock lifecycle, visual UX verified; long soak/Doze and release signing pending |
 
 CI should run workspace checks/tests (excluding Tauri), frontend typecheck/build,

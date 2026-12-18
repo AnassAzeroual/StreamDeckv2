@@ -1,6 +1,6 @@
 # StreamDeck v2 — Wire Protocol & Profile Format
 
-Status: protocol version **5** (`pv=5`, ALPN `streamdeck/5`), profile schema
+Status: protocol version **6** (`pv=6`, ALPN `streamdeck/6`), profile schema
 version **1**. v2 added server-authoritative shared profiles for real-time sync
 (`HelloAccepted.profiles`, `ProfilesChanged`, profile RPCs). v3 added
 app-authored custom actions with inline scripts and typed steps
@@ -10,7 +10,10 @@ restores runnable actions. v4 added transient action **wait countdowns**
 (`StateSnapshot.countdowns`, `ServerEvent::ActionCountdown`) used by clients to
 show a delay countdown in place of the key icon. v5 adds **folder actions**
 (`CustomActionStep::Folder`) that open a folder page (a shared profile) in the
-client UI with an always-present Back button. The normative Rust types live in
+client UI with an always-present Back button. v6 adds **live PC renaming**
+(`RenameServer`, `ServerReply::ServerRenamed`, broadcast
+`ServerEvent::ServerRenamed`): the connected client can rename the PC, the
+server persists `[identity] name`, updates mDNS, and syncs every client. The normative Rust types live in
 [`crates/streamdeck-protocol`](../crates/streamdeck-protocol/src/lib.rs); see
 [ADR-0007](./adr/0007-in-app-actions-and-inline-scripts.md).
 
@@ -24,8 +27,8 @@ portable profile JSON. Server configuration and action/script definitions are in
 
 | Constant | Value | Notes |
 |---|---|---|
-| `PROTOCOL_VERSION` | `5` | Negotiated in `Hello`; advertised as mDNS `pv` |
-| `ALPN` | `streamdeck/5` | QUIC/TLS ALPN; versioned so mismatched builds fail at handshake |
+| `PROTOCOL_VERSION` | `6` | Negotiated in `Hello`; advertised as mDNS `pv` |
+| `ALPN` | `streamdeck/6` | QUIC/TLS ALPN; versioned so mismatched builds fail at handshake |
 | `MDNS_SERVICE_TYPE` | `_streamdeck._udp.local.` | QUIC runs over UDP; service type reflects that |
 | `DEFAULT_PORT` | `41920` | UDP port for QUIC; configurable, advertised via SRV |
 | `MAX_FRAME_BYTES` | `4194304` (4 MiB) | Length-prefixed JSON payload hard limit; fits a maximum 2 MiB profile bundle plus envelope overhead |
@@ -123,7 +126,7 @@ Rules:
 
 ## 3. Transport and TLS
 
-- QUIC v1 over UDP, TLS 1.3 only, ALPN `streamdeck/5`, using `quinn` and
+- QUIC v1 over UDP, TLS 1.3 only, ALPN `streamdeck/6`, using `quinn` and
   `rustls` with the `ring` crypto provider. No TCP, no HTTP, no CA, no
   `platform-verifier`.
 - **Server certificate:** self-signed ECDSA (P-384 default from rcgen 0.14),
@@ -215,7 +218,7 @@ request, the client logs and ignores it.
 ### 4.3 Client requests
 
 ```json
-{ "type": "hello", "protocol_version": 5, "client": { ... }, "token": "..." }
+{ "type": "hello", "protocol_version": 6, "client": { ... }, "token": "..." }
 { "type": "pair", "client": { ... }, "pin": "123456" }
 { "type": "execute", "action_id": "mic.toggle" }
 { "type": "ping", "nonce": 42 }
@@ -234,6 +237,7 @@ request, the client logs and ignores it.
 | `pair` | `client: ClientInfo`, `pin: PairingPin` | While unauthenticated and pairing is enabled; normally after `AuthRequired` (the server also tolerates `Pair` as the first frame) | `pair_accepted` or `error` |
 | `execute` | `action_id: ActionId` | Authenticated session only | `execute_accepted` or `error` |
 | `ping` | `nonce: u64` | Authenticated session only | `pong` |
+| `rename_server` | `name: DisplayName` (1–48 chars, trimmed, no control chars) | Authenticated session only; v6. Persists `[identity] name`, updates mDNS, broadcasts `server_renamed`, replies `server_renamed` | `server_renamed` or `error` |
 | `profile_save` | `profile: Profile` | Authenticated session only; upsert by profile ID | `profiles_accepted` or `error` |
 | `profile_delete` | `profile_id: ProfileId` | Authenticated; final profile cannot be deleted | `profiles_accepted` or `error` |
 | `profile_activate` | `profile_id: ProfileId` | Authenticated; profile must exist | `profiles_accepted` or `error` |
@@ -355,6 +359,7 @@ rotate it after success and locks it for `pairing_pin_ttl_secs` after
 | `profiles_accepted` | `state: ProfilesState`, `added: u32`, `replaced: u32` | Shared-profile operation accepted; `state` is authoritative after the operation. `added`/`replaced` are non-zero only for imports/bootstrap. |
 | `execute_accepted` | `action_id`, `run_id`, `disposition: "started" \| "queued" \| "duplicate"` | Request admitted. Completion arrives via `execution_finished`; state via `action_state_changed`. `duplicate` means the same `(client_id, request_id)` was already admitted; the same `run_id` is returned and nothing new is executed. |
 | `pong` | `nonce`, `server_time_ms` | Round-trip/diagnostic probe; timestamps are Unix ms. |
+| `server_renamed` | `server: ServerInfo` | Reply to `rename_server` (and **event** type below): the PC now uses the new `server.name`. Server ID, platform, app version and protocol version are unchanged; pairings remain valid. |
 | `error` | `error: { code, message, retryable }` | Request failed. Execution failures that occur *after* admission use `execution_finished` instead. |
 
 `ServerInfo`:
@@ -364,7 +369,7 @@ rotate it after success and locks it for `pairing_pin_ttl_secs` after
   "server_id": "3f9a1c02-...",
   "name": "Streaming Rig",
   "app_version": "0.1.0",
-  "protocol_version": 5,
+  "protocol_version": 6,
   "platform": "windows"
 }
 ```
@@ -614,6 +619,21 @@ declared initial state; removed actions are dropped.
 ```
 
 `reason`: `shutting_down` or `restarting`. The QUIC connection closes afterwards.
+
+`ServerRenamed` (v6):
+
+```json
+{ "type": "server_renamed", "server": { "server_id": "...", "name": "Editing Studio", "app_version": "0.1.0", "protocol_version": 6, "platform": "windows" } }
+```
+
+Sent to **every** authenticated session immediately after a successful
+`rename_server`. Clients update the deck header, Switch PC list, discovery cache
+and stored pairing name; the mDNS instance is re-registered under the new name
+(`<name> [<id8>]`). Unauthenticated `rename_server` requests fail with
+`unauthorized`; a name with surrounding whitespace, control characters, empty
+text or >48 characters is rejected by `DisplayName` validation (deserialization
+or `invalid_request`). A config-file write failure returns `error` with code
+`internal` and leaves the name unchanged.
 
 **Rules:**
 
@@ -900,14 +920,15 @@ Step types (`tag = "type"`):
   key slot `n` at cell `n + 1`, and at depth 2+ at cell `n + 2` (legacy folders
   that used earlier cells keep their keys in later cells). Folder pages are normal
   profiles: they sync, export, import, and can be edited from inside the folder
-  (`Edit folder`) to add keys; the editor reserves the same fixed cells (slot 1
-  Back; slot 2 Home when nested). Deleting the folder action removes its folder
-  page when no other folder action references it.
+  (click an empty key to choose an action; right-click/long-press a key to edit;
+  Profiles → Edit for profile layout/drag). The profile editor reserves the same
+  fixed cells (slot 1 Back; slot 2 Home when nested). Deleting the folder action
+  removes its folder page when no other folder action references it.
 - Inline scripts are source-only on the wire and in exports. Generated managed
   filenames and script IDs (`sdinline.aN.sM`) are server implementation details
   and are not stable/portable identifiers.
-- **Not included yet:** folders/pages, random action, multi-action switch, key
-  logic, soundboard, hardware controls, press/hold/release triggers, per-key
+- **Not included yet:** random action, multi-action switch, key logic,
+  soundboard, hardware controls, press/hold/release triggers, per-key
   parameters, plugin/marketplace actions, custom image icons.
 
 ---
@@ -916,13 +937,13 @@ Step types (`tag = "type"`):
 
 | Version knob | Current | Incompatible change handling |
 |---|---|---|
-| ALPN | `streamdeck/5` | Client and server fail TLS if versions differ; mDNS `pv` lets UI hide incompatible servers before dialing |
-| `Hello.protocol_version` | `5` | Server returns `unsupported_protocol` (defense in depth) |
-| mDNS TXT `pv` | `5` | Client marks incompatible and does not auto-connect |
+| ALPN | `streamdeck/6` | Client and server fail TLS if versions differ; mDNS `pv` lets UI hide incompatible servers before dialing |
+| `Hello.protocol_version` | `6` | Server returns `unsupported_protocol` (defense in depth) |
+| mDNS TXT `pv` | `6` | Client marks incompatible and does not auto-connect |
 | Profile `schema_version` | `1` | Import rejects other versions; future migrations run before validation |
 | mDNS `proto` | `quic` | Unknown transport rejected |
 
-Rules for evolving protocol v5 without a bump:
+Rules for evolving protocol v6 without a bump:
 
 - Add optional fields with serde defaults; clients/servers ignore unknown object
   fields. Never change field meaning, enum tag names, or requiredness. (Example:
@@ -936,11 +957,12 @@ Rules for evolving protocol v5 without a bump:
 - Protocol and profile schemas version independently. A server may support
   multiple profile schema versions in its importer, but this version supports
   exactly 1.
-- Protocol v5 is intentionally incompatible with v1/v2/v3/v4 peers (ALPN, `pv`,
-  and `Hello.protocol_version` all differ): v3 added custom actions, catalog
+- Protocol v6 is intentionally incompatible with v1–v5 peers (ALPN, `pv`, and
+  `Hello.protocol_version` all differ): v3 added custom actions, catalog
   replacement events, and executable bundle content; v4 added the
-  `ActionCountdown` event variant; v5 adds the `Folder` step variant. Older peers
-  cannot decode these safely. Update the server and all clients together.
+  `ActionCountdown` event variant; v5 added the `Folder` step variant; v6 adds
+  the `rename_server` request/reply and `ServerRenamed` event variant. Older
+  peers cannot decode these safely. Update the server and all clients together.
 - Adding new `CustomActionStep` variants is breaking for older peers because
   step payloads are strictly validated; bump the protocol version or document a
   safe-ignore rule before doing so.

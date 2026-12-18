@@ -31,8 +31,8 @@ use std::{
 };
 
 use streamdeck_protocol::{
-    ActionId, CustomAction, GridLayout, PairingPin, Profile, ProfileBundle, ProfileId,
-    ProfileImportMode, ProfileName, ServerId,
+    ActionId, CustomAction, DisplayName, GridLayout, PairingPin, Profile, ProfileBundle, ProfileId,
+    ProfileImportMode, ProfileName, ServerId, ServerInfo,
 };
 use tokio::sync::{Mutex as AsyncMutex, broadcast};
 use tracing::warn;
@@ -343,6 +343,17 @@ impl ClientCore {
     pub async fn ping(&self) -> Result<u64, CoreError> {
         let runtime = self.runtime().await?;
         runtime.supervisor.ping().await
+    }
+
+    /// Rename the connected PC and return its updated public server info.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`CoreError::NotConnected`] or a server rejection (for example a
+    /// read-only config file).
+    pub async fn rename_server(&self, name: DisplayName) -> Result<ServerInfo, CoreError> {
+        let runtime = self.runtime().await?;
+        runtime.supervisor.rename_server(name).await
     }
 
     /// List all local profiles.

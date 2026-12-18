@@ -213,27 +213,30 @@ impl Advertiser {
         })
     }
 
-    /// Republish the advertisement with updated TXT metadata.
+    /// Republish the advertisement with updated TXT metadata and/or display name.
     ///
-    /// Intended for pairing-window changes (for example `pairing` switching
-    /// between [`streamdeck_protocol::PairingMode::Pin`] and
-    /// [`streamdeck_protocol::PairingMode::Disabled`]). The instance name and
-    /// hostname are preserved, so browsers observe an updated resolution for
-    /// the same service rather than a new server. Calling `update` with a
-    /// different [`ServerId`] is rejected.
+    /// Used for pairing-window changes (for example `pairing` switching between
+    /// [`streamdeck_protocol::PairingMode::Pin`] and
+    /// [`streamdeck_protocol::PairingMode::Disabled`]) and live PC renames. If
+    /// the display name changed, a new DNS-SD instance is registered and the old
+    /// fullname is unregistered so browsers converge on the new name; if only
+    /// TXT metadata changed, the instance name/hostname are preserved. Calling
+    /// `update` with a different [`ServerId`] is rejected.
     ///
     /// # Errors
     ///
     /// * [`DiscoveryError::Shutdown`] if the advertiser was shut down.
     /// * [`DiscoveryError::ServerIdMismatch`] if `txt.server_id` differs.
     /// * [`DiscoveryError::Mdns`] if the daemon rejects the registration.
-    pub fn update(&mut self, txt: DiscoveryTxt) -> Result<(), DiscoveryError> {
+    pub fn update(&self, txt: DiscoveryTxt) -> Result<(), DiscoveryError> {
         if self.closed.load(Ordering::SeqCst) {
             return Err(DiscoveryError::Shutdown);
         }
         if txt.server_id != self.server_id {
             return Err(DiscoveryError::ServerIdMismatch);
         }
+
+        let old_fullname = lock_state(&self.state).fullname.clone();
 
         // Preserve a conflict-resolved instance label when the display name did
         // not change, so an update does not re-probe the original (losing) name.
@@ -246,7 +249,17 @@ impl Advertiser {
             }
         };
         let info = build_service_info(&txt, &instance_label, self.port, self.options)?;
+        let new_fullname = info.get_fullname().to_owned();
         self.daemon.register(info.clone())?;
+
+        // A display-name change yields a different DNS-SD fullname. Unregister
+        // the old instance (best effort) so browsers do not keep showing the
+        // previous name until its TTL expires.
+        if new_fullname != old_fullname
+            && let Err(error) = self.daemon.unregister(&old_fullname)
+        {
+            tracing::debug!(%error, old = %old_fullname, "could not unregister previous mDNS instance after rename");
+        }
 
         let mut state = lock_state(&self.state);
         state.txt = txt;

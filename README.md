@@ -45,7 +45,7 @@ that run keyboard/mouse macros or external Python/Shell/PowerShell scripts.
   instance `<name> [<id8>]`, TXT `id/name/proto/pv/fp/pair/os`; auto address
   updates + active `verify()` for DHCP changes.
 - **Transport:** QUIC v1 over UDP (`quinn` + `rustls` ring + `rcgen`),
-  self-signed cert pinned by SHA-256, ALPN `streamdeck/5` (protocol v5), keepalive
+  self-signed cert pinned by SHA-256, ALPN `streamdeck/6` (protocol v6), keepalive
   5 s / idle 15 s, ordered streams. No TCP listener.
 - **Security:** six-digit rotating PIN + default PC approval Ã¢â€ â€™ 256-bit bearer
   token (hashed server-side); actions are invoked by ID and execute only on the
@@ -58,6 +58,12 @@ that run keyboard/mouse macros or external Python/Shell/PowerShell scripts.
   concurrency (`drop`, `queue`, `cancel_previous`, `parallel`), deduplicated
   `RequestId`s, cancellation and state sync. Config catalog still loads at
   startup; app-authored actions compile and sync live.
+- **Rename PC live:** in **Switch PC**, the connected PC has **Rename PC**.
+  Enter 1–48 characters and save; the server persists `[identity] name` in its
+  config, re-registers mDNS under the new name, and broadcasts
+  `ServerRenamed` to every connected client. Headers, the Switch PC list, and
+  stored pairing names update immediately on all clients; pairings, server ID and
+  running actions are unchanged.
 - **Deck key editing (two ways):** the header has **no Edit button**. Click an
   **empty key** to open the **New key** action grid: Create tiles grouped into
   Automation (Script, Multi-action, Wait), Input (Hotkey, Text, Close window),
@@ -193,14 +199,14 @@ acceptance criteria.
 |---|---|---|
 | Architecture, protocol spec, ADRs, research, roadmap | **Done** | Complete blueprint and verified crate research |
 | Cargo workspace + pinned dependencies + lints | **Done** | 7 libraries + server + Tauri client; `Cargo.lock` + `package-lock.json` |
-| `streamdeck-protocol` (wire v5, frames, shared deck state, custom actions, folder steps, countdowns, TXT, validation) | **Done** | 47 unit + 1 starter-bundle integration test |
+| `streamdeck-protocol` (wire v6, frames, shared deck state, custom actions, folder steps, countdowns, PC rename, TXT, validation) | **Done** | 47 unit + 1 starter-bundle integration test |
 | Example server config | **Done** | Clean shipped config: 0 demo actions/scripts, `--check` passes; add your own `[[scripts]]`/`[[actions]]` or create actions in the app. The old 16-action/9-script demo catalog now lives only in `apps/server/tests/fixtures/demo/`. |
 | Starter profile bundle (15/32/40) | **Done** | 3 empty layout presets (15/32/40), no demo keys/actions; validated |
 | `streamdeck-input` (macro DSL + enigo worker) | **Implemented** | 23 unit tests + doctest; no OS input injected in tests |
 | `streamdeck-script` (preflight + process-tree runner) | **Implemented** | 5 unit + 21 integration tests (Python/PowerShell/timeout/cancel/cap) |
 | `streamdeck-discovery` + `streamdeck-transport` | **Implemented** | 12 + 13 tests (+doctests); 2 mDNS loopback tests are `#[ignore]` by default |
 | `streamdeck-engine` | **Implemented** | 47 tests: steps/delays, fail-fast, toggle, concurrency, dedupe, cancellation, state ordering |
-| `streamdeck-server` | **Implemented (PC server)** | 46 unit + 8 QUIC loopback + 1 console-approval e2e tests; `--check`, mDNS, QUIC, pairing/token, fixed/no-PIN modes, remove/re-pair, `--unpair`, shared deck state (profiles + custom actions), live catalog recompile/broadcast, inline script execution, `--import-profiles`, execute, state, logs, shutdown |
+| `streamdeck-server` | **Implemented (PC server)** | 48 unit + 9 QUIC loopback + 1 console-approval e2e tests; `--check`, mDNS, QUIC, pairing/token, fixed/no-PIN modes, remove/re-pair, `--unpair`, shared deck state (profiles + custom actions), live catalog recompile/broadcast, inline script execution, `--import-profiles`, execute, state, logs, shutdown |
 | `streamdeck-client-core` | **Implemented** | 37 tests: shared deck cache/apply/bootstrap, online mutation gating, custom action export/import, storage/pairing, discovery cache, state projection, supervisor |
 | Tauri shell + React UI + typed IPC | **Implemented; phone and Windows UI validated** | 23 commands, 7 events, generated bindings; `npm run build` green; Windows release exe built/launched (`target\release\streamdeck-client.exe`); action builder, inline script editor, export/import and sync flows validated on S25 Ultra + Windows |
 | Android `gen/android` + overlay + debug APK | **Built and validated on S25 Ultra (Android 17)** | targetSdk 37, API 37 `ACCESS_LOCAL_NETWORK` prompt/denial verified, MulticastLock lifecycle, 16 KB-aligned native lib |
@@ -215,6 +221,7 @@ acceptance criteria.
 | Bash script + visible Git Bash console | **Implemented and validated** | Inline bash/sh now resolves Git for Windows' bash (instead of the WSL stub), passes Git-Bash-safe script paths, and opens a Git Bash console at run start that shows waiting, exit code, duration and stdout/stderr and stays open. `My Script Hello` (`echo "Hello, World!"`, sleep 3) exited 0 and its console showed `Hello, World!`. See [bash console validation](docs/device-validation.md#follow-up-bash-scripts-and-visible-console-2026-12-18). |
 | Installed application picker | **Implemented and validated** | Launch step → **Choose from installed applications…** shows a searchable list reported by the PC (Start-menu shortcuts + packaged apps); picking an app fills target/arguments and the saved step launches it. See [app picker validation](docs/device-validation.md#follow-up-installed-application-picker-2026-12-18). |
 | Click-to-add action grid + right-click editing | **Implemented and validated** | Header Edit button removed; clicking an empty key opens a categorized action grid (Create tiles + Your actions); right-click/long-press opens Edit key; Change action, Remove key and Delete action work; Placeholder/Empty choices and the placeholder tile removed. See [key UX validation](docs/device-validation.md#follow-up-click-to-add-grid-and-right-click-editing-2026-12-18). |
+| Live PC rename | **Implemented and validated** | Switch PC → Rename PC on the connected server. Server validates/persists `[identity] name` (preserving config comments), re-registers mDNS, broadcasts `ServerRenamed`; Windows and Android headers/lists and stored pairing names update live; new Hello sees the new name; pairings/server ID preserved. Protocol v6. See [PC rename validation](docs/device-validation.md#follow-up-live-pc-rename-2026-12-18). |
 | App picker names the key | **Implemented and validated** | Selecting an installed app fills Launch target/args, renames the action to the app name (≤48 chars) and clears per-key label overrides on the current profile, so the key shows the selected app name. Existing Open application key was re-picked as Android Studio and now reads Android Studio. See [app-name validation](docs/device-validation.md#follow-up-selected-app-names-the-key-2026-12-18). |
 | Action countdown on keys | **Implemented and validated** | Protocol v4 `ActionCountdown` events + snapshot countdowns; key icon replaced by seconds remaining during waits; validated 5-second countdown on Windows + Android for the Mute action. See [countdown validation](docs/device-validation.md#follow-up-on-key-countdown-2026-12-17) |
 | Two physical PCs / DHCP / Wi-Fi roam | **Not validated** | Two server instances on one PC were validated; two separate PCs, DHCP change, and Wi-Fi drop/roam remain in the roadmap matrix |
@@ -259,7 +266,7 @@ The mDNS multicast loopback tests are `#[ignore]` by default (they need a
 multicast-capable host); run them with
 `cargo test -p streamdeck-discovery -- --ignored --test-threads=1` and
 `cargo test -p streamdeck-server -- --ignored`. The server's full test suite is
-green on the Windows dev host (46 unit + 8 QUIC loopback + 1 console-approval
+green on the Windows dev host (48 unit + 9 QUIC loopback + 1 console-approval
 e2e); client core has 37 tests, the protocol 47+1, input 23, script 26, engine
 47, discovery 12, transport 13 (+doctests). The real-QUIC loopback suite was
 stress-run 15 times after fixing an accept-control-stream/extra-stream rejector
@@ -391,7 +398,7 @@ setup guide).
 
 ### Import the starter profiles / profile sync
 
-Profiles and app-authored actions are **shared live per PC server** (protocol v5).
+Profiles and app-authored actions are **shared live per PC server** (protocol v6).
 Both Windows and Android connected to the same server show the same keys, custom
 actions, and active profile; edits added in the profile editor propagate in real
 time. The client seeds empty 15-, 32-, and 40-key layout presets locally on first

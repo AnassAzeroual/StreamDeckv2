@@ -4,6 +4,7 @@
 
 use std::path::Path;
 
+use streamdeck_protocol::DisplayName;
 use tauri::State;
 
 use crate::{
@@ -100,6 +101,21 @@ pub async fn execute_action(state: State<'_, AppState>, action_id: String) -> Re
 pub async fn ping_server(state: State<'_, AppState>) -> Result<PingDto, IpcError> {
     let rtt_ms = state.core.ping().await.map_err(IpcError::from)?;
     Ok(PingDto { rtt_ms })
+}
+
+/// Rename the connected PC live. The server persists the name in its config,
+/// updates mDNS and broadcasts the change to every connected client.
+#[tauri::command]
+pub async fn rename_server(state: State<'_, AppState>, name: String) -> Result<(), IpcError> {
+    let trimmed = name.trim();
+    let name = DisplayName::new(trimmed.to_owned())
+        .map_err(|error| IpcError::invalid(format!("PC name: {error}")))?;
+    state
+        .core
+        .rename_server(name)
+        .await
+        .map(|_| ())
+        .map_err(IpcError::from)
 }
 
 /// Return the connected catalog and authoritative state.
@@ -320,6 +336,7 @@ pub fn collected_commands() -> tauri_specta::Commands<tauri::Wry> {
         forget_server,
         execute_action,
         ping_server,
+        rename_server,
         get_catalog_and_state,
         list_profiles,
         get_profile,

@@ -801,8 +801,13 @@ pub async fn serve(
         }))
     };
 
-    let session_ctx = Arc::new(SessionContext {
+    let identity = Arc::new(crate::server_identity::ServerIdentity::new(
         server_info,
+        loaded.config_path.clone(),
+        advertiser.clone(),
+    ));
+    let session_ctx = Arc::new(SessionContext {
+        identity,
         engine: engine_handle,
         pairing: Arc::clone(&pairing),
         approver,

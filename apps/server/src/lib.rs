@@ -43,6 +43,7 @@ pub mod pairing;
 pub mod profiles;
 pub mod runtime;
 pub mod script_console;
+pub mod server_identity;
 pub mod session;
 pub mod system;
 

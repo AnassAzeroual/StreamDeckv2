@@ -447,6 +447,10 @@ impl StateProjection {
                 self.apply_snapshot_at(&state, now_ms);
                 ProjectionEffect::CatalogChanged
             }
+            // Server identity/name changes are handled by the connection
+            // supervisor (header, discovery cache, stored pairing name); they do
+            // not affect action state.
+            ServerEvent::ServerRenamed { .. } => ProjectionEffect::IgnoredStale,
             ServerEvent::ServerShutdown { reason, .. } => ProjectionEffect::Shutdown(reason),
         }
     }
