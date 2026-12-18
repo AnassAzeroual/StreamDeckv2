@@ -15,7 +15,7 @@ profile, server persistence), and the protocol-v3 **app-authored actions /
 inline scripts** pass (in-app script editor, live catalog sync, one-file
 export/import restoring runnable actions, multi-action, delete). No app crash,
 ANR, or protocol desync was observed. At handoff the Android and Windows clients
-are both connected to **Editing Station** and show the clean **Devtips PC** deck
+are both connected to **anass PC** (renamed live by the user) and show the clean **Devtips PC** deck
 (5×8, **5 keys**, `5 / 40 keys`): **Open website**, **Mute**, **Level 1** folder,
 **Android Studio** and **My Script Hello**. All demo actions/scripts/keys, the
 demo-only Streaming Rig server, and the old Placeholder tile are gone (shipped
@@ -27,7 +27,8 @@ Change action / Remove key / Delete action, Label/Icon/Color and **Save key**.
 The PC itself can be renamed live from **Switch PC → Rename PC**: the server
 persists `[identity] name`, re-registers mDNS, and broadcasts the new identity to
 every client (protocol v6; validated to Editing Studio and back to Editing
-Station with Windows and Android both updating live). Level 1 contains Open
+Station with Windows and Android updating live; the user then renamed it to
+**anass PC**, which both clients picked up). Level 1 contains Open
 website and the nested **Folder 2**; Folder 2 is two levels deep and shows fixed
 **Back** (cell 1) and **Home** (cell 2), where Home returns to the root deck.
 **My Script Hello** is an inline **bash** action (`echo "Hello, World!"`,
@@ -1197,6 +1198,7 @@ open the edit page for that key in the same new interface.
 | Rename option present | ✅ Pass | Switch PC sheet for the connected **Editing Station** showed **Rename PC** next to **Remove pairing**; clicking opened the inline **PC name** form prefilled with the current name (screenshots 58–59). |
 | Rename applied live (Windows) | ✅ Pass | Saved `Editing Studio`: server logged `mDNS display name updated fullname=Editing Studio [81eddeed]._streamdeck._udp.local.`, `server display name changed`, `PC renamed by client`; `config/server2.local.toml` now contains `name = "Editing Studio"`; deck header and Switch PC list changed to **Editing Studio** immediately and the form closed with a toast. |
 | Sync to the second client | ✅ Pass | Android (v6 APK) connected to the same server showed **Editing Studio** in its deck header (screenshot 60). Renaming back to **Editing Station** from Windows while Android stayed connected changed Android's header live to **Editing Station** without reconnecting (screenshot 61); server log showed the mDNS fullname back to `Editing Station [81eddeed]` and the config restored. |
+| User's own rename | ✅ Pass | After the feature shipped, the user renamed the PC from the Windows client to **anass PC** (02:52:50): server logged `mDNS display name updated fullname=anass PC [81eddeed]…` and `PC renamed by client`; config holds `name = "anass PC"`; the Android release APK header showed **anass PC**. The name was left as the user's choice. |
 | Pairing/server identity preserved | ✅ Pass | Both clients stayed connected through the renames; server ID `81eddeed-…`, certificate fingerprint and pairing records were unchanged. A new `Hello` after rename returns the new name (loopback `rename_server_broadcasts_persists_and_new_hello_uses_new_name`); unauthenticated `RenameServer` is rejected with `unauthorized`. |
 | Persistence / config safety | ✅ Pass | Config file rewritten with `[identity] name` only; unit test asserts comments (`# keep me`, `# header`), surrounding fields (`port = 41920`) and other sections are preserved. Loopback test copies the fixture config to a temp file, renames, and checks the parsed TOML. Real config ended restored to `Editing Station` after the test. |
 | Validation | ✅ Pass | `DisplayName` enforces 1–48 chars, trimmed, no control chars; the form disables Save for empty input and enforces `maxLength=48`; Tauri validates with `IpcError::invalid`; server protocol type rejects invalid names at deserialization. |
@@ -1266,44 +1268,85 @@ open the edit page for that key in the same new interface.
   clean demo-free config, app-list discovery, Git Bash detection, visible bash
   console, click-to-add / right-click key UX clients, countdowns, wait-before,
   git-ignored local config):
-  - PID **50452** — Editing Station (`config/server2.local.toml`,
-    `pairing = "disabled"` — no PIN required, auto approval,
-    `.streamdeck-device2/`; shared state at **revision 98**, **3 profiles**:
-    **Devtips PC** (user-renamed from Streaming 15; **5 keys**: Open website,
-    Mute, Level 1, Android Studio, My Script Hello; Placeholder removed),
-    **Level 1** folder page (2 keys: Open website, Folder 2), **Folder 2** nested
-    folder page (0 keys); custom actions: `Open website`, `Mute` (Hotkey `mute`,
-    wait-before `5000` ms), `Level 1` (folder), `Folder 2` (nested folder),
-    `My Script Hello` (`language: bash`, `echo "Hello, World!"`, `sleep 3`,
-    `exit 0`), and `Android Studio` (Launch target
-    `C:\Program Files\Android\Android Studio\bin\studio64.exe`). Header count
-    `5 / 40 keys`; catalog has **0** config actions/scripts — only the six custom
-    actions plus Create tiles appear in the key chooser. **PC name is
-    `Editing Station`** (tested as `Editing Studio` then renamed back); the
-    config file holds `name = "Editing Station"`; mDNS advertises
-    `Editing Station [81eddeed]`. Console `console/` transcripts/viewer and
-    app-list cache (60 s TTL) are runtime data under git-ignored dirs.
+  - PID **50452** — **anass PC** (renamed live by the user; originally Editing
+    Station; `config/server2.local.toml` holds `name = "anass PC"`, mDNS
+    advertises `anass PC [81eddeed]._streamdeck._udp.local.`, pairing disabled /
+    auto approval, `.streamdeck-device2/`; shared state at **revision 100**, 3
+    profiles: **Devtips PC** (user-renamed root profile; **5 keys**: Open
+    website, Mute, Level 1, Android Studio, My Script Hello), **Level 1** folder
+    page (2 keys), **Folder 2** nested folder page (0 keys); custom actions:
+    `Open website`, `Mute`, `Level 1`, `Folder 2`, `My Script Hello` (bash),
+    `Android Studio`). Header count `5 / 40 keys`; catalog has **0** config
+    actions/scripts. Console `console/` transcripts/viewer and app-list cache are
+    runtime data under git-ignored dirs.
   - **Streaming Rig removed:** demo server stopped; config/data archived to
     `target/demo-archive-20261218-015740/` and removed from the live setup.
-    Only Editing Station is advertised/listed.
-- The S25 Ultra has the final **protocol-v6** debug APK installed (live PC
-  rename list support, click-to-add action grid, long-press Edit key, clean
-  starter presets, installed-app picker + app-name-on-key, bash console hint,
-  drag/drop, nested Home, countdown, wait-before, live sync). It is connected to
-  **Editing Station** with the clean **Devtips PC** deck (`5 / 40 keys`); cache
-  matches the server (3 profiles, 5 root keys). Foregrounded; `svc power stayon`
-  restored after testing.
-- The Windows desktop client is open and connected to **Editing Station**
-  (PID **32504**, window “StreamDeck”), showing the **Devtips PC** profile with
-  `5 / 40 keys`, no Edit button, clickable empty cells, the categorized New key
-  action grid, right-click Edit key, and **Switch PC → Rename PC** for the
-  connected PC. Its `profiles.json` and active preference match the server. Clean
-  relaunch without the WebView2 debugging flag (CDP port 9222 is closed).
+- The S25 Ultra has the **release Android APK from v0.1.0** installed (protocol
+  v6, arm64-v8a release-optimized, signed with the Android debug key, see
+  Release section below): click-to-add action grid, long-press Edit key, live
+  PC rename list support, clean starter presets, installed-app picker +
+  app-name-on-key, bash console hint, drag/drop, nested Home, countdown,
+  wait-before, live sync. Connected to **anass PC** with the **Devtips PC**
+  deck (`5 / 40 keys`); cache matches the server. Foregrounded; `svc power
+  stayon` restored after testing.
+- The Windows desktop client is open and connected to **anass PC** (PID
+  **32504**, window “StreamDeck”), showing the **Devtips PC** profile with
+  `5 / 40 keys`, no Edit button, clickable empty cells, New key action grid,
+  right-click Edit key, and **Switch PC → Rename PC** (used to set `anass PC`).
+  Clean relaunch without the WebView2 debugging flag (CDP port 9222 is closed).
+  The Windows release executable is the `v0.1.0` asset below.
 - Stop the test server with `Stop-Process -Id 50452`; stop the Windows client
   with `Stop-Process -Id 32504`.
 - Local test config/data dirs are git-ignored. For normal use, start with
   `config/server.example.toml` (random rotating PIN + console approval; clean, no
   demo actions/scripts). Do not reuse the current test config on a shared
-  network. Editing Station's five keys, Level 1 / Folder 2, and the six custom
-  actions are the user's own data and should be kept; the profile name
-  **Devtips PC** is also the user's choice.
+  network. The user's five keys, Level 1 / Folder 2, six custom actions, profile
+  name **Devtips PC**, and PC name **anass PC** should be kept.
+
+## Release v0.1.0 (2026-12-18)
+
+**Release page:** https://github.com/AnassAzeroual/StreamDeckv2/releases/tag/v0.1.0
+(tag `v0.1.0` at commit `d296ba4`, private repository — sign in to GitHub to
+download).
+
+| Asset | Size | Notes |
+|---|---|---|
+| `StreamDeck-0.1.0-windows-x64-client.exe` | 15.5 MB | Windows desktop client (unsigned; SmartScreen → More info → Run anyway). |
+| `StreamDeck-Server-0.1.0-windows-x64.exe` | 8.2 MB | Windows PC server (unsigned). |
+| `StreamDeck-0.1.0-android.apk` | 11.5 MB | arm64-v8a **release-optimized** APK built with `npm run android:apk`, zipaligned, signed with the Android debug key (v2+v3 signature) for sideloading. |
+| `StreamDeck-0.1.0-macos-universal.dmg` | — | Built by the `.github/workflows/release-macos.yml` workflow on a macOS runner; attached to the release when the run completes (see below). |
+| `SHA256SUMS.txt` | 310 B | SHA-256 for the Windows client/server and Android APK. |
+
+Android APK verified:
+- `aapt2 dump badging`: `com.streamdeck.client`, versionName `0.1.0`, minSdk
+  24, targetSdk 37.
+- `apksigner verify`: v2 + v3 signatures valid (signed with
+  `~/.android/debug.keystore`, alias `androiddebugkey` — side-load only, not a
+  Play Store release key).
+- Installed with `adb install -r` over the earlier debug build and connected to
+  the server (session authenticated at 02:59:39); the UI/header/5-key deck
+  rendered correctly (screenshot 62).
+
+![Android release APK connected to anass PC](assets/validation/62-android-release-apk.jpg)
+
+`SHA256SUMS.txt` contents:
+
+```
+168df24e0f92ae6856a685b5b739c5c3d6f4c7d61cb6243cdd1262131324f555  StreamDeck-0.1.0-windows-x64-client.exe
+81fd4c16b345eff35c7ad96f26edba597ebe7de7d4242e4388bd31b96edf6a40  StreamDeck-Server-0.1.0-windows-x64.exe
+7fb6ac22271c361aea209b2cd0853309063b71e0054d26624c6252563c80b27e  StreamDeck-0.1.0-android.apk
+```
+
+**macOS:** Tauri cannot cross-build a `.app`/`.dmg` from Windows, so the
+macOS artifact is produced by the committed `release-macos.yml` GitHub Actions
+workflow (manual `workflow_dispatch` with the release tag; universal
+`aarch64` + `x86_64`, DMG, checksum, uploads to the release). **Workflow
+status at handoff: see the note below.** Linux has no prebuilt artifact; build
+from source.
+
+**Release notes / limitations:** both Windows binaries are unsigned; the
+Android APK is debug-key signed and arm64-only; the macOS DMG is unsigned/ad-hoc
+(right-click → Open or `xattr -dr com.apple.quarantine`; grant Accessibility);
+protocol **v6** requires matching server/client versions; GitHub release assets
+are private to repository collaborators. Full notes are on the release page.
+
