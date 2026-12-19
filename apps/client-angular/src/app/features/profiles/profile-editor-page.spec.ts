@@ -1,0 +1,214 @@
+import { signal } from '@angular/core';
+import { Location } from '@angular/common';
+import { TestBed } from '@angular/core/testing';
+import { ActivatedRoute, provideRouter, Router } from '@angular/router';
+import { of } from 'rxjs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type {
+  AppSnapshotDto_Serialize as AppSnapshot,
+  CustomActionDto_Serialize as CustomAction,
+  ProfileDto_Serialize as ProfileDto,
+} from '../../core/api/bindings';
+import { ClientApi } from '../../core/api/client-api';
+import { ClientStore } from '../../core/state/client-store';
+import { ProfileEditorPage } from './profile-editor-page';
+
+const action: CustomAction = {
+  id: 'custom.1',
+  name: 'My Script',
+  description: null,
+  icon: 'terminal',
+  color: null,
+  feedback: 'momentary',
+  initialActive: false,
+  concurrency: 'drop',
+  steps: [
+    {
+      type: 'script',
+      language: 'python',
+      code: 'print("hi")',
+      timeoutMs: 15000,
+      delayMs: 0,
+    },
+  ],
+};
+
+const profile: ProfileDto = {
+  id: 'main',
+  name: 'Main',
+  layout: { columns: 2, rows: 2 },
+  keys: [{ slot: 0, actionId: 'custom.1', label: null, icon: null, color: null }],
+  appearance: { theme: 'dark', accent: null },
+} as unknown as ProfileDto;
+
+describe('ProfileEditorPage', () => {
+  let api: {
+    getProfile: ReturnType<typeof vi.fn>;
+    saveProfile: ReturnType<typeof vi.fn>;
+    saveCustomAction: ReturnType<typeof vi.fn>;
+    deleteCustomAction: ReturnType<typeof vi.fn>;
+    deleteProfile: ReturnType<typeof vi.fn>;
+  };
+  let refresh: ReturnType<typeof vi.fn>;
+
+  beforeEach(async () => {
+    api = {
+      getProfile: vi.fn().mockResolvedValue(structuredClone(profile)),
+      saveProfile: vi.fn().mockImplementation(async (next: ProfileDto) => next),
+      saveCustomAction: vi.fn().mockImplementation(async (next: CustomAction) => next),
+      deleteCustomAction: vi.fn().mockResolvedValue(undefined),
+      deleteProfile: vi.fn().mockResolvedValue(undefined),
+    };
+    refresh = vi.fn().mockResolvedValue(undefined);
+    await TestBed.configureTestingModule({
+      imports: [ProfileEditorPage],
+      providers: [
+        provideRouter([]),
+        { provide: ActivatedRoute, useValue: { queryParamMap: of({}) } },
+        { provide: ClientApi, useValue: api },
+        {
+          provide: ClientStore,
+          useValue: {
+            snapshot: signal({
+              catalog: { actions: [] },
+              profiles: [],
+            } as unknown as AppSnapshot),
+            profiles: signal([
+              {
+                id: 'main',
+                name: 'Main',
+                layout: { columns: 2, rows: 2 },
+                keyCount: 1,
+                active: true,
+              },
+            ]),
+            applications: signal([]),
+            customActions: signal([action]),
+            refresh,
+          },
+        },
+      ],
+    }).compileComponents();
+  });
+
+  afterEach(() => {
+    TestBed.resetTestingModule();
+  });
+
+  async function create(inputs: Record<string, string | null> = {}) {
+    const fixture = TestBed.createComponent(ProfileEditorPage);
+    fixture.componentRef.setInput('profileId', 'main');
+    fixture.componentRef.setInput('slot', inputs['slot'] ?? null);
+    fixture.componentRef.setInput('mode', inputs['mode'] ?? null);
+    fixture.componentRef.setInput('depth', inputs['depth'] ?? null);
+    fixture.componentRef.setInput('confirm', inputs['confirm'] ?? null);
+    fixture.componentRef.setInput('actionId', inputs['actionId'] ?? null);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await Promise.resolve();
+    await Promise.resolve();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    return fixture;
+  }
+
+  it('loads the profile, renders the key grid and inspector action builder', async () => {
+    const fixture = await create();
+    const root = fixture.nativeElement as HTMLElement;
+
+    expect(root.querySelector('[data-testid="profile-editor"]')).not.toBeNull();
+    expect(root.textContent).toContain('Main');
+    expect(root.querySelectorAll('.editor-grid .editor-cell').length).toBe(4);
+    expect(root.querySelector('.editor-cell-label')?.textContent).toContain('My Script');
+    expect(root.querySelector('[data-testid="action-builder"]')).not.toBeNull();
+    expect(root.querySelector<HTMLInputElement>('[data-testid="profile-name"]')?.value).toBe('Main');
+  });
+
+  it('saves the edited profile after renaming', async () => {
+    const fixture = await create();
+    const router = TestBed.inject(Router);
+    const navigateByUrl = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+    const root = fixture.nativeElement as HTMLElement;
+
+    const name = root.querySelector<HTMLInputElement>('[data-testid="profile-name"]')!;
+    name.value = 'Main updated';
+    name.dispatchEvent(new Event('input', { bubbles: true }));
+    fixture.detectChanges();
+    expect(root.textContent).toContain('unsaved changes');
+
+    root.querySelector<HTMLButtonElement>('[data-testid="save-profile"]')!.click();
+    await fixture.whenStable();
+    await Promise.resolve();
+    fixture.detectChanges();
+
+    expect(api.saveProfile).toHaveBeenCalledTimes(1);
+    expect(api.saveProfile.mock.calls[0]?.[0]).toMatchObject({
+      id: 'main',
+      name: 'Main updated',
+      layout: { columns: 2, rows: 2 },
+    });
+    expect(refresh).toHaveBeenCalledWith(true);
+    expect(navigateByUrl).toHaveBeenCalledWith('/profiles');
+  });
+
+  it('blocks leaving dirty drafts behind the discard confirmation', async () => {
+    const fixture = await create();
+    const root = fixture.nativeElement as HTMLElement;
+    const name = root.querySelector<HTMLInputElement>('[data-testid="profile-name"]')!;
+    name.value = 'Dirty name';
+    name.dispatchEvent(new Event('input', { bubbles: true }));
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.canDeactivate()).toBe(false);
+    fixture.detectChanges();
+    expect(root.textContent).toContain('Discard unsaved changes?');
+
+    const keep = [...root.querySelectorAll<HTMLButtonElement>('button')].find((button) =>
+      button.textContent?.includes('Keep editing'),
+    );
+    keep!.click();
+    fixture.detectChanges();
+    expect(root.querySelector('[data-testid="profile-editor"]')).not.toBeNull();
+
+    expect(fixture.componentInstance.canDeactivate()).toBe(false);
+    fixture.detectChanges();
+    const discard = [...root.querySelectorAll<HTMLButtonElement>('button')].find((button) =>
+      button.textContent?.includes('Discard changes'),
+    );
+    const router = TestBed.inject(Router);
+    const back = vi.spyOn(TestBed.inject(Location), 'back');
+    const navigateByUrl = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+    discard!.click();
+    expect(
+      back.mock.calls.length > 0 || navigateByUrl.mock.calls.length > 0,
+    ).toBe(true);
+  });
+
+  it('edits a key in the focus key editor and saves it', async () => {
+    const fixture = await create({ slot: '0', mode: 'edit', depth: '0' });
+    const router = TestBed.inject(Router);
+    vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('[data-testid="key-editor"]')).not.toBeNull();
+    expect(root.textContent).toContain('Edit key');
+    expect(root.textContent).toContain('Slot 1');
+
+    const label = root.querySelector<HTMLInputElement>('[data-testid="key-label"]')!;
+    label.value = 'Launch script';
+    label.dispatchEvent(new Event('input', { bubbles: true }));
+    fixture.detectChanges();
+
+    root.querySelector<HTMLButtonElement>('[data-testid="save-key"]')!.click();
+    await fixture.whenStable();
+    await Promise.resolve();
+    fixture.detectChanges();
+
+    expect(api.saveProfile).toHaveBeenCalledTimes(1);
+    expect(api.saveProfile.mock.calls[0]?.[0].keys[0]).toMatchObject({
+      slot: 0,
+      actionId: 'custom.1',
+      label: 'Launch script',
+    });
+  });
+});

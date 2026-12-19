@@ -1,0 +1,577 @@
+@if (loading()) {
+  <app-page-frame title="Edit profile" (close)="leaveEditor()">
+    <div class="loading-row"><app-spinner [size]="18" /> Loading profile…</div>
+  </app-page-frame>
+} @else if (loadError(); as message) {
+  <app-page-frame title="Edit profile" (close)="leaveEditor()">
+    <app-banner kind="error">{{ message }}</app-banner>
+    <div class="dialog-actions right">
+      <button type="button" class="ghost-button" (click)="leaveEditor()">Close</button>
+    </div>
+  </app-page-frame>
+} @else if (deleteConfirmOpen()) {
+  <app-page-frame title="Delete action" (close)="cancelDeleteConfirm()">
+    <div class="confirm-page" data-testid="delete-action-confirm">
+      @if (error(); as message) {
+        <app-banner kind="error">{{ message }}</app-banner>
+      }
+      @if (pendingDeleteAction(); as action) {
+        <p class="settings-help">
+          Delete custom action “{{ action.name }}”? Keys bound to it in any profile will be cleared
+          or become unavailable.
+        </p>
+        <div class="dialog-actions right">
+          <button
+            type="button"
+            class="ghost-button"
+            [disabled]="busy()"
+            (click)="cancelDeleteConfirm()"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            class="primary-button"
+            [disabled]="busy()"
+            (click)="confirmDeleteAction()"
+          >
+            Delete action
+          </button>
+        </div>
+      } @else {
+        <app-banner kind="warning">This action no longer exists.</app-banner>
+        <div class="dialog-actions right">
+          <button type="button" class="ghost-button" (click)="cancelDeleteConfirm()">Close</button>
+        </div>
+      }
+    </div>
+  </app-page-frame>
+} @else if (pendingDiscard()) {
+  <app-page-frame title="Discard unsaved changes?" (close)="cancelDiscard()">
+    <div class="confirm-page" data-testid="discard-changes-confirm">
+      <p class="settings-help">
+        This page has unsaved edits. If you discard them, the page will stay as it was saved on the
+        PC.
+      </p>
+      <div class="dialog-actions right">
+        <button type="button" class="ghost-button" (click)="cancelDiscard()">Keep editing</button>
+        <button type="button" class="primary-button" (click)="confirmDiscard()">
+          Discard changes
+        </button>
+      </div>
+    </div>
+  </app-page-frame>
+} @else if (keyEditorOpen() && draft()) {
+  <app-page-frame
+    [title]="effectiveKeyMode() === 'chooser' ? 'New key' : 'Edit key'"
+    [subtitle]="'Slot ' + (effectiveFocusSlot() + 1)"
+    (close)="closeKeyEditor()"
+  >
+    <div class="key-editor-page" data-testid="key-editor">
+      @if (error(); as message) {
+        <app-banner kind="error">{{ message }}</app-banner>
+      }
+
+      @if (effectiveKeyMode() === 'chooser') {
+        <div class="action-chooser" data-testid="action-chooser">
+          @for (group of createGroups; track group.label) {
+            <section class="action-chooser-section">
+              <h3 class="action-chooser-heading">{{ group.label }}</h3>
+              <div class="action-chooser-grid">
+                @for (option of group.options; track option.kind) {
+                  <button
+                    type="button"
+                    class="action-card"
+                    [attr.data-testid]="'create-action-' + option.kind"
+                    [disabled]="!catalog() || busy()"
+                    (click)="chooseCreate(option.kind)"
+                  >
+                    <span class="action-card-icon" aria-hidden="true">
+                      <app-icon [name]="option.icon" [size]="20" />
+                    </span>
+                    <span class="action-card-label">{{ option.label }}</span>
+                  </button>
+                }
+              </div>
+            </section>
+          }
+          @if (customList().length > 0) {
+            <section class="action-chooser-section">
+              <h3 class="action-chooser-heading">Your actions</h3>
+              <div class="action-chooser-grid">
+                @for (action of customList(); track action.id) {
+                  <button
+                    type="button"
+                    class="action-card"
+                    [attr.data-testid]="'use-action-' + action.id"
+                    [disabled]="busy()"
+                    (click)="chooseExisting(action.id)"
+                  >
+                    <span
+                      class="action-card-icon"
+                      [style.color]="action.color"
+                      aria-hidden="true"
+                    >
+                      <app-icon [name]="action.icon" [size]="20" />
+                    </span>
+                    <span class="action-card-label">{{ action.name }}</span>
+                  </button>
+                }
+              </div>
+            </section>
+          }
+          @if (serverActions().length > 0) {
+            <section class="action-chooser-section">
+              <h3 class="action-chooser-heading">PC actions</h3>
+              <div class="action-chooser-grid">
+                @for (action of serverActions(); track action.id) {
+                  <button
+                    type="button"
+                    class="action-card"
+                    [attr.data-testid]="'use-action-' + action.id"
+                    [disabled]="busy() || !action.enabled"
+                    (click)="chooseExisting(action.id)"
+                  >
+                    <span
+                      class="action-card-icon"
+                      [style.color]="action.color"
+                      aria-hidden="true"
+                    >
+                      <app-icon [name]="action.icon" [size]="20" />
+                    </span>
+                    <span class="action-card-label">{{ action.name }}</span>
+                  </button>
+                }
+              </div>
+            </section>
+          }
+          @if (!catalog()) {
+            <p class="action-chooser-note">Offline — connect to the PC to create actions.</p>
+          }
+        </div>
+      } @else {
+        <div class="key-editor" data-testid="key-editor-edit">
+          <div class="key-editor-toolbar">
+            <button
+              type="button"
+              class="ghost-button small"
+              data-testid="change-action"
+              (click)="setKeyEditorMode('chooser')"
+            >
+              <app-icon name="pencil" [size]="13" /> Change action
+            </button>
+          </div>
+
+          @if (focusCustomAction(); as custom) {
+            <app-action-builder
+              [action]="custom"
+              [profiles]="profiles()"
+              [applications]="applications()"
+              (changed)="updateDraftAction($event)"
+              (applicationPicked)="applyPickedApplication($event)"
+            />
+          } @else if (focusAction(); as action) {
+            <div class="key-editor-pc-action">
+              <span class="app-picker-icon" aria-hidden="true">
+                <app-icon [name]="action.icon" [size]="18" />
+              </span>
+              <span>{{ action.name }}</span>
+            </div>
+          }
+
+          @if (focusKey(); as key) {
+            <label class="field">
+              <span>Label</span>
+              <input
+                type="text"
+                [value]="key.label ?? ''"
+                maxlength="32"
+                [placeholder]="focusAction()?.name ?? ''"
+                data-testid="key-label"
+                (input)="setLabel(effectiveFocusSlot(), $event)"
+              />
+            </label>
+
+            <label class="field">
+              <span>Icon</span>
+              <select data-testid="key-icon" (change)="setKeyIcon(effectiveFocusSlot(), $event)">
+                <option value="" [selected]="key.icon === null">
+                  Default
+                  @if (focusAction(); as action) {
+                    ({{ iconLabel(action.icon) }})
+                  }
+                </option>
+                @for (icon of iconNames; track icon) {
+                  <option [value]="icon" [selected]="key.icon === icon">
+                    {{ iconLabel(icon) }} — {{ icon }}
+                  </option>
+                }
+              </select>
+            </label>
+
+            <div class="field">
+              <span>Color</span>
+              <div class="swatch-row" role="group" aria-label="Key accent color">
+                <button
+                  type="button"
+                  class="swatch swatch-default"
+                  [class.selected]="key.color === null"
+                  [attr.aria-pressed]="key.color === null"
+                  aria-label="Default color"
+                  (click)="setKeyColor(effectiveFocusSlot(), null)"
+                >
+                  Aa
+                </button>
+                @for (color of colorSwatches; track color) {
+                  <button
+                    type="button"
+                    class="swatch"
+                    [class.selected]="key.color === color"
+                    [style.background-color]="color"
+                    [attr.aria-pressed]="key.color === color"
+                    [attr.aria-label]="'Color ' + color"
+                    (click)="setKeyColor(effectiveFocusSlot(), color)"
+                  ></button>
+                }
+              </div>
+            </div>
+
+            <div class="key-editor-actions">
+              <button
+                type="button"
+                class="ghost-button danger-text"
+                data-testid="remove-key"
+                [disabled]="busy()"
+                (click)="removeKeyAndClose()"
+              >
+                <app-icon name="trash-2" [size]="14" /> Remove key
+              </button>
+              @if (focusCustomAction(); as custom) {
+                <button
+                  type="button"
+                  class="ghost-button danger-text"
+                  data-testid="delete-action"
+                  [disabled]="busy()"
+                  (click)="askDeleteAction(custom)"
+                >
+                  <app-icon name="trash-2" [size]="14" /> Delete action
+                </button>
+              }
+            </div>
+          }
+        </div>
+      }
+
+      <div class="dialog-actions editor-footer">
+        <button type="button" class="ghost-button" [disabled]="busy()" (click)="closeKeyEditor()">
+          Cancel
+        </button>
+        @if (effectiveKeyMode() === 'edit') {
+          <button
+            type="button"
+            class="primary-button"
+            data-testid="save-key"
+            [disabled]="busy()"
+            (click)="save()"
+          >
+            @if (busy()) {
+              <app-spinner [size]="15" />
+            } @else {
+              <app-icon name="save" [size]="16" />
+            }
+            Save key
+          </button>
+        }
+      </div>
+    </div>
+  </app-page-frame>
+} @else if (draft(); as profile) {
+  <app-page-frame
+    [title]="'Edit profile' + (dirty() ? ' · unsaved changes' : '')"
+    [subtitle]="profile.name"
+    (close)="requestClose()"
+  >
+    <div class="editor-page" data-testid="profile-editor">
+      @if (error(); as message) {
+        <app-banner kind="error">{{ message }}</app-banner>
+      }
+      @if (note(); as message) {
+        <app-banner kind="info">{{ message }}</app-banner>
+      }
+
+      <div class="editor-top">
+        <label class="field grow">
+          <span>Profile name</span>
+          <input
+            type="text"
+            [value]="profile.name"
+            maxlength="48"
+            data-testid="profile-name"
+            (input)="updateName($event)"
+          />
+        </label>
+        <div class="editor-layout">
+          <span class="field-label">Grid</span>
+          <div class="preset-row">
+            @for (preset of presets; track preset.label) {
+              <button
+                type="button"
+                class="preset-button"
+                [class.selected]="presetSelected(preset.columns, preset.rows)"
+                [attr.aria-pressed]="presetSelected(preset.columns, preset.rows)"
+                (click)="applyLayout(preset.columns, preset.rows)"
+              >
+                {{ preset.label }}
+              </button>
+            }
+          </div>
+          <div class="custom-grid-row">
+            <label class="field narrow">
+              <span>Cols</span>
+              <input
+                type="number"
+                min="1"
+                max="8"
+                data-testid="profile-columns"
+                [value]="columns()"
+                (input)="onColumnsInput($event)"
+              />
+            </label>
+            <span class="times">×</span>
+            <label class="field narrow">
+              <span>Rows</span>
+              <input
+                type="number"
+                min="1"
+                max="8"
+                data-testid="profile-rows"
+                [value]="rows()"
+                (input)="onRowsInput($event)"
+              />
+            </label>
+            <span class="muted slot-count">{{ total() }} slots</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="editor-layout-grid">
+        <div class="editor-grid-pane">
+          <h3 class="section-title">Keys</h3>
+          <p class="hint editor-drag-hint">
+            Hold and drag a key to move or swap it. Tap a slot to edit it.
+          </p>
+          <div
+            #editorGrid
+            class="editor-grid"
+            [style.--cols]="columns()"
+            [style.--rows]="rows()"
+            role="group"
+            aria-label="Profile slots"
+          >
+            @for (cell of cells(); track cell.slot) {
+              @if (cell.reserved) {
+                <button
+                  type="button"
+                  [class]="cell.classes"
+                  data-reserved="true"
+                  [attr.aria-label]="cell.aria"
+                  disabled
+                >
+                  <span class="editor-cell-index">{{ cell.slot + 1 }}</span>
+                  <span class="editor-cell-icon">
+                    <app-icon [name]="cell.icon" [size]="18" />
+                  </span>
+                  <span class="editor-cell-label">{{ cell.label }}</span>
+                  <span class="editor-cell-warn">Always</span>
+                </button>
+              } @else {
+                <button
+                  type="button"
+                  [attr.data-slot]="cell.slot"
+                  data-reserved="false"
+                  [class]="cell.classes"
+                  [style.--key-accent]="cell.color"
+                  (click)="selectCell(cell.slot)"
+                  (pointerdown)="onCellPointerDown($event, cell.slot)"
+                  (pointermove)="onCellPointerMove($event)"
+                  (pointerup)="onCellPointerUp($event)"
+                  (pointercancel)="onCellPointerCancel($event)"
+                  (lostpointercapture)="onCellPointerCancel($event)"
+                  [attr.aria-pressed]="selectedSlot() === cell.slot"
+                  [attr.aria-label]="cell.aria"
+                >
+                  <span class="editor-cell-index">{{ cell.slot + 1 }}</span>
+                  @if (cell.key) {
+                    <span class="editor-cell-icon">
+                      <app-icon [name]="cell.icon" [size]="18" />
+                    </span>
+                    <span class="editor-cell-label">{{ cell.label }}</span>
+                    @if (cell.unavailable) {
+                      <span class="editor-cell-warn">Not on PC</span>
+                    }
+                  } @else {
+                    <app-icon name="plus" [size]="15" class="editor-cell-plus" />
+                  }
+                </button>
+              }
+            }
+          </div>
+        </div>
+
+        <aside class="editor-inspector" [attr.aria-label]="'Slot ' + (selectedSlot() + 1) + ' settings'">
+          <h3 class="section-title">
+            Slot {{ selectedSlot() + 1 }} · row {{ selectedInvariant().row }}, col
+            {{ selectedInvariant().col }}
+          </h3>
+
+          <label class="field">
+            <span>Action</span>
+            <select data-testid="action-select" (change)="setAction(selectedSlot(), $event)">
+              <option value="__empty__" [selected]="!selectedKey()?.actionId">Empty slot</option>
+              @if (customList().length > 0) {
+                <optgroup label="Custom actions (saved with the deck)">
+                  @for (action of customList(); track action.id) {
+                    <option
+                      [value]="action.id"
+                      [selected]="selectedKey()?.actionId === action.id"
+                    >
+                      {{ action.name }} — {{ action.id }}
+                    </option>
+                  }
+                </optgroup>
+              }
+              @if (serverActions().length > 0) {
+                <optgroup label="Server actions (configured on the PC)">
+                  @for (action of serverActions(); track action.id) {
+                    <option
+                      [value]="action.id"
+                      [selected]="selectedKey()?.actionId === action.id"
+                    >
+                      {{ action.name }}{{ action.enabled ? '' : ' (disabled)' }} — {{ action.id }}
+                    </option>
+                  }
+                </optgroup>
+              }
+              @for (group of createGroups; track group.label) {
+                <optgroup [attr.label]="group.label">
+                  @for (option of group.options; track option.kind) {
+                    <option [value]="'__new_' + option.kind + '__'" [disabled]="!catalog()">
+                      {{ option.label }}
+                    </option>
+                  }
+                </optgroup>
+              }
+              @if (selectedActionMissingId(); as missingId) {
+                <option [value]="missingId" selected>
+                  {{ missingId }} — {{ catalog() ? 'not on this PC' : 'unavailable while offline' }}
+                </option>
+              }
+            </select>
+          </label>
+
+          @if (!catalog()) {
+            <app-banner kind="info">Offline — connect to the PC to create actions.</app-banner>
+          }
+          @if (selectedAction(); as action) {
+            @if (!action.enabled) {
+              <app-banner kind="warning">
+                <app-icon name="circle-alert" [size]="14" /> This action is disabled on the PC. The
+                key will render as unavailable.
+              </app-banner>
+            }
+          }
+
+          @if (selectedCustomAction(); as custom) {
+            <app-action-builder
+              [action]="custom"
+              [profiles]="profiles()"
+              [applications]="applications()"
+              [showDelete]="true"
+              (changed)="updateDraftAction($event)"
+              (applicationPicked)="applyPickedApplication($event)"
+              (deleteRequested)="askDeleteAction(custom)"
+            />
+          }
+
+          @if (selectedKey(); as key) {
+            <label class="field">
+              <span>Label</span>
+              <input
+                type="text"
+                [value]="key.label ?? ''"
+                maxlength="32"
+                [placeholder]="selectedAction()?.name ?? ''"
+                data-testid="key-label"
+                (input)="setLabel(selectedSlot(), $event)"
+              />
+            </label>
+
+            <label class="field">
+              <span>Icon</span>
+              <select data-testid="key-icon" (change)="setKeyIcon(selectedSlot(), $event)">
+                <option value="" [selected]="key.icon === null">
+                  Default
+                  @if (selectedAction(); as action) {
+                    ({{ iconLabel(action.icon) }})
+                  }
+                </option>
+                @for (icon of iconNames; track icon) {
+                  <option [value]="icon" [selected]="key.icon === icon">
+                    {{ iconLabel(icon) }} — {{ icon }}
+                  </option>
+                }
+              </select>
+            </label>
+
+            <div class="field">
+              <span>Color</span>
+              <div class="swatch-row" role="group" aria-label="Key accent color">
+                <button
+                  type="button"
+                  class="swatch swatch-default"
+                  [class.selected]="key.color === null"
+                  [attr.aria-pressed]="key.color === null"
+                  aria-label="Default color"
+                  (click)="setKeyColor(selectedSlot(), null)"
+                >
+                  Aa
+                </button>
+                @for (color of colorSwatches; track color) {
+                  <button
+                    type="button"
+                    class="swatch"
+                    [class.selected]="key.color === color"
+                    [style.background-color]="color"
+                    [attr.aria-pressed]="key.color === color"
+                    [attr.aria-label]="'Color ' + color"
+                    (click)="setKeyColor(selectedSlot(), color)"
+                  ></button>
+                }
+              </div>
+            </div>
+          }
+        </aside>
+      </div>
+
+      <div class="dialog-actions editor-footer">
+        <button type="button" class="ghost-button" [disabled]="busy()" (click)="requestClose()">
+          Cancel
+        </button>
+        <button
+          type="button"
+          class="primary-button"
+          data-testid="save-profile"
+          [disabled]="busy()"
+          (click)="save()"
+        >
+          @if (busy()) {
+            <app-spinner [size]="15" />
+          } @else {
+            <app-icon name="save" [size]="16" />
+          }
+          Save profile
+        </button>
+      </div>
+    </div>
+  </app-page-frame>
+}

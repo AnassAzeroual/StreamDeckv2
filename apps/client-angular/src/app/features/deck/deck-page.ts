@@ -1001,7 +1001,7 @@ export class DeckPage {
       return;
     }
     void this.router.navigate(['/profiles', target, 'edit'], {
-      queryParams: { slot, mode },
+      queryParams: { slot, mode, depth: this.folderPath().length },
     });
   }
 

@@ -1,0 +1,87 @@
+import { describe, expect, it } from 'vitest';
+import type { ProfileSummaryDto } from '../../core/api/bindings';
+import {
+  CREATE_GROUPS,
+  STEP_TYPES,
+  createTemplate,
+  defaultStep,
+  emptyKey,
+  parseNumber,
+} from './action-model';
+
+const profiles: ProfileSummaryDto[] = [
+  { id: 'main', name: 'Main', layout: { columns: 5, rows: 8 }, keyCount: 1, active: true },
+];
+
+describe('action model', () => {
+  it('offers the seven step types plus templates', () => {
+    expect(STEP_TYPES.map((type) => type.value)).toEqual([
+      'script',
+      'hotkey',
+      'text',
+      'open_url',
+      'launch',
+      'wait',
+      'switch_profile',
+    ]);
+    expect(CREATE_GROUPS.flatMap((group) => group.options.map((option) => option.kind))).toContain(
+      'folder',
+    );
+    expect(CREATE_GROUPS.flatMap((group) => group.options.map((option) => option.kind))).toContain(
+      'media_playpause',
+    );
+  });
+
+  it('builds sensible default steps', () => {
+    expect(defaultStep('script', profiles)).toMatchObject({
+      type: 'script',
+      language: 'python',
+      timeoutMs: 15000,
+    });
+    expect(defaultStep('hotkey', profiles)).toEqual({
+      type: 'hotkey',
+      key: 'ctrl+shift+s',
+      delayMs: 0,
+    });
+    expect(defaultStep('launch', profiles)).toEqual({
+      type: 'launch',
+      target: 'notepad.exe',
+      args: [],
+      delayMs: 0,
+    });
+    expect(defaultStep('switch_profile', profiles)).toMatchObject({ profileId: 'main' });
+    expect(defaultStep('wait', profiles)).toEqual({ type: 'wait', ms: 500 });
+  });
+
+  it('creates templates for each create kind', () => {
+    const script = createTemplate('script', profiles);
+    expect(script).toMatchObject({ name: 'My Script', icon: 'terminal' });
+    expect(script?.steps[0]?.type).toBe('script');
+    expect(script?.id).toMatch(/^custom\.[0-9a-f]{16}$/);
+
+    const multi = createTemplate('multi', profiles);
+    expect(multi?.steps.map((step) => step.type)).toEqual(['hotkey', 'wait']);
+
+    const close = createTemplate('close', profiles);
+    expect(close?.steps).toEqual([{ type: 'hotkey', key: 'alt+f4', delayMs: 0 }]);
+
+    const folder = createTemplate('folder', profiles);
+    expect(folder?.steps[0]?.type).toBe('folder');
+    expect(folder?.name).toBe('Folder');
+
+    expect(createTemplate('switch_profile', [])).toBeNull();
+    expect(createTemplate('mute', profiles)?.steps[0]).toEqual({
+      type: 'hotkey',
+      key: 'mute',
+      delayMs: 0,
+    });
+  });
+
+  it('parses numeric step fields safely', () => {
+    expect(parseNumber('250')).toBe(250);
+    expect(parseNumber('-5')).toBe(0);
+    expect(parseNumber('abc')).toBe(0);
+    expect(parseNumber('12.6')).toBe(13);
+    expect(emptyKey(3)).toEqual({ slot: 3, actionId: null, label: null, icon: null, color: null });
+  });
+});

@@ -110,7 +110,39 @@ npm run icons:generate  # regenerate static Lucide icon data
   the editor page is a placeholder until Phase 3b.
 - Tests: **50 passed / 14 files**; production initial bundle 305.23 kB.
 
-Not yet ported (Phase 3b): real ProfileEditor (grid drag/drop, key chooser,
-ActionBuilder with 16 action kinds + folder, app picker/hotkey recorder wiring,
-save sequencing, unsaved-change guard, delete/discard confirmations). The React
-app remains the shipping UI until parity sign-off.
+## Phase 3b — Profile editor + ActionBuilder (complete)
+
+- **Profile editor** (`/profiles/:profileId/edit`): profile name, grid presets,
+  custom columns/rows, key grid with pointer drag/drop swapping, reserved
+  Back/Home cells and key shifting for folder pages, inspector with action
+  selector, ActionBuilder, label/icon/color overrides, unsaved-change marker,
+  save sequencing (folder pages → custom actions → profile), dirty
+  `CanDeactivate` guard with full-page discard confirmation, and delete-action
+  confirmation via query state.
+- **Focus key editor** (query `?slot=N&mode=edit|chooser`, used by deck
+  long-press/right-click and empty keys): New key chooser (groups, saved
+  actions, PC actions), Edit key with Change action, ActionBuilder/PC action
+  preview, label/icon/color, Remove key, Delete action, Save key.
+- **ActionBuilder** (`app-action-builder`): 16 create templates, all seven step
+  types (script/language/timeout/code, hotkey recorder + media keys, text,
+  open URL, launch with app picker/args, wait, switch profile), folder hint,
+  add/remove/change steps, feedback/concurrency/initial-active rules, delete
+  action. Step/model helpers live in `action-model.ts`.
+- `app-application-picker` and `app-hotkey-recorder` are wired into Launch
+  steps and Hotkey steps.
+- Fix: dynamic `<select>` values now use per-option `[selected]` so step
+  types/languages/profiles/actions/icons render the correct initial choice.
+- Tests: **63 passed / 17 files** (adds action-model, ActionBuilder, editor
+  load/save/dirty-guard/key-editor specs). Production initial bundle 305.82 kB;
+  lazy editor chunk 91.24 kB (20.36 kB transfer).
+- Live validation: Windows Tauri dev against the real `anass PC` server opened
+  the key editor from the deck via right-click, rendered the real custom action
+  and ActionBuilder, and switched to the New key chooser (step-type select
+  verified). Full-profile editor flows are covered by component tests; live
+  full-editor + Android validation and Tauri cutover remain.
+
+Remaining for parity/cutover: live full-editor + Android hardware-back checks
+for editor subviews, any observed gaps, Tauri config cutover (CSP
+`style-src` exception + `browser` frontendDist), removing React, and final
+Windows/Android/macOS validation. The React app remains the shipping UI until
+then.

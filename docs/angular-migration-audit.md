@@ -401,10 +401,41 @@ Delivered:
   routing, application picker filtering/pick, hotkey capture/save/Escape, and
   profile/folder helper logic.
 
-Next: Phase 3b — ProfileEditor + ActionBuilder (16 action kinds + folder),
-picker/recorder wiring, key chooser, drag/drop, save sequencing, dirty guard,
-delete/discard confirmations; then live validation (Windows + Android) and
-Tauri cutover.
+### Phase 3b — ProfileEditor + ActionBuilder (complete, 2026-12-19)
+
+Delivered:
+- **Action model** (`action-model.ts`): 16 create templates, seven step types,
+  default steps, folder template, language/media/preset constants, IDs,
+  number parsing; unit-tested.
+- **ActionBuilder** (`app-action-builder`): immutable step editing, add/remove/
+  change steps, all step fields (script code/language/timeout, hotkey recorder
+  + media keys, text, open URL, launch + app picker, wait, switch profile),
+  folder hint, feedback/concurrency/initial-active rules, delete action. App
+  picker and hotkey recorder are wired as full-page overlays.
+- **ProfileEditorPage** (`/profiles/:profileId/edit`): typed profile draft,
+  preset/custom grid, pointer drag/drop key move/swap, folder page reserved
+  Back/Home cells with display shifting + stored unshifting, inspector action
+  select + ActionBuilder + label/icon/color, save sequencing (new folder pages
+  → dirty custom actions → profile), dirty `CanDeactivate` guard + full-page
+  discard confirmation, delete-action confirmation via `?confirm=delete-action`
+  query (back-dismissable), folder-page cleanup after action deletion, focus
+  key editor via `?slot=N&mode=edit|chooser` with chooser/Change action/Remove
+  key/Delete action/Save key.
+- Deck key edit now navigates to `/profiles/:profileId/edit?slot=…&mode=…&depth=…`.
+- Fixed dynamic selects (step type/language/switch profile/add type, action
+  select, icon select) to use per-option `[selected]` after a live check showed
+  the step-type select displaying the first option while fields showed the real
+  step.
+- Tests: **63 passed / 17 files**; production initial bundle 305.82 kB, lazy
+  editor chunk 91.24 kB (20.36 kB transfer).
+- Live validation (Windows Tauri dev, real `anass PC`): right-click deck key →
+  Edit key page with real custom action, ActionBuilder, Change action → New key
+  chooser; step select and Add-step select verified after the fix. Full-profile
+  editor flows covered by component tests.
+
+Remaining: live full-editor + Android validation of editor subviews, parity
+sign-off, Tauri config cutover, React removal, final cross-platform builds
+(untouched until cutover; no sync until the user says **sync**).
 
 ## 7. Goal
 

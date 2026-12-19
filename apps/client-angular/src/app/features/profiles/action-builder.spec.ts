@@ -1,0 +1,184 @@
+import { TestBed } from '@angular/core/testing';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type {
+  ApplicationDto,
+  CustomActionDto_Serialize as CustomAction,
+  ProfileSummaryDto,
+} from '../../core/api/bindings';
+import { ActionBuilder } from './action-builder';
+
+const profiles: ProfileSummaryDto[] = [
+  { id: 'main', name: 'Main', layout: { columns: 2, rows: 2 }, keyCount: 0, active: true },
+];
+
+const applications: ApplicationDto[] = [
+  { name: 'Calculator', path: 'explorer.exe', args: ['shell:AppsFolder\\calc!App'] },
+];
+
+function action(partial: Partial<CustomAction> = {}): CustomAction {
+  return {
+    id: 'custom.1',
+    name: 'Hotkey',
+    description: null,
+    icon: 'keyboard',
+    color: null,
+    feedback: 'momentary',
+    initialActive: false,
+    concurrency: 'drop',
+    steps: [{ type: 'hotkey', key: 'ctrl+shift+s', delayMs: 0 }],
+    ...partial,
+  };
+}
+
+describe('ActionBuilder', () => {
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({ imports: [ActionBuilder] }).compileComponents();
+  });
+
+  afterEach(() => {
+    TestBed.resetTestingModule();
+  });
+
+  async function create(initial: CustomAction, showDelete = false) {
+    const fixture = TestBed.createComponent(ActionBuilder);
+    fixture.componentRef.setInput('action', initial);
+    fixture.componentRef.setInput('profiles', profiles);
+    fixture.componentRef.setInput('applications', applications);
+    fixture.componentRef.setInput('showDelete', showDelete);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    let latest = initial;
+    fixture.componentInstance.changed.subscribe((next) => {
+      latest = next;
+      fixture.componentRef.setInput('action', next);
+      fixture.detectChanges();
+    });
+    return { fixture, latest: () => latest };
+  }
+
+  it('renames the action and adds a selected step type', async () => {
+    const { fixture, latest } = await create(action());
+    const root = fixture.nativeElement as HTMLElement;
+
+    const name = root.querySelector<HTMLInputElement>('[data-testid="action-name"]')!;
+    name.value = 'My hotkey';
+    name.dispatchEvent(new Event('input', { bubbles: true }));
+    fixture.detectChanges();
+    expect(latest().name).toBe('My hotkey');
+
+    const addType = root.querySelector<HTMLSelectElement>('[data-testid="add-step-type"]')!;
+    addType.value = 'wait';
+    addType.dispatchEvent(new Event('change', { bubbles: true }));
+    fixture.detectChanges();
+    root.querySelector<HTMLButtonElement>('[data-testid="add-step"]')!.click();
+    fixture.detectChanges();
+    expect(latest().steps.map((step) => step.type)).toEqual(['hotkey', 'wait']);
+    expect(latest().steps[1]).toEqual({ type: 'wait', ms: 500 });
+  });
+
+  it('changes the step type and removes extra steps', async () => {
+    const { fixture, latest } = await create(
+      action({
+        steps: [
+          { type: 'hotkey', key: 'ctrl+s', delayMs: 0 },
+          { type: 'wait', ms: 100 },
+        ],
+      }),
+    );
+    const root = fixture.nativeElement as HTMLElement;
+
+    const type = root.querySelector<HTMLSelectElement>('[data-testid="step-0-type"]')!;
+    type.value = 'text';
+    type.dispatchEvent(new Event('change', { bubbles: true }));
+    fixture.detectChanges();
+    expect(latest().steps[0]?.type).toBe('text');
+
+    root.querySelector<HTMLButtonElement>('[data-testid="step-1-remove"]')!.click();
+    fixture.detectChanges();
+    expect(latest().steps).toHaveLength(1);
+  });
+
+  it('forces toggle-compatible initial state and concurrency', async () => {
+    const { fixture, latest } = await create(
+      action({ concurrency: 'parallel', feedback: 'momentary', initialActive: true }),
+    );
+    const root = fixture.nativeElement as HTMLElement;
+    const feedback = root.querySelector<HTMLSelectElement>('[data-testid="action-feedback"]')!;
+    feedback.value = 'toggle';
+    feedback.dispatchEvent(new Event('change', { bubbles: true }));
+    fixture.detectChanges();
+
+    expect(latest().feedback).toBe('toggle');
+    expect(latest().concurrency).toBe('drop');
+    // Toggle keeps an existing initial-active choice; momentary would reset it.
+    expect(latest().initialActive).toBe(true);
+    expect(root.querySelector('[data-testid="action-initial-active"]')).not.toBeNull();
+    expect(root.querySelector('[data-testid="action-concurrency"]')?.textContent).not.toContain(
+      'Run in parallel',
+    );
+  });
+
+  it('deletes and records hotkeys through the recorder overlay', async () => {
+    const { fixture, latest } = await create(action(), true);
+    const root = fixture.nativeElement as HTMLElement;
+    let deleted = 0;
+    fixture.componentInstance.deleteRequested.subscribe(() => {
+      deleted += 1;
+    });
+    root.querySelector<HTMLButtonElement>('[data-testid="delete-action-builder"]')!.click();
+    expect(deleted).toBe(1);
+
+    root.querySelector<HTMLButtonElement>('[data-testid="step-0-key"]')!.click();
+    fixture.detectChanges();
+    expect(root.querySelector('[data-testid="hotkey-listening"]')).not.toBeNull();
+
+    window.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'k', code: 'KeyK', ctrlKey: true, bubbles: true }),
+    );
+    fixture.detectChanges();
+    (fixture.nativeElement as HTMLElement)
+      .querySelector<HTMLButtonElement>('[data-testid="hotkey-save"]')!
+      .click();
+    fixture.detectChanges();
+    expect(latest().steps[0]).toEqual({ type: 'hotkey', key: 'ctrl+k', delayMs: 0 });
+  });
+
+  it('renders a folder action without step controls and picks a launch application', async () => {
+    const folder = await create(
+      action({
+        name: 'Folder',
+        icon: 'folder',
+        steps: [{ type: 'folder', profileId: 'new-folder' }],
+      }),
+    );
+    const folderRoot = folder.fixture.nativeElement as HTMLElement;
+    expect(folderRoot.textContent).toContain('Folder page');
+    expect(folderRoot.textContent).toContain('New folder page');
+    expect(folderRoot.querySelector('[data-testid="add-step"]')).toBeNull();
+    expect(folderRoot.querySelector('[data-testid="action-feedback"]')).toBeNull();
+
+    const launch = await create(
+      action({
+        name: 'Launch',
+        icon: 'monitor',
+        steps: [{ type: 'launch', target: 'notepad.exe', args: [], delayMs: 0 }],
+      }),
+    );
+    let picked: CustomAction | null = null;
+    launch.fixture.componentInstance.applicationPicked.subscribe((next) => {
+      picked = next;
+    });
+    const launchRoot = launch.fixture.nativeElement as HTMLElement;
+    launchRoot.querySelector<HTMLButtonElement>('[data-testid="step-0-pick-app"]')!.click();
+    launch.fixture.detectChanges();
+    launchRoot.querySelector<HTMLButtonElement>('[data-testid="app-option-0"]')!.click();
+    expect(picked).not.toBeNull();
+    expect(picked!.name).toBe('Calculator');
+    expect(picked!.steps[0]).toMatchObject({
+      type: 'launch',
+      target: 'explorer.exe',
+      args: ['shell:AppsFolder\\calc!App'],
+    });
+  });
+});

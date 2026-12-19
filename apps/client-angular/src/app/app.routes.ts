@@ -5,6 +5,7 @@ import {
   liveDeckGuard,
   pairingGuard,
 } from './core/guards/connection-guards';
+import { editorDirtyGuard } from './features/profiles/editor-dirty.guard';
 
 // Feature routes are lazily loaded so the initial deck/connect screen does not
 // ship the editor, pickers and settings code. Pages that require a live deck are
@@ -75,6 +76,7 @@ export const routes: Routes = [
     path: 'profiles/:profileId/edit',
     title: 'Edit profile — StreamDeck',
     canActivate: [liveDeckGuard],
+    canDeactivate: [editorDirtyGuard],
     loadComponent: () =>
       import('./features/profiles/profile-editor-page').then((m) => m.ProfileEditorPage),
   },
