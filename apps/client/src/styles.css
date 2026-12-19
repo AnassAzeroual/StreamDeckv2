@@ -2284,8 +2284,11 @@ button.key-tile.key-empty {
     max-width: 100%;
   }
 
-  /* Compact two-row header on phones/tablets: server above, profile + keys below. */
+  /* Compact two-row header on phones/tablets: server above, profile + keys below.
+     The action icons sit in the top-right corner, so the profile row can use the
+     full width and show the whole "Name · C×R" label instead of truncating. */
   .deck-header {
+    position: relative;
     gap: 8px;
     padding: 8px 10px 6px;
   }
@@ -2294,10 +2297,16 @@ button.key-tile.key-empty {
     flex-direction: column;
     align-items: stretch;
     gap: 4px;
+    min-width: 0;
+  }
+
+  .deck-server-row {
+    padding-right: 190px;
   }
 
   .deck-server-name {
     max-width: none;
+    min-width: 0;
   }
 
   .deck-profile-row {
@@ -2308,6 +2317,12 @@ button.key-tile.key-empty {
   .profile-select {
     flex: 1 1 auto;
     max-width: none;
+  }
+
+  .deck-actions {
+    position: absolute;
+    top: 8px;
+    right: 10px;
   }
 }
 
@@ -2321,8 +2336,13 @@ button.key-tile.key-empty {
     display: none;
   }
 
+  .deck-server-row {
+    padding-right: 160px;
+  }
+
   .deck-actions {
     gap: 1px;
+    right: 8px;
   }
 
   .deck-actions .icon-button {

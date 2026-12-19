@@ -1287,15 +1287,18 @@ open the edit page for that key in the same new interface.
     `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\StreamDeckServer`
     with UninstallString `"…\streamdeck-server.exe" --uninstall`.
   - Latest reinstall at 15:51:25 ran from the repo while the installed server was running: the old PID 26152 was stopped, the new build was copied, and PID 27204 started with the same config/data (upgrade path verified).
-  - **Windows client** PID **27528** (`target\release\streamdeck-client.exe`,
-    rebuilt with the aligned single-row header and launched clean — no CDP; it
-    connected to the installed server at 16:19:35). The earlier session
-    (PID 24620) validated the picker, reconnect after server restarts/upgrades
-    and the pre-fix header; CDP is closed.
-  - Android: the v0.1.0 release APK was rebuilt with the aligned header; no
-    Android device was attached in this pass, so the S25 keeps the previous
-    installed APK until reinstalled (it should rediscover **anass PC** over
-    mDNS).
+  - **Windows client** PID **26100** (`target\release\streamdeck-client.exe`,
+    final build with the aligned desktop header and full-width mobile profile
+    row; launched clean — no CDP; connected to the installed server at
+    17:09:00). Earlier sessions validated the picker, reconnect after server
+    restarts/upgrades and the pre-fix header; CDP is closed.
+  - Android: final v0.1.0 release APK (`SHA-256 c89262f5…ecbe`) installed on the
+    S25 Ultra, connected to **anass PC** (Android session authenticated
+    17:05:27); aligned mobile header verified on device (screenshot 66) and
+    **keep-screen-on** validated (15 s timeout, awake after 22 s; normal timeout
+    resumed after Home). App left foreground; `screen_off_timeout` restored to
+    300000, `svc power stayon` false, lock screen enabled. Wireless debugging at
+    `192.168.1.53:37371`.
   - **Starting/stopping:** Start Menu search **StreamDeck Server**, or sign out
     and back in (Startup shortcut). Stop with `Stop-Process -Name
     streamdeck-server` (or close its console). Uninstall via **Installed apps →
@@ -1376,9 +1379,9 @@ unchanged):**
 - The header `.profile-select` uses auto width (capped at 280 px),
   `.deck-server-name` is capped at 220 px with ellipsis, the profile row gets an
   8 px gap and the key chip never shrinks.
-- ≤760px: switches back to a compact two-row header (PC row above the profile
-  selector + key count), brand hidden at ≤560px, so the Android layout keeps its
-  full-width selector and controls.
+- ≤760px: compact two-row header — PC row (with the action icons in the
+  top-right corner) above a **full-width** profile selector + key count, brand
+  hidden at ≤560px. The full `Name · C×R` label is visible instead of truncated.
 - All existing controls, aria-labels and state handling are untouched.
 
 **Validation:**
@@ -1387,18 +1390,52 @@ unchanged):**
   h32, actions y11 h42 — all centred at y=32. Server row x62; profile select
   x153 (132 px wide); key chip x293; actions x765–948. After: screenshot 64.
 - Mobile emulation at 412×900: header 72.7 px; server row on top; profile select
-  x8 151×32, key chip x165 77×23, actions x249 155×40 (brand hidden). After:
-  screenshot 65.
-- Windows client rebuilt and relaunched; new header verified live against the
-  installed **anass PC** server; no functional/JS changes, frontend build and
-  Tauri release build green.
-- Android APK rebuilt from the same frontend and verified at 412 px emulation;
-  no physical Android device was attached during this pass, so device rendering
-  is not re-validated.
+  x8 **313×32** (full label), key chip x327 77×23, actions x249 y8 155×40
+  (brand hidden). After: screenshot 65.
+- Windows client rebuilt and relaunched clean (PID 26100, connected 17:09:00);
+  desktop header verified live against the installed **anass PC** server; no
+  functional/JS changes, frontend build and Tauri release build green.
+- Android release APK rebuilt from the same frontend, signed and installed over
+  the previous build on the S25 Ultra; connected to **anass PC** (session
+  authenticated 17:05:27); the full `Devtips PC · 5×8` profile label, key chip
+  and top-right controls render correctly on device (screenshot 66).
 
 ![Header after the alignment fix — desktop](assets/validation/64-header-after-desktop.png)
 
 ![Header after the alignment fix — mobile emulation](assets/validation/65-header-after-mobile.png)
+
+![Header after the alignment fix — Android device](assets/validation/66-android-header-after.jpg)
+
+## Android keep-screen-on (2026-12-19)
+
+**Requested:** while using the Android app, the screen must stay on until the
+app is exited.
+
+**Change (native, in `apps/client/src-tauri/android-overlay/MainActivity.kt` +
+the generated copy):**
+
+- `onResume`: `window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)`.
+- `onPause`: `window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)`.
+- No permission is needed and no global `svc power stayon` is used. The flag is
+  honoured only while the activity window is in the foreground, so the display
+  stays awake for the whole time the deck is in use and the normal screen
+  timeout resumes as soon as the user leaves or exits the app. A manual
+  power-button press still turns the screen off.
+- The existing multicast-lock lifecycle and Android 17 runtime permission
+  handling are unchanged.
+
+**Validation on the S25 Ultra (Android 17, 2026-12-19):**
+
+| Check | Result |
+|---|---|
+| Installed APK | Rebuilt release APK (`SHA-256 c89262f5…ecbe`) installed with `adb install -r`; app connected to **anass PC** (Android session authenticated 17:05:27). |
+| Window flag | `dumpsys window windows` for `MainActivity`: `fl=81810180` — bit `0x80` = `FLAG_KEEP_SCREEN_ON` set. |
+| Screen stays on beyond timeout | Set `settings put system screen_off_timeout 15000` (15 s), `svc power stayon false` (no global stay-awake), app foreground, waited **22 s untouched**: `mWakefulness=Awake`, `mStayOn=false`, `mHoldingDisplaySuspendBlocker=true`; focus stayed `MainActivity` and screenshot captured the live deck. |
+| Flag scoped to the app | Pressed Home: launcher focused; waited 18 s with the same 15 s timeout → `mWakefulness=Dozing` (normal timeout resumed), confirming the flag is not left on after leaving the app. |
+| Restore | `screen_off_timeout` restored to **300000**; `svc power stayon false`; `locksettings get-disabled` = **false**; app relaunched foreground. |
+| Final build | The mobile-header refinement (CSS only) was rebuilt and reinstalled afterwards; the flag was re-verified (`fl=81810180`) and a second 22 s / 15 s test again reported `mWakefulness=Awake`; timeout restored to 300000. |
+
+![Android header and live deck with keep-screen-on](assets/validation/66-android-header-after.jpg)
 
 ## Release v0.1.0 (2026-12-18)
 

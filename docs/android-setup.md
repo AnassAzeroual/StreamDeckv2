@@ -168,6 +168,37 @@ adb logcat -s streamdeck-mdns
 adb shell dumpsys wifi | Select-String "streamdeck-mdns"
 ```
 
+### 3) Keep the screen awake while using the deck
+
+`MainActivity.kt`:
+
+- `onResume`: `window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)`.
+- `onPause`: `window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)`.
+
+No permission is required and no global stay-awake setting is changed. The flag
+is honoured only while the activity window is in the foreground, so the display
+stays on for as long as the deck is in use; leaving or exiting the app restores
+the normal screen timeout. A manual power-button press still turns the screen off.
+The flag is independent of the multicast lock; both are managed in
+`onResume`/`onPause`.
+
+Verify:
+
+```powershell
+# The MainActivity window attributes should include bit 0x80 (FLAG_KEEP_SCREEN_ON),
+# e.g. fl=81810180 while the app is foreground.
+adb shell dumpsys window windows | Select-String "MainActivity" -Context 0,8
+adb shell dumpsys power | Select-String "mWakefulness=|mStayOn="
+adb shell settings get system screen_off_timeout
+```
+
+Physical validation (S25 Ultra, 2026-12-19): with `screen_off_timeout=15000`
+and `svc power stayon false`, the app foregrounded stayed `mWakefulness=Awake`
+after 22 s untouched; pressing Home returned the launcher and after 18 s the
+device was `Dozing` at the normal timeout. `screen_off_timeout` was restored to
+300000 and `svc power stayon` to false. Full evidence:
+[device-validation.md § Android keep-screen-on](./device-validation.md#android-keep-screen-on-2026-12-19).
+
 ## Build and run
 
 From `apps/client` (use the env block above first):
@@ -297,6 +328,7 @@ Commands run on 2026-12-17 in this workspace (Windows, Node 25.9.0, Rust 1.98.1)
 | On-device install/launch | `adb install -r app-universal-debug.apk` → Success; launched on Android 17; no crash/ANR in logcat. |
 | Android 17 `ACCESS_LOCAL_NETWORK` | System prompt shown at first launch; grant enables mDNS/QUIC; revoke + Back-dismissed prompt → denied state + native Toast + UI guidance; re-grant restores discovery. |
 | MulticastLock | `dumpsys wifi` shows `Multicaster{streamdeck-mdns uid=10030}` in foreground; absent while backgrounded; reacquired on resume. |
+| Keep screen on | `dumpsys window windows` shows `fl=81810180` (0x80 `FLAG_KEEP_SCREEN_ON`) while foreground; with a 15 s timeout the screen stayed `Awake` after 22 s untouched; after Home + 18 s it was `Dozing`; timeout restored to 300000. See [keep-screen-on](./device-validation.md#android-keep-screen-on-2026-12-19). |
 | End-to-end on device | Two servers discovered over Wi-Fi; pairing/token reconnect; Python/PowerShell scripts; toggle/feedback; preflight + script failure; volume macros; 15/32/40 grids; profile export/import; two-server switch; reconnect after server kill; background/resume. See [device-validation.md](./device-validation.md). |
 | Pairing controls | Fixed PIN from config (246810) and CLI (`--pairing-pin 482913`); **Remove pairing** → confirm → re-pair; server `--list-paired`/`--unpair <uuid>` → restart → client token rejected → PIN screen; `--pairing disabled` → card shows **No PIN required**, connects with no PIN, switch/reconnect works. See [follow-up](./device-validation.md#follow-up-pairing-controls-2026-12-17). |
 | Real-time profile sync | Windows-added key migrated to Android (5×8, 16 keys); Android-added key appeared live on Windows; Windows-added “From Windows” key appeared live on Android; active profile switched both ways; server restart preserved the set; Chrome/CDP-driven Windows UI and PrintWindow screenshots. See [profile-sync follow-up](./device-validation.md#follow-up-profile-sync-2026-12-17). |

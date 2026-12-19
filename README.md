@@ -97,8 +97,13 @@ flowchart LR
   running actions are unchanged.
 - **Header:** a single clean row on desktop — brand, PC name + latency, active
   profile + key count, and deck controls — all vertically centred; on phones and
-  narrow windows it switches to a compact two-row layout (PC row above the
-  profile selector) so the selector and key count stay readable.
+  narrow windows it switches to a compact two-row layout: PC row with the action
+  controls in the top-right corner, then a full-width profile selector + key
+  count (the whole `Name · C×R` label stays visible).
+- **Android screen stays on:** while the Android app is in the foreground the
+  display stays awake (`FLAG_KEEP_SCREEN_ON`, no permission needed); leaving or
+  exiting the app clears the flag and restores the normal screen timeout. A
+  manual power-button press still turns the screen off.
 - **Deck key editing (two ways):** the header has **no Edit button**. Click an
   **empty key** to open the **New key** action grid: Create tiles grouped into
   Automation (Script, Multi-action, Wait), Input (Hotkey, Text, Close window),
@@ -182,8 +187,9 @@ flowchart LR
   one-file export/import restores runnable actions; offline migration via
   `--import-profiles`.
 - **Client:** Tauri v2 + React 19 + TypeScript strict + typed IPC; mDNS browser
-  with Android `MulticastLock` and API 37 `ACCESS_LOCAL_NETWORK`; responsive CSS
-  grid; live active/running/success/error feedback.
+  with Android `MulticastLock` and API 37 `ACCESS_LOCAL_NETWORK`; Android
+  keep-screen-on while the deck is visible; responsive CSS grid; live
+  active/running/success/error feedback.
 
 Full details: [docs/architecture.md](docs/architecture.md) ·
 [docs/protocol.md](docs/protocol.md) · [docs/configuration.md](docs/configuration.md).
@@ -202,7 +208,7 @@ Full details: [docs/architecture.md](docs/architecture.md) ·
 │  └─ client/              # Tauri v2 app: React/TS UI + src-tauri shell
 │     └─ src-tauri/
 │        ├─ src/           # typed commands/events/DTOs, native lifecycle glue
-│        ├─ android-overlay/  # source-of-truth Manifest + MainActivity (permissions, MulticastLock)
+│        ├─ android-overlay/  # source-of-truth Manifest + MainActivity (permissions, MulticastLock, keep-awake)
 │        └─ gen/android/   # generated Android project (targetSdk 37; version this)
 ├─ crates/
 │  ├─ streamdeck-protocol/     # shared wire/profile/discovery types + validation (no I/O)
@@ -244,7 +250,7 @@ acceptance criteria.
 | `streamdeck-server` | **Implemented (PC server)** | 48 unit + 9 QUIC loopback + 1 console-approval e2e tests; `--check`, mDNS, QUIC, pairing/token, fixed/no-PIN modes, remove/re-pair, `--unpair`, shared deck state (profiles + custom actions), live catalog recompile/broadcast, inline script execution, `--import-profiles`, execute, state, logs, shutdown |
 | `streamdeck-client-core` | **Implemented** | 37 tests: shared deck cache/apply/bootstrap, online mutation gating, custom action export/import, storage/pairing, discovery cache, state projection, supervisor |
 | Tauri shell + React UI + typed IPC | **Implemented; phone and Windows UI validated** | 23 commands, 7 events, generated bindings; `npm run build` green; Windows release exe built/launched (`target\release\streamdeck-client.exe`); action builder, inline script editor, export/import and sync flows validated on S25 Ultra + Windows |
-| Android `gen/android` + overlay + debug APK | **Built and validated on S25 Ultra (Android 17)** | targetSdk 37, API 37 `ACCESS_LOCAL_NETWORK` prompt/denial verified, MulticastLock lifecycle, 16 KB-aligned native lib |
+| Android `gen/android` + overlay + release APK | **Built and validated on S25 Ultra (Android 17)** | targetSdk 37, API 37 `ACCESS_LOCAL_NETWORK` prompt/denial verified, MulticastLock lifecycle, 16 KB-aligned native lib; aligned header and **keep-screen-on** validated on device (screenshots 65–66; [keep-screen-on](docs/device-validation.md#android-keep-screen-on-2026-12-19)) |
 | Full live phone ↔ PC session | **Validated** | Discover → pair → execute → live state/feedback → profiles export/import → multi-PC switch → reconnect, over Wi-Fi/QUIC; see [device-validation](docs/device-validation.md) |
 | Real-time profile sync (Windows ↔ Android) | **Implemented and validated** | Protocol v2 shared profiles: Windows-added key migrated to Android; Android key appeared live on Windows; Windows key appeared live on Android; shared active profile switched both ways; server restart persistence; per-server set in `shared_profiles.json`; see [profile-sync validation](docs/device-validation.md#follow-up-profile-sync-2026-12-17) |
 | In-app action options, inline script editor, one-file export/import | **Implemented and validated** | Protocol v3 custom actions: created inline Python script key in Windows editor, saved, ran from Windows and Android; Android saw new action live; exported bundle contains custom action + source; imported into Streaming Rig and ran immediately; multi-action (script + wait + script) built and run; see [action-builder validation](docs/device-validation.md#follow-up-action-builder-and-inline-scripts-2026-12-17) |
