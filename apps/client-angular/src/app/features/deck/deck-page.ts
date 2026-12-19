@@ -1000,10 +1000,8 @@ export class DeckPage {
       this.toasts.show('error', 'Choose or create a profile before editing keys.');
       return;
     }
-    // Phase 3 routes the editor to /profiles/:profileId/edit; until then the
-    // intent is carried as query params so the editor page can consume it.
-    void this.router.navigate(['/profiles'], {
-      queryParams: { profile: target, slot, mode },
+    void this.router.navigate(['/profiles', target, 'edit'], {
+      queryParams: { slot, mode },
     });
   }
 

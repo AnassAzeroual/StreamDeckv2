@@ -90,8 +90,27 @@ npm run icons:generate  # regenerate static Lucide icon data
 - **Angular output path:** production build emits
   `dist/streamdeck-angular/browser/`; Tauri `frontendDist` must point there.
 
-Not yet ported (Phase 3): real Profiles page (list/create/switch/delete/import/
-export), ProfileEditor, key editor, ActionBuilder, app picker, hotkey recorder.
-Deck long-press/empty-key currently routes to `/profiles?profile=…&slot=…&mode=…`
-as the editor intent; Phase 3 replaces that with `/profiles/:id/edit`. The React
+## Phase 3a — Profiles, import/export, pickers (in progress)
+
+- **Profiles** (`/profiles`): root profile list (folder pages excluded), active
+  state, Use (activate), Edit, full-page delete link, and a typed reactive
+  "New profile" form with presets + custom grid and create-and-edit.
+- **Import** (`/profiles/import`): typed merge/replace mode, file picker
+  (fs-plugin → Rust fallback), pasted JSON, report toast, error banner.
+- **Export** (`/profiles/export`): bundle load, save-to-file fallback, copy
+  JSON, manual fallback textarea.
+- **Delete confirmation** (`/profiles/:profileId/delete`): full-page route with
+  missing-profile handling, busy/error states, back/cancel, replace-navigation
+  after delete.
+- **Application picker** (`app-application-picker`) and **Hotkey recorder**
+  (`app-hotkey-recorder`) full-page components with typed search / chord
+  capture, `data-recorder-control` key isolation, Escape cancel, and pure,
+  tested mapping helpers (`hotkey-capture.ts`).
+- **Deck key edit intent** now routes to `/profiles/:profileId/edit?slot=…&mode=…`;
+  the editor page is a placeholder until Phase 3b.
+- Tests: **50 passed / 14 files**; production initial bundle 305.23 kB.
+
+Not yet ported (Phase 3b): real ProfileEditor (grid drag/drop, key chooser,
+ActionBuilder with 16 action kinds + folder, app picker/hotkey recorder wiring,
+save sequencing, unsaved-change guard, delete/discard confirmations). The React
 app remains the shipping UI until parity sign-off.

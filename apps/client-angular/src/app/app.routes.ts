@@ -51,6 +51,34 @@ export const routes: Routes = [
       import('./features/settings/settings-page').then((m) => m.SettingsPage),
   },
   {
+    path: 'profiles/import',
+    title: 'Import profiles — StreamDeck',
+    canActivate: [liveDeckGuard],
+    loadComponent: () =>
+      import('./features/profiles/import-page').then((m) => m.ImportPage),
+  },
+  {
+    path: 'profiles/export',
+    title: 'Export profiles — StreamDeck',
+    canActivate: [liveDeckGuard],
+    loadComponent: () =>
+      import('./features/profiles/export-page').then((m) => m.ExportPage),
+  },
+  {
+    path: 'profiles/delete/:profileId',
+    title: 'Delete profile — StreamDeck',
+    canActivate: [liveDeckGuard],
+    loadComponent: () =>
+      import('./features/profiles/delete-profile-page').then((m) => m.DeleteProfilePage),
+  },
+  {
+    path: 'profiles/:profileId/edit',
+    title: 'Edit profile — StreamDeck',
+    canActivate: [liveDeckGuard],
+    loadComponent: () =>
+      import('./features/profiles/profile-editor-page').then((m) => m.ProfileEditorPage),
+  },
+  {
     path: 'profiles',
     title: 'Profiles — StreamDeck',
     canActivate: [liveDeckGuard],

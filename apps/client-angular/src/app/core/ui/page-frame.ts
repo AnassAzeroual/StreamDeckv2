@@ -21,6 +21,7 @@ import { Icon } from './icon';
         <button
           type="button"
           class="icon-button page-close"
+          data-recorder-control
           (click)="close.emit()"
           aria-label="Close page"
         >

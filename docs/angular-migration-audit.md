@@ -379,9 +379,32 @@ Delivered:
 - Temporary validation configs live in ignored `target/` (`tauri.angular.dev.json`
   / `tauri.angular.build.json`) and are not part of the committed app.
 
-Next: Phase 3 — Profiles page (create/switch/delete/import/export), ProfileEditor,
-key editor, ActionBuilder, application picker, hotkey recorder; wire key
-long-press/empty-key to `/profiles/:profileId/edit`.
+### Phase 3a — Profiles, import/export, pickers (in progress, 2026-12-19)
+
+Delivered:
+- `/profiles`: root-profile list (folder pages excluded), Use/Edit/Delete
+  actions, typed reactive New-profile form (presets + custom grid, create and
+  edit), Import/Export links.
+- `/profiles/import`, `/profiles/export`, `/profiles/:profileId/delete`:
+  full-page routes with reactively typed mode/text controls, file-dialog +
+  Rust fallback import/export, copy JSON, report toast, error/busy states,
+  missing-profile handling and back/cancel.
+- `app-application-picker` and `app-hotkey-recorder` full-page overlay
+  components (search FormControl; capture-phase keyboard listener; Escape
+  cancel; Save/Cancel/Close isolated via `data-recorder-control`), plus pure
+  tested `hotkey-capture.ts` (`mapMainKey`, `chordFromEvent`, `prettyChord`,
+  `heldLabel`).
+- Deck key edit intent routes to `/profiles/:profileId/edit?slot=…&mode=…`
+  (editor page placeholder until Phase 3b).
+- Tests: **50 passed / 14 files**; production initial bundle 305.23 kB.
+- Component/unit coverage includes Profiles create/activate/edit/delete
+  routing, application picker filtering/pick, hotkey capture/save/Escape, and
+  profile/folder helper logic.
+
+Next: Phase 3b — ProfileEditor + ActionBuilder (16 action kinds + folder),
+picker/recorder wiring, key chooser, drag/drop, save sequencing, dirty guard,
+delete/discard confirmations; then live validation (Windows + Android) and
+Tauri cutover.
 
 ## 7. Goal
 
