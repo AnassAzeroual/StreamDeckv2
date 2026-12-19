@@ -72,7 +72,10 @@ export class App {
     const path = this.router.url.split('?')[0] ?? '';
     const target = syncTargetFor(snapshot, path);
     if (target !== null && target !== path) {
-      void this.router.navigateByUrl(target);
+      // State-driven transitions (connect, pairing, disconnect, reconnect) must
+      // replace the current history entry: they are not user navigation, and
+      // Android hardware back should not step through transient states.
+      void this.router.navigateByUrl(target, { replaceUrl: true });
     }
   }
 }

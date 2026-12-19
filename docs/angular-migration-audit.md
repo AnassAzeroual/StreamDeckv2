@@ -1,14 +1,29 @@
 # Angular migration audit and plan
 
-Status: **Phase 1 (foundation) complete** — 2026-12-19. The React UI remains the
-working app until the Angular app reaches feature parity and is switched over in
-Tauri.
+Status: **Phase 2 (connection, deck, settings) complete and validated on
+Windows + Android** — 2026-12-19. The React UI remains the working app until the
+Angular app reaches feature parity and is switched over in Tauri.
 
-> **Implementation note:** Angular 22 defaults to zoneless, but the app declares
-> `provideZonelessChangeDetection()` explicitly. Angular CLI 22.3.2 supports Node
-> `^22.22.3 || ^24.15.0 || >=26.0.0`; this machine's default Node 25.9 is not
-> supported, so `apps/client-angular/.nvmrc` pins **26.10.0** and builds/tests
-> were verified with Node 26.10.0 (npm 11.19.1).
+> **Implementation notes:**
+> - Angular 22 defaults to zoneless, but the app declares
+>   `provideZonelessChangeDetection()` explicitly. Angular CLI 22.3.2 supports
+>   Node `^22.22.3 || ^24.15.0 || >=26.0.0`; this machine's default Node 25.9 is
+>   not supported, so `apps/client-angular/.nvmrc` pins **26.10.0** and
+>   builds/tests were verified with Node 26.10.0 (npm 11.19.1).
+> - **Tauri CSP (critical for cutover):** Angular injects component styles at
+>   runtime. Tauri's default CSP nonce injection into `style-src` suppresses
+>   `'unsafe-inline'` (CSP spec), which blocks Angular's component `<style>`
+>   tags in production/Android builds (global `styles.css` still loads, making
+>   the page look partially unstyled). Verified fix: keep the base CSP with
+>   `style-src 'self' 'unsafe-inline'` and set
+>   `app.security.dangerousDisableAssetCspModification: ["style-src"]` for the
+>   Angular build. Script CSP stays nonce/hash controlled.
+> - Angular 22 production output is `dist/streamdeck-angular/browser/` (a
+>   `browser` subfolder), so Tauri `frontendDist` must target that directory.
+> - Android hardware back is handled by Tauri/Wry WebView history: routed pages
+>   pop one route, folder pages pop URL query state, and the root deck exits.
+>   State-driven route changes (connect/pair/disconnect) therefore use
+>   `replaceUrl: true` so transient states are not left in history.
 
 ## 1. Decision and target versions
 
@@ -327,9 +342,46 @@ Delivered:
 - Tooling: `tools/generate-icons.mjs` (reads Lucide icon data from the React
   install; will be made self-contained/retired at React removal).
 
-Next: Phase 2 — real ServerPicker/Pairing/Connecting, Deck (header, grid,
-folders, key feedback/countdown, landscape reflow), Settings (rename, Switch PC,
-Profiles link, Android keep-screen bridge) and hardware-back bridge.
+### Phase 2 — connection, deck, settings (complete, 2026-12-19)
+
+Delivered:
+- **Server picker** `/connect`: discovery/status banners, sorted PC cards,
+  trust/conflict warnings, connect, pairing labels, live rename, remove-pairing
+  confirmation, incompatible services, Switch PC back control.
+- **Pairing** `/pair`: reactive `FormControl` PIN entry, numeric sanitization,
+  submit/cancel, awaiting-approval steps, errors, autofocus. **Connecting**
+  `/connecting`: all phases, attempt/reconnect metadata, Back to PCs.
+- **Deck** `/deck`: full header (status/RTT/ping/settings/disconnect), dynamic
+  grid, key slide states (countdown/flash/toggle/running/unavailable), empty-key
+  creation, click/long-press/right-click editing, folder pages with reserved
+  Back/Home cells and legacy key relocation, offline/reconnecting/error banners,
+  compact mobile header + landscape C×R→R×C reflow. Folder stack is URL query
+  state (`/deck?folder=a&folder=b`) so back/deep links work.
+- **Settings** `/settings`: connection rows, live rename (reactive form),
+  Switch PC, current page/grid, Profiles link, Android keep-screen toggle wired
+  to `StreamDeckNative`/SharedPreferences.
+- Removed the intermediate root `DeckStore`; folder state is router query.
+  State-driven route sync now uses `replaceUrl`; Escape/close/back use router
+  history.
+- Tests: **35 passed / 9 files**; production initial bundle 304.31 kB
+  (83.33 kB transfer), lazy deck picker/settings chunks.
+- End-to-end validation:
+  - Windows: temporary `tauri dev --config` pointed at Angular dev server plus
+    real `anass PC` server; validated server picker, connect, deck, Level 1 and
+    nested Folder 2, Home, Settings, back, and an external Open website action.
+  - Android S25: temporary Angular APK built with
+    `--config`; validated discovery, connect, deck, folder + hardware back,
+    Settings, keep-screen On/Off (native bridge), hardware back from Settings /
+    folder / root deck. Signed React APK restored afterwards; keep-screen pref
+    restored to On.
+  - CSP/`style-src` and `frontendDist` cutover requirements confirmed and
+    documented above.
+- Temporary validation configs live in ignored `target/` (`tauri.angular.dev.json`
+  / `tauri.angular.build.json`) and are not part of the committed app.
+
+Next: Phase 3 — Profiles page (create/switch/delete/import/export), ProfileEditor,
+key editor, ActionBuilder, application picker, hotkey recorder; wire key
+long-press/empty-key to `/profiles/:profileId/edit`.
 
 ## 7. Goal
 

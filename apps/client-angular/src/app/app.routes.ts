@@ -20,7 +20,7 @@ export const routes: Routes = [
     path: 'connect',
     title: 'Choose a PC — StreamDeck',
     loadComponent: () =>
-      import('./features/connection/connect-page').then((m) => m.ConnectPage),
+      import('./features/connection/server-picker-page').then((m) => m.ConnectPage),
   },
   {
     path: 'pair',

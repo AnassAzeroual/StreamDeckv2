@@ -10,6 +10,7 @@ export type BannerKind = 'info' | 'warning' | 'error' | 'success';
   template: `
     <div
       class="banner"
+      [class.banner-flush]="flush()"
       [class.banner-warning]="kind() === 'warning'"
       [class.banner-error]="kind() === 'error'"
       [class.banner-success]="kind() === 'success'"
@@ -39,6 +40,10 @@ export type BannerKind = 'info' | 'warning' | 'error' | 'success';
       font-size: 0.88rem;
       line-height: 1.45;
       margin: 10px 0;
+    }
+
+    .banner-flush {
+      margin: 0;
     }
 
     .banner-warning {
@@ -81,6 +86,7 @@ export type BannerKind = 'info' | 'warning' | 'error' | 'success';
 })
 export class Banner {
   readonly kind = input<BannerKind>('info');
+  readonly flush = input(false);
   protected readonly iconName = computed(() =>
     this.kind() === 'info' ? 'info' : 'circle-alert',
   );

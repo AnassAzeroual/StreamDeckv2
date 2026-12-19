@@ -9,7 +9,12 @@ export type StatusTone = 'default' | 'accent' | 'error';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Icon, Spinner],
   template: `
-    <div class="status-screen" [attr.role]="role()" [attr.aria-busy]="loading() ? 'true' : null">
+    <div
+      class="status-screen"
+      [class.align-start]="align() === 'start'"
+      [attr.role]="role()"
+      [attr.aria-busy]="loading() ? 'true' : null"
+    >
       <div
         class="status-icon"
         [class.status-icon-accent]="tone() === 'accent'"
@@ -62,6 +67,11 @@ export type StatusTone = 'default' | 'accent' | 'error';
       max-width: 480px;
     }
 
+    .align-start {
+      justify-content: flex-start;
+      padding-top: calc(40px + var(--safe-top));
+    }
+
     .status-icon {
       width: 74px;
       height: 74px;
@@ -93,5 +103,6 @@ export class StatusScreen {
   readonly icon = input<string | null>(null);
   readonly tone = input<StatusTone>('default');
   readonly loading = input(false);
+  readonly align = input<'center' | 'start'>('center');
   readonly role = input<'status' | 'alert' | null>('status');
 }

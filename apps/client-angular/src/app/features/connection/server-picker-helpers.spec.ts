@@ -1,0 +1,72 @@
+import { describe, expect, it } from 'vitest';
+import type { ServerDto_Serialize as ServerDto } from '../../core/api/bindings';
+import {
+  canConnect,
+  ctaText,
+  pairingText,
+  serverAddress,
+  serverAriaLabel,
+  sortServers,
+  trustWarning,
+} from './server-picker-helpers';
+
+function server(partial: Partial<ServerDto> & { id: string; name: string }): ServerDto {
+  return {
+    online: true,
+    paired: false,
+    pairing: 'pin',
+    trust: 'unpaired',
+    platform: 'windows',
+    addresses: ['192.168.1.10'],
+    port: 35465,
+    protocolVersion: 6,
+    fingerprintShort: 'aa:bb',
+    ...partial,
+  } as ServerDto;
+}
+
+describe('server picker helpers', () => {
+  it('sorts online PCs first, then by name', () => {
+    const sorted = sortServers([
+      server({ id: '3', name: 'Zeta', online: false }),
+      server({ id: '2', name: 'beta' }),
+      server({ id: '1', name: 'Alpha' }),
+    ]);
+    expect(sorted.map((entry) => entry.id)).toEqual(['1', '2', '3']);
+  });
+
+  it('blocks connect for fingerprint changes and conflicts with a warning', () => {
+    const changed = server({ id: '1', name: 'PC', trust: 'fingerprint_changed' });
+    expect(canConnect(changed)).toBe(false);
+    expect(trustWarning(changed)).toContain('fingerprint changed');
+
+    const conflict = server({ id: '2', name: 'PC', trust: 'conflict' });
+    expect(canConnect(conflict)).toBe(false);
+    expect(trustWarning(conflict)).toContain('Two devices');
+
+    expect(canConnect(server({ id: '3', name: 'PC', trust: 'paired', paired: true }))).toBe(true);
+    expect(trustWarning(server({ id: '3', name: 'PC' }))).toBeNull();
+  });
+
+  it('labels pairing state, address and CTA', () => {
+    const paired = server({ id: '1', name: 'PC', paired: true, trust: 'paired' });
+    expect(pairingText(paired)).toBe('Paired');
+    expect(serverAddress(paired)).toBe('192.168.1.10:35465');
+    expect(ctaText(paired)).toBe('Connect');
+    expect(serverAriaLabel(paired)).toBe('Connect to PC, paired');
+
+    const pin = server({ id: '2', name: 'PC' });
+    expect(pairingText(pin)).toBe('Not paired');
+    expect(ctaText(pin)).toBe('Pair');
+    expect(serverAriaLabel(pin)).toContain('not paired');
+
+    const disabled = server({ id: '3', name: 'PC', pairing: 'disabled' });
+    expect(pairingText(disabled)).toBe('No PIN required');
+    expect(ctaText(disabled)).toBe('Connect');
+
+    const offline = server({ id: '4', name: 'PC', online: false, addresses: [] });
+    expect(ctaText(offline)).toBeNull();
+    expect(serverAddress(offline)).toBe('unknown address');
+    expect(serverAriaLabel(offline)).toContain('Offline:');
+  });
+});

@@ -25,9 +25,7 @@ npm run test:ci      # Vitest unit/component tests
 npm run icons:generate  # regenerate static Lucide icon data
 ```
 
-## Phase 1 status (foundation)
-
-Implemented and verified:
+## Phase 1 — foundation (complete)
 
 - Angular 22 standalone bootstrap, explicit `provideZonelessChangeDetection()`,
   global error listeners + recoverable `AppErrorHandler` UI, lazy router with
@@ -43,13 +41,57 @@ Implemented and verified:
   from Lucide icon data for the 64 icons in use).
 - Core UI primitives: `PageFrame`, `StatusScreen`, `Banner`, `Spinner`, `Toast`,
   common control styles and design tokens.
-- Route skeleton for `/connect`, `/pair`, `/connecting`, `/deck`, `/settings`,
-  `/profiles` with lazy placeholders; boot/error/starting states are real.
-- Tests: store coalescing/stale-response/error/toast behavior, connection
-  routing, and app-shell error screens (15 tests).
 
-Not yet ported (next phases): real ServerPicker/Pairing/Connecting views, deck
-header/grid/key tiles/folders/feedback, Settings + keep-screen bridge, Profiles
-+ import/export, ProfileEditor, ActionBuilder, app picker, hotkey recorder,
-Android hardware-back bridge, Tauri/Android cutover. The React app remains the
-shipping UI until parity sign-off.
+## Phase 2 — connection, deck, settings (complete, validated on Windows + Android)
+
+- **Server picker** (`/connect`): discovery banners, sorted PC cards with
+  trust/online chips, connect, pairing labels, live PC rename (typed
+  FormControl), remove-pairing inline confirmation, incompatible services,
+  refresh/scan, Switch PC back control.
+- **Pairing** (`/pair`): 6-digit PIN entry via reactive FormControl with
+  numeric sanitization, submit/cancel, awaiting-approval steps, server/local
+  errors, autofocus, mobile layout.
+- **Connecting** (`/connecting`): connecting/authenticating/syncing/
+  reconnecting/error views, attempt + next-retry metadata, Back to PCs.
+- **Deck** (`/deck`): header (status dot, PC name, RTT, ping, settings,
+  disconnect), 5x5/5x8 dynamic grid, folder pages via URL query
+  (`/deck?folder=a&folder=b`) with reserved Back/Home cells, legacy key
+  relocation, key tiles with countdown/flash/toggle/running/unavailable states,
+  click/long-press/right-click editing, empty-key creation (now clickable),
+  offline/reconnecting/error banners, mobile compact header and landscape grid
+  reflow. Folder and route state survive page changes.
+- **Settings** (`/settings`): connection details (PC/status/address/server ID/
+  protocol), live rename (reactive FormControl), Switch PC, Current page + grid,
+  Profiles & layout link, Android keep-screen On/Off wired to
+  `StreamDeckNative` (persisted by MainActivity).
+- **Navigation**: state-driven redirects use `replaceUrl` (transient
+  connecting/pairing entries are not left in history); full-page close/back
+  uses router history; Escape backs on secondary routes. Android hardware back
+  now returns Settings -> deck, folder -> parent, and exits the app at the root
+  deck (validated on-device via Tauri/Wry WebView history).
+- Tests: **35 passed / 9 files** (store, navigation, app shell, deck view,
+  deck interactions/long-press/folder URL, server-picker helpers, pairing
+  submit/awaiting, native bridge).
+- Validation:
+  - Windows: Tauri dev window pointed at the Angular UI connected to the live
+    `anass PC` server; deck, folder/nested folder, Home, Settings and Back were
+    exercised end-to-end against real client state.
+  - Android (S25, wireless adb): Angular build installed via temporary Tauri
+    config; server discovery, connect, deck, folder open/back, Settings,
+    keep-screen On/Off, hardware back (Settings -> deck, folder -> root, root
+    -> app exit) verified. The signed React APK was then restored on the phone.
+- **Tauri CSP finding:** Angular runtime-injects component `<style>` tags.
+  Tauri's default CSP nonce injection into `style-src` makes the browser ignore
+  `'unsafe-inline'`, so component styles are blocked in production/Android.
+  The Angular build must set
+  `app.security.dangerousDisableAssetCspModification: ["style-src"]` (keep the
+  base CSP with `style-src 'self' 'unsafe-inline'`). Verified on Android;
+  required for the eventual Tauri cutover.
+- **Angular output path:** production build emits
+  `dist/streamdeck-angular/browser/`; Tauri `frontendDist` must point there.
+
+Not yet ported (Phase 3): real Profiles page (list/create/switch/delete/import/
+export), ProfileEditor, key editor, ActionBuilder, app picker, hotkey recorder.
+Deck long-press/empty-key currently routes to `/profiles?profile=…&slot=…&mode=…`
+as the editor intent; Phase 3 replaces that with `/profiles/:id/edit`. The React
+app remains the shipping UI until parity sign-off.

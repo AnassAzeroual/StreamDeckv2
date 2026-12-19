@@ -1,0 +1,206 @@
+import { describe, expect, it } from 'vitest';
+import type {
+  AppSnapshotDto_Serialize as AppSnapshot,
+  DeckDto_Serialize as DeckDto,
+  DeckKeyDto_Serialize as DeckKey,
+} from '../../core/api/bindings';
+import {
+  buildDeckView,
+  densityFor,
+  folderDisplayDeck,
+  iconSizeFor,
+  keyBadge,
+  tileAriaLabel,
+} from './deck-view';
+
+function key(partial: Partial<DeckKey> & { slot: number }): DeckKey {
+  return {
+    actionId: `action-${partial.slot}`,
+    label: `Key ${partial.slot}`,
+    icon: 'zap',
+    color: null,
+    executable: true,
+    unavailableReason: null,
+    active: false,
+    running: false,
+    pending: false,
+    feedback: null,
+    flash: null,
+    description: null,
+    countdownSeconds: null,
+    ...partial,
+  };
+}
+
+function deck(partial: Partial<DeckDto> = {}): DeckDto {
+  return {
+    serverId: 'srv-1',
+    profileId: 'main',
+    profileName: 'Main',
+    layout: { columns: 3, rows: 2 },
+    keys: [],
+    revision: 1,
+    connected: true,
+    ...partial,
+  };
+}
+
+function snapshot(partial: Partial<AppSnapshot> = {}): AppSnapshot {
+  return {
+    connection: {
+      phase: 'connected',
+      serverId: 'srv-1',
+      serverName: 'PC',
+      message: null,
+      attempt: 0,
+      reconnectInMs: null,
+      rttMs: 3,
+    },
+    pairing: { phase: 'idle', message: null, serverId: null, serverName: null },
+    profiles: [
+      { id: 'main', name: 'Main', layout: { columns: 3, rows: 2 }, keyCount: 1, active: true },
+      {
+        id: 'folder-1',
+        name: 'Tools',
+        layout: { columns: 3, rows: 3 },
+        keyCount: 2,
+        active: false,
+      },
+      { id: 'folder-2', name: 'Nested', layout: { columns: 2, rows: 2 }, keyCount: 0, active: false },
+    ],
+    profileDecks: [],
+    deck: deck({ keys: [key({ slot: 1, label: 'Open site' })] }),
+    ...partial,
+  } as unknown as AppSnapshot;
+}
+
+const folderDeck = deck({
+  profileId: 'folder-1',
+  profileName: 'Tools',
+  layout: { columns: 3, rows: 3 },
+  keys: [
+    key({ slot: 0, actionId: 'f0', label: 'First' }),
+    key({ slot: 8, actionId: 'f8', label: 'Last' }),
+  ],
+});
+
+describe('deck view', () => {
+  it('builds root cells, classes, aria labels and badges', () => {
+    const view = buildDeckView(
+      snapshot({
+        deck: deck({
+          keys: [
+            key({ slot: 0, label: 'On', feedback: 'toggle', active: true }),
+            key({
+              slot: 1,
+              label: 'Broken',
+              executable: false,
+              unavailableReason: 'not_on_server',
+              description: 'Missing',
+            }),
+            key({ slot: 3, flash: 'success', countdownSeconds: 4 }),
+          ],
+        }),
+      }),
+      [],
+    );
+
+    expect(view.folderId).toBeNull();
+    expect(view.backSlot).toBeNull();
+    expect(view.homeSlot).toBeNull();
+    expect(view.cells).toHaveLength(6);
+    const on = view.cells[0];
+    expect(on?.classes).toContain('key-active');
+    expect(on?.aria).toContain('on');
+    expect(on?.title).toBe('On');
+
+    const broken = view.cells[1];
+    expect(broken?.canRun).toBe(false);
+    expect(broken?.classes).toContain('key-unavailable');
+    expect(broken?.badge).toEqual({ text: 'Not on PC', kind: 'badge-unavailable' });
+    expect(broken?.title).toBe('This action is not configured on the connected PC.');
+
+    const countdown = view.cells[3];
+    expect(countdown?.aria).toContain('4 seconds remaining');
+    expect(countdown?.badge).toEqual({ text: 'Done', kind: 'badge-success' });
+    expect(view.cells[2]).toBeNull();
+  });
+
+  it('shifts folder keys after the reserved Back cell', () => {
+    const view = buildDeckView(
+      snapshot({ profileDecks: [folderDeck] }),
+      ['folder-1'],
+    );
+
+    expect(view.folderId).toBe('folder-1');
+    expect(view.folderProfileName).toBe('Tools');
+    expect(view.backSlot).toBe(0);
+    expect(view.homeSlot).toBeNull();
+    expect(view.columns).toBe(3);
+    expect(view.rows).toBe(3);
+    expect(view.deck?.keys.map((entry) => entry.slot).sort()).toEqual([1, 2]);
+    expect(view.cells[1]?.key.label).toBe('First');
+    expect(view.cells[2]?.key.label).toBe('Last');
+  });
+
+  it('reserves Back and Home at folder depth > 1', () => {
+    const nestedDeck = deck({
+      profileId: 'folder-2',
+      profileName: 'Nested',
+      layout: { columns: 3, rows: 2 },
+      keys: [key({ slot: 0, actionId: 'nested-0', label: 'Nested key' })],
+    });
+    const view = buildDeckView(
+      snapshot({ profileDecks: [folderDeck, nestedDeck] }),
+      ['folder-1', 'folder-2'],
+    );
+
+    expect(view.homeSlot).toBe(1);
+    expect(view.backSlot).toBe(0);
+    expect(view.deck?.keys.map((entry) => entry.slot).sort()).toEqual([2]);
+    expect(view.cells[2]?.key.label).toBe('Nested key');
+  });
+
+  it('reports a missing folder page without crashing', () => {
+    const view = buildDeckView(snapshot({ profileDecks: [] }), ['folder-1']);
+    expect(view.folderId).toBe('folder-1');
+    expect(view.folderMissing).toBe(true);
+    expect(view.deck).toBeNull();
+    expect(view.backSlot).toBe(0);
+  });
+
+  it('moves a legacy last-cell folder key to the first free display cell', () => {
+    const shifted = folderDisplayDeck(
+      deck({
+        layout: { columns: 2, rows: 2 },
+        keys: [key({ slot: 0 }), key({ slot: 3 })],
+      }),
+      1,
+    );
+    expect(shifted.keys.map((entry) => entry.slot).sort()).toEqual([1, 2]);
+  });
+
+  it('computes density and icon sizes at breakpoints', () => {
+    expect([15, 28, 40, 56].map(iconSizeFor)).toEqual([26, 21, 18, 15]);
+    expect(densityFor(15)).toBe('density-sm');
+    expect(densityFor(28)).toBe('density-md');
+    expect(densityFor(40)).toBe('density-lg');
+    expect(densityFor(56)).toBe('density-xl');
+  });
+
+  it('formats aria labels and badges for running/cancelled/unavailable keys', () => {
+    const running = key({
+      slot: 0,
+      label: 'Script',
+      actionId: 'a1',
+      running: true,
+      flash: 'cancelled',
+    });
+    expect(tileAriaLabel(running)).toContain('running');
+    expect(keyBadge(running)).toEqual({ text: 'Cancelled', kind: 'badge-cancelled' });
+    expect(keyBadge(key({ slot: 1, unavailableReason: 'disabled' }))).toEqual({
+      text: 'Disabled',
+      kind: 'badge-unavailable',
+    });
+  });
+});
