@@ -77,11 +77,13 @@ const DELETE_CONFIRM = 'delete-action';
 })
 export class ProfileEditorPage {
   readonly profileId = input.required<string>();
-  readonly slot = input<string | null>(null);
-  readonly mode = input<string | null>(null);
-  readonly depth = input<string | null>(null);
-  readonly confirm = input<string | null>(null);
-  readonly actionId = input<string | null>(null);
+  // Query parameters are absent (undefined) when not present in the URL; type
+  // them as nullable/undefined so optional checks are safe.
+  readonly slot = input<string | null | undefined>(null);
+  readonly mode = input<string | null | undefined>(null);
+  readonly depth = input<string | null | undefined>(null);
+  readonly confirm = input<string | null | undefined>(null);
+  readonly actionId = input<string | null | undefined>(null);
 
   protected readonly store = inject(ClientStore);
   protected readonly api = inject(ClientApi);
@@ -122,7 +124,7 @@ export class ProfileEditorPage {
 
   protected readonly folderDepth = computed(() => {
     const raw = this.depth();
-    const parsed = raw === null ? 0 : Number(raw);
+    const parsed = raw == null ? 0 : Number(raw);
     return Number.isFinite(parsed) ? Math.max(0, parsed) : 0;
   });
 
@@ -229,7 +231,7 @@ export class ProfileEditorPage {
 
   protected readonly focusSlotRaw = computed(() => {
     const raw = this.slot();
-    if (raw === null || raw.trim() === '') return null;
+    if (raw == null || raw.trim() === '') return null;
     const value = Number(raw);
     return Number.isFinite(value) ? Math.max(0, Math.floor(value)) : null;
   });
@@ -348,6 +350,7 @@ export class ProfileEditorPage {
     active: boolean;
   } | null = null;
   private suppressClick = false;
+  private allowLeave = false;
   private loadedProfileId: string | null = null;
 
   constructor() {
@@ -931,7 +934,7 @@ export class ProfileEditorPage {
       this.dirty.set(false);
       this.toasts.show('success', `Deleted “${action.name}”.`);
       if (closeAfter) {
-        if (this.depth() !== null && window.history.length > 2) {
+        if (this.depth() != null && window.history.length > 2) {
           this.location.historyGo(-2);
         } else {
           void this.router.navigateByUrl('/profiles');
@@ -961,7 +964,7 @@ export class ProfileEditorPage {
   }
 
   protected closeKeyEditor(): void {
-    if (this.depth() !== null && window.history.length > 1) {
+    if (this.depth() != null && window.history.length > 1) {
       this.location.back();
     } else {
       void this.router.navigate([], {
@@ -988,6 +991,8 @@ export class ProfileEditorPage {
 
   protected confirmDiscard(): void {
     this.pendingDiscard.set(false);
+    // The CanDeactivate guard must allow the navigation triggered below.
+    this.allowLeave = true;
     if (window.history.length > 1) {
       this.location.back();
     } else {
@@ -1006,6 +1011,7 @@ export class ProfileEditorPage {
   /** Called by the dirty CanDeactivate guard (including Android hardware back). */
   canDeactivate(): boolean {
     if (this.busy()) return false;
+    if (this.allowLeave) return true;
     if (this.dirty()) {
       this.pendingDiscard.set(true);
       return false;
