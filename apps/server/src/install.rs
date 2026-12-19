@@ -85,6 +85,16 @@ foreach ($p in @(
 Remove-Item -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\StreamDeckServer' -Recurse -Force
 "#;
 
+const STOP_INSTALLED_SERVER_PS: &str = r#"
+$ErrorActionPreference = 'SilentlyContinue'
+$selfPid = 0
+[void][int]::TryParse($env:SD_SELF_PID, [ref]$selfPid)
+Get-CimInstance Win32_Process -Filter "Name='streamdeck-server.exe'" | Where-Object { $_.ExecutablePath -eq $env:SD_TARGET -and $_.ProcessId -ne $selfPid } | ForEach-Object {
+  Stop-Process -Id $_.ProcessId -Force
+  Wait-Process -Id $_.ProcessId -Timeout 5 -ErrorAction SilentlyContinue
+}
+"#;
+
 const START_SERVER_PS: &str = r#"
 $ErrorActionPreference = 'Stop'
 Start-Process -FilePath $env:SD_TARGET -ArgumentList @('--config', $env:SD_CONFIG, '--data-dir', $env:SD_DATA) -WorkingDirectory $env:SD_WORK -WindowStyle Minimized
@@ -298,6 +308,19 @@ fn install_impl(config: &Path, data_dir: Option<&Path>, start: bool) -> Result<(
 
     // --- executable --------------------------------------------------------
     if !installed_self {
+        // An installed server may still be running from the destination exe
+        // (e.g. re-running the installer from a fresh download while the app is
+        // open). Stop that instance so the exe can be replaced; it is started
+        // again below.
+        if paths.exe.exists() {
+            let _ = run_powershell(
+                STOP_INSTALLED_SERVER_PS,
+                &[
+                    ("SD_TARGET", paths.exe.display().to_string()),
+                    ("SD_SELF_PID", std::process::id().to_string()),
+                ],
+            );
+        }
         match fs::copy(&current_exe, &paths.exe) {
             Ok(_) => println!("Installed server: {}", paths.exe.display()),
             Err(error) => {

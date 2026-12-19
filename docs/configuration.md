@@ -150,7 +150,10 @@ Behavior:
   (DisplayName `StreamDeck Server`, UninstallString `<exe> --uninstall`) so
   Windows Settings → Apps lists it and can uninstall it.
 - **Start now:** after installing, the server is launched minimized unless
-  `--no-start` is passed. If it is already running, it is not started twice.
+  `--no-start` is passed. If `--install` is run from the installed exe while it
+  is running, it is not started twice. If it is run from a fresh download while
+  an installed server is running, the old instance is stopped, the exe replaced
+  and the new build started (config/data are kept).
 - **Data migration:** `--data-dir` + `--config` are read from the invocation
   directory and copied only when the installed config/data do not exist yet.
   Re-running `--install` updates the program and shortcuts but **keeps** an

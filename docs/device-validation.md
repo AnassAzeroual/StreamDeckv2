@@ -1286,6 +1286,7 @@ open the edit page for that key in the same new interface.
     minimized at sign-in). Installed-apps registry entry
     `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\StreamDeckServer`
     with UninstallString `"…\streamdeck-server.exe" --uninstall`.
+  - Latest reinstall at 15:51:25 ran from the repo while the installed server was running: the old PID 26152 was stopped, the new build was copied, and PID 27204 started with the same config/data (upgrade path verified).
   - **Windows client** PID **24620** (`target\release\streamdeck-client.exe`,
     connected to the installed server; it reconnected automatically at
     15:48:11 after the reinstall). It was launched fresh, showed the picker with
@@ -1329,9 +1330,10 @@ through the release server exe and `Install-StreamDeck-Server.cmd`.
 | Startup shortcut simulation | Stopped installed server, launched `Startup\StreamDeck Server.lnk`: new server PID 8468 at 15:47:14, QUIC `0.0.0.0:41921`, mDNS `anass PC`, rev 100 loaded; Windows client auto-reconnected at 15:47:33. ✅ (Actual sign-out/sign-in across a reboot was not performed; the Startup shortcut and its WindowStyle were verified and launched directly.) |
 | Uninstall | Ran installed exe `--uninstall`: server stopped, Start Menu/Desktop/Startup shortcuts removed, HKCU Uninstall entry removed, `Server\` program dir removed, `data\` kept. ✅ |
 | Reinstall | Re-ran `--install`: config copied, existing data preserved, exe installed, shortcuts/registry recreated, server PID 26152 started at 15:47:58, client reconnected 15:48:11. ✅ |
+| Upgrade while running | Re-ran `--install` from the repo while installed PID 26152 was serving: the installer stopped the running installed server, replaced the exe, recreated shortcuts, and started PID 27204; config/data were kept (rev 100, mDNS `anass PC`). ✅ |
 | Pipe/background behavior | First build used `cmd start` and inherited stdout pipes, so `--install \| …` / background callers could hang. Switched to `Start-Process` (own minimized console, no pipe inheritance); verified `--install` returns cleanly and starts the server. ✅ |
 | Firewall | Existing inbound allow rules for `streamdeck-server.exe` (Private/Public) were present; per-user install intentionally does not create firewall rules (Windows prompts on first run). ✅ |
-| Release assets | v0.1.0 server exe replaced with the `--install` build (`SHA-256 fb2cccf4…fd5f`) and `Install-StreamDeck-Server.cmd` added (`4ab38d19…f1b6`); `SHA256SUMS.txt` updated; release notes/README/config docs updated. Client/APK/DMG unchanged. ✅ |
+| Release assets | v0.1.0 server exe replaced with the `--install` build (`SHA-256 0d6462e1…e68e`) and `Install-StreamDeck-Server.cmd` added (`4ab38d19…f1b6`); `SHA256SUMS.txt` updated; release notes/README/config docs updated. Client/APK/DMG unchanged. ✅ |
 
 Limitations / notes:
 - No installer framework (MSI/NSIS) is used: `--install` is an unsigned
@@ -1385,7 +1387,7 @@ Android APK verified:
 
 ```
 168df24e0f92ae6856a685b5b739c5c3d6f4c7d61cb6243cdd1262131324f555  StreamDeck-0.1.0-windows-x64-client.exe
-fb2cccf41493ddc64d7ad65224e4429224349c0976d7792464f1775bda47fd5f  StreamDeck-Server-0.1.0-windows-x64.exe
+0d6462e1000841d5c34dc9b35fdd8efe99046328762012ef24a3c3d01316e68e  StreamDeck-Server-0.1.0-windows-x64.exe
 7fb6ac22271c361aea209b2cd0853309063b71e0054d26624c6252563c80b27e  StreamDeck-0.1.0-android.apk
 4ab38d19650344ecc4dfc9dc75bd6a60776d9aab81e4f4c360f3e52cabbdf1b6  Install-StreamDeck-Server.cmd
 ```
