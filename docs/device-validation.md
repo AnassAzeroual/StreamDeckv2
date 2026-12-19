@@ -1296,9 +1296,10 @@ open the edit page for that key in the same new interface.
     S25 Ultra, connected to **anass PC** (Android session authenticated
     17:05:27); aligned mobile header verified on device (screenshot 66) and
     **keep-screen-on** validated (15 s timeout, awake after 22 s; normal timeout
-    resumed after Home). App left foreground; `screen_off_timeout` restored to
-    300000, `svc power stayon` false, lock screen enabled. Wireless debugging at
-    `192.168.1.53:37371`.
+    resumed after Home). App left foreground (Awake, `fl=81810180`);
+    `screen_off_timeout` restored to 300000, `svc power stayon` false, lock
+    screen enabled. Wireless debugging at `192.168.1.52:35465` at handoff (the
+    phone moved IP during testing; reconnected via adb mDNS).
   - **Starting/stopping:** Start Menu search **StreamDeck Server**, or sign out
     and back in (Startup shortcut). Stop with `Stop-Process -Name
     streamdeck-server` (or close its console). Uninstall via **Installed apps →
