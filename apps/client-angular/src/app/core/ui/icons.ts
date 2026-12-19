@@ -1,0 +1,98 @@
+// Protocol icon vocabulary (streamdeck-protocol `IconName`, kebab-case).
+// Labels and stable picker order stay in the UI; SVG data lives in the
+// generated Lucide registry (icon-nodes.generated.ts).
+
+export const ICON_NAMES = [
+  'command',
+  'mic',
+  'mic-off',
+  'record',
+  'stop',
+  'play',
+  'pause',
+  'skip-forward',
+  'skip-back',
+  'volume-up',
+  'volume-down',
+  'volume-mute',
+  'camera',
+  'monitor',
+  'terminal',
+  'file-text',
+  'folder',
+  'settings',
+  'power',
+  'refresh',
+  'scissors',
+  'save',
+  'send',
+  'link',
+  'keyboard',
+  'mouse',
+  'lightbulb',
+  'star',
+  'layout-grid',
+  'wrench',
+  'eye',
+  'eye-off',
+  'bell',
+  'music',
+  'clipboard',
+  'lock',
+  'unlock',
+  'alert-triangle',
+  'zap',
+  'globe',
+] as const;
+
+export type ProtocolIconName = (typeof ICON_NAMES)[number];
+
+const PROTOCOL_ICON_SET: ReadonlySet<string> = new Set(ICON_NAMES);
+
+export function isProtocolIconName(name: string): name is ProtocolIconName {
+  return PROTOCOL_ICON_SET.has(name);
+}
+
+/** Friendly labels for icon pickers. */
+export const ICON_LABELS: Readonly<Record<ProtocolIconName, string>> = {
+  command: 'Command',
+  mic: 'Microphone',
+  'mic-off': 'Muted mic',
+  record: 'Record',
+  stop: 'Stop',
+  play: 'Play',
+  pause: 'Pause',
+  'skip-forward': 'Next',
+  'skip-back': 'Previous',
+  'volume-up': 'Volume up',
+  'volume-down': 'Volume down',
+  'volume-mute': 'Mute',
+  camera: 'Camera',
+  monitor: 'Monitor',
+  terminal: 'Terminal',
+  'file-text': 'Document',
+  folder: 'Folder',
+  settings: 'Settings',
+  power: 'Power',
+  refresh: 'Refresh',
+  scissors: 'Cut / copy',
+  save: 'Save',
+  send: 'Send',
+  link: 'Link',
+  keyboard: 'Keyboard',
+  mouse: 'Mouse',
+  lightbulb: 'Light',
+  star: 'Star',
+  'layout-grid': 'Grid',
+  wrench: 'Tools',
+  eye: 'Visible',
+  'eye-off': 'Hidden',
+  bell: 'Alert',
+  music: 'Music',
+  clipboard: 'Clipboard',
+  lock: 'Lock',
+  unlock: 'Unlock',
+  'alert-triangle': 'Warning',
+  zap: 'Automation',
+  globe: 'Network / browser',
+};

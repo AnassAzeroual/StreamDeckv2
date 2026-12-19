@@ -1,0 +1,61 @@
+@if (errors.message(); as message) {
+  <app-status-screen
+    title="StreamDeck hit a UI error"
+    [detail]="message"
+    icon="circle-alert"
+    tone="error"
+    role="alert"
+  >
+    <p class="status-detail">
+      Your PC connection and saved pages are unaffected. Reload the app to continue.
+    </p>
+    <button type="button" class="primary-button" (click)="reload()">
+      <app-icon name="refresh-cw" [size]="16" /> Reload app
+    </button>
+  </app-status-screen>
+} @else if (!store.snapshot()) {
+  @if (store.bootError(); as message) {
+    <app-status-screen
+      title="StreamDeck could not start"
+      [detail]="message"
+      icon="circle-alert"
+      tone="error"
+      role="alert"
+    >
+      <div class="status-banner">
+        <app-banner kind="info">
+          Check that app storage is available, then retry. If this keeps happening, restart the app.
+        </app-banner>
+      </div>
+      <button type="button" class="primary-button" (click)="retryBoot()">
+        <app-icon name="refresh-cw" [size]="16" /> Retry
+      </button>
+    </app-status-screen>
+  } @else {
+    <app-status-screen
+      title="Starting StreamDeck…"
+      detail="Opening profiles and starting local discovery."
+      [loading]="true"
+      role="status"
+    />
+  }
+} @else {
+  <router-outlet />
+  <app-toast />
+
+  @if (store.liveUpdatesError() || store.syncError()) {
+    <div class="app-banners">
+      @if (store.liveUpdatesError(); as message) {
+        <app-banner kind="warning">{{ message }}</app-banner>
+      }
+      @if (store.syncError(); as message) {
+        <app-banner kind="warning">
+          Could not refresh: {{ message }}
+          <button bannerAction type="button" class="link-button" (click)="retrySync()">
+            Retry
+          </button>
+        </app-banner>
+      }
+    </div>
+  }
+}

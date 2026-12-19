@@ -1,7 +1,14 @@
 # Angular migration audit and plan
 
-Status: **planning / goal defined** — 2026-12-19. The React UI remains the working
-app until the Angular app reaches feature parity and is switched over in Tauri.
+Status: **Phase 1 (foundation) complete** — 2026-12-19. The React UI remains the
+working app until the Angular app reaches feature parity and is switched over in
+Tauri.
+
+> **Implementation note:** Angular 22 defaults to zoneless, but the app declares
+> `provideZonelessChangeDetection()` explicitly. Angular CLI 22.3.2 supports Node
+> `^22.22.3 || ^24.15.0 || >=26.0.0`; this machine's default Node 25.9 is not
+> supported, so `apps/client-angular/.nvmrc` pins **26.10.0** and builds/tests
+> were verified with Node 26.10.0 (npm 11.19.1).
 
 ## 1. Decision and target versions
 
@@ -283,7 +290,48 @@ React removed; Tauri/Android/macOS/Windows build artifacts verified.
 **Phase 5 — Sync.** Only when the user explicitly says **sync**: release assets,
 checksums, docs, push.
 
-## 6. Goal
+## 6. Progress log
+
+### Phase 1 — Foundation (complete, 2026-12-19)
+
+Location: [`apps/client-angular`](../apps/client-angular/README.md).
+
+Delivered:
+- Angular 22.3.4 workspace (CLI 22.3.2), strict TS + `strictTemplates`, Vitest
+  configured by the CLI, `.nvmrc` = Node 26.10.0, explicit
+  `provideZonelessChangeDetection()`.
+- `App` shell: boot/loading/error screens, recoverable UI error via custom
+  `ErrorHandler`, global sync/live-update banners, toast host, lazy
+  `router-outlet`, Escape-to-back on secondary routes, connection-state ->
+  route effect.
+- `core/api`: generated `bindings.ts` copied unchanged; `ClientApi` service
+  wrapping all commands with Result unwrapping and `ApiError`; `ClientEvents`
+  single canonical snapshot listener + feedback; import/export file-dialog
+  fallbacks preserved.
+- `core/state`: `ClientStore` signals (`snapshot`, `bootError`, `syncError`,
+  `liveUpdatesError`, computed connection/deck/profile selectors), 80 ms
+  coalesced event refresh, request-sequence stale-response guard, feedback
+  toasts; pure `navigation.ts` state->route helpers.
+- `core/ui`: generated static Lucide icon registry (64 icons) + `Icon`
+  component (no lucide React/Angular runtime), `PageFrame`, `StatusScreen`,
+  `Banner`, `Spinner`, `Toast`, design tokens and shared control base CSS.
+- Lazy routes `/connect`, `/pair`, `/connecting`, `/deck`, `/settings`,
+  `/profiles`, wildcard not-found, with `homeGuard`, `liveDeckGuard`,
+  `pairingGuard`, `connectingGuard`; paired/connecting placeholders already
+  call real cancel/disconnect/ping APIs.
+- Tests: **15 passed** (store coalescing, stale response, boot/silent errors,
+  feedback toasts, stop/unlisten; 7 navigation/guard-state cases; 3 app-shell
+  states). Production build: **278.85 kB initial** (76.46 kB transfer), lazy
+  feature chunks each ~1–2.5 kB. Headless Chrome smoke check confirmed the
+  boot-error screen renders correctly (browser has no Tauri `invoke`).
+- Tooling: `tools/generate-icons.mjs` (reads Lucide icon data from the React
+  install; will be made self-contained/retired at React removal).
+
+Next: Phase 2 — real ServerPicker/Pairing/Connecting, Deck (header, grid,
+folders, key feedback/countdown, landscape reflow), Settings (rename, Switch PC,
+Profiles link, Android keep-screen bridge) and hardware-back bridge.
+
+## 7. Goal
 
 A persisted session goal drives this migration: replace every React page and
 component with Angular 22.3.4 best-practice implementations (standalone,

@@ -1,0 +1,78 @@
+// Root shell: boot/error screens, routed pages, global banners, toasts, and
+// connection-state -> route synchronization. Feature pages are lazy routes.
+
+import {
+  ChangeDetectionStrategy,
+  Component,
+  HostListener,
+  effect,
+  inject,
+} from '@angular/core';
+import { Location } from '@angular/common';
+import { Router, RouterOutlet } from '@angular/router';
+import { Banner } from './core/ui/banner';
+import { Icon } from './core/ui/icon';
+import { StatusScreen } from './core/ui/status-screen';
+import { ToastMessageView } from './core/ui/toast-message';
+import { UiErrorService } from './core/ui/ui-error';
+import { ClientStore } from './core/state/client-store';
+import { isRootRoute, syncTargetFor } from './core/state/navigation';
+
+@Component({
+  selector: 'app-root',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [RouterOutlet, ToastMessageView, StatusScreen, Banner, Icon],
+  templateUrl: './app.html',
+  styleUrl: './app.css',
+})
+export class App {
+  protected readonly store = inject(ClientStore);
+  protected readonly errors = inject(UiErrorService);
+  private readonly router = inject(Router);
+  private readonly location = inject(Location);
+
+  constructor() {
+    // State changes (disconnect, pairing, reconnect) invalidate the current
+    // route. The effect runs in the zoneless app and only navigates when the
+    // path is incompatible with the snapshot.
+    effect(() => this.syncRoute());
+  }
+
+  protected retryBoot(): void {
+    void this.store.refresh(false);
+  }
+
+  protected retrySync(): void {
+    void this.store.refresh(true);
+  }
+
+  protected reload(): void {
+    window.location.reload();
+  }
+
+  @HostListener('document:keydown.escape', ['$event'])
+  protected onEscape(event: Event): void {
+    if (
+      !(event instanceof KeyboardEvent) ||
+      event.defaultPrevented ||
+      this.errors.message() !== null ||
+      this.store.snapshot() === null ||
+      isRootRoute(this.router.url)
+    ) {
+      return;
+    }
+    event.preventDefault();
+    this.location.back();
+  }
+
+  private syncRoute(): void {
+    if (this.errors.message() !== null) return;
+    const snapshot = this.store.snapshot();
+    if (snapshot === null) return;
+    const path = this.router.url.split('?')[0] ?? '';
+    const target = syncTargetFor(snapshot, path);
+    if (target !== null && target !== path) {
+      void this.router.navigateByUrl(target);
+    }
+  }
+}

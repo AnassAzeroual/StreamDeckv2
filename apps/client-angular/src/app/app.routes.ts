@@ -1,0 +1,66 @@
+import type { Routes } from '@angular/router';
+import {
+  connectingGuard,
+  homeGuard,
+  liveDeckGuard,
+  pairingGuard,
+} from './core/guards/connection-guards';
+
+// Feature routes are lazily loaded so the initial deck/connect screen does not
+// ship the editor, pickers and settings code. Pages that require a live deck are
+// guarded; connection-state changes are also synchronized by the app shell.
+export const routes: Routes = [
+  {
+    path: '',
+    pathMatch: 'full',
+    canActivate: [homeGuard],
+    children: [],
+  },
+  {
+    path: 'connect',
+    title: 'Choose a PC — StreamDeck',
+    loadComponent: () =>
+      import('./features/connection/connect-page').then((m) => m.ConnectPage),
+  },
+  {
+    path: 'pair',
+    title: 'Pair — StreamDeck',
+    canActivate: [pairingGuard],
+    loadComponent: () =>
+      import('./features/connection/pairing-page').then((m) => m.PairingPage),
+  },
+  {
+    path: 'connecting',
+    title: 'Connecting — StreamDeck',
+    canActivate: [connectingGuard],
+    loadComponent: () =>
+      import('./features/connection/connecting-page').then((m) => m.ConnectingPage),
+  },
+  {
+    path: 'deck',
+    title: 'Deck — StreamDeck',
+    canActivate: [liveDeckGuard],
+    loadComponent: () =>
+      import('./features/deck/deck-page').then((m) => m.DeckPage),
+  },
+  {
+    path: 'settings',
+    title: 'Settings — StreamDeck',
+    canActivate: [liveDeckGuard],
+    loadComponent: () =>
+      import('./features/settings/settings-page').then((m) => m.SettingsPage),
+  },
+  {
+    path: 'profiles',
+    title: 'Profiles — StreamDeck',
+    canActivate: [liveDeckGuard],
+    loadComponent: () =>
+      import('./features/profiles/profiles-page').then((m) => m.ProfilesPage),
+  },
+  {
+    path: '**',
+    title: 'Not found — StreamDeck',
+    loadComponent: () =>
+      import('./features/not-found-page').then((m) => m.NotFoundPage),
+  },
+];

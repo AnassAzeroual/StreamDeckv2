@@ -1,0 +1,111 @@
+// Full-page shell for routed pages (settings, profiles, editor, pickers).
+// Navigation is router-driven; the close output is wired by each page to a
+// route/back action so hardware and browser back behave consistently.
+
+import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { Icon } from './icon';
+
+@Component({
+  selector: 'app-page-frame',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [Icon],
+  template: `
+    <div class="page-screen">
+      <header class="page-header">
+        <div class="page-heading">
+          <h1>{{ title() }}</h1>
+          @if (subtitle()) {
+            <p class="page-subtitle">{{ subtitle() }}</p>
+          }
+        </div>
+        <button
+          type="button"
+          class="icon-button page-close"
+          (click)="close.emit()"
+          aria-label="Close page"
+        >
+          <app-icon name="x" [size]="20" />
+        </button>
+      </header>
+      <div class="page-body">
+        <ng-content />
+      </div>
+    </div>
+  `,
+  styles: `
+    :host {
+      display: block;
+      height: 100dvh;
+      min-height: 0;
+    }
+
+    .page-screen {
+      height: 100%;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg);
+      color: var(--text);
+    }
+
+    .page-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 14px;
+      padding: calc(18px + var(--safe-top)) calc(20px + var(--safe-right)) 14px
+        calc(20px + var(--safe-left));
+      border-bottom: 1px solid var(--border);
+      background: rgba(7, 11, 20, 0.94);
+      flex: 0 0 auto;
+    }
+
+    .page-heading {
+      min-width: 0;
+    }
+
+    h1 {
+      font-size: clamp(1.25rem, 4vw, 1.6rem);
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      overflow-wrap: anywhere;
+    }
+
+    .page-subtitle {
+      margin-top: 3px;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .page-close {
+      flex: 0 0 auto;
+    }
+
+    .page-body {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 18px calc(20px + var(--safe-right)) calc(24px + var(--safe-bottom))
+        calc(20px + var(--safe-left));
+      -webkit-overflow-scrolling: touch;
+    }
+
+    @media (max-width: 560px) {
+      .page-header {
+        padding-top: calc(14px + var(--safe-top));
+        padding-left: calc(14px + var(--safe-left));
+        padding-right: calc(14px + var(--safe-right));
+      }
+
+      .page-body {
+        padding-left: calc(14px + var(--safe-left));
+        padding-right: calc(14px + var(--safe-right));
+      }
+    }
+  `,
+})
+export class PageFrame {
+  readonly title = input.required<string>();
+  readonly subtitle = input<string | null>(null);
+  readonly close = output<void>();
+}

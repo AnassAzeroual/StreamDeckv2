@@ -1,0 +1,175 @@
+import { TestBed } from '@angular/core/testing';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { AppSnapshotDto_Serialize as AppSnapshot } from '../api/bindings';
+import { ClientApi, type FeedbackPayload } from '../api/client-api';
+import { ClientEvents } from '../api/event-bridge';
+import { ToastService } from '../ui/toast';
+import { ClientStore, EVENT_REFRESH_DELAY_MS } from './client-store';
+
+function connected(name = 'PC'): AppSnapshot {
+  return {
+    connection: {
+      phase: 'connected',
+      serverId: 'srv-1',
+      serverName: name,
+      message: null,
+      attempt: 0,
+      reconnectInMs: null,
+      rttMs: 4,
+    },
+    pairing: { phase: 'idle', message: null, serverId: null, serverName: null },
+    deck: {
+      serverId: 'srv-1',
+      profileId: 'p1',
+      profileName: 'Main',
+      layout: { columns: 5, rows: 3 },
+      keys: [],
+      revision: 1,
+      connected: true,
+    },
+  } as unknown as AppSnapshot;
+}
+
+function disconnected(): AppSnapshot {
+  return {
+    connection: {
+      phase: 'disconnected',
+      serverId: null,
+      serverName: null,
+      message: null,
+      attempt: 0,
+      reconnectInMs: null,
+      rttMs: null,
+    },
+    pairing: { phase: 'idle', message: null, serverId: null, serverName: null },
+    deck: null,
+  } as unknown as AppSnapshot;
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((res) => {
+    resolve = res;
+  });
+  return { promise, resolve };
+}
+
+describe('ClientStore', () => {
+  let api: { getAppSnapshot: ReturnType<typeof vi.fn> };
+  let events: { subscribe: ReturnType<typeof vi.fn> };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    api = { getAppSnapshot: vi.fn() };
+    events = { subscribe: vi.fn().mockResolvedValue(() => undefined) };
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: ClientApi, useValue: api },
+        { provide: ClientEvents, useValue: events },
+      ],
+    });
+  });
+
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    vi.useRealTimers();
+  });
+
+  it('coalesces event bursts into one snapshot refresh', async () => {
+    api.getAppSnapshot.mockResolvedValue(connected());
+    const store = TestBed.inject(ClientStore);
+
+    await store.start();
+    expect(api.getAppSnapshot).toHaveBeenCalledTimes(1);
+    expect(store.isConnected()).toBe(true);
+    expect(store.serverName()).toBe('PC');
+
+    api.getAppSnapshot.mockClear();
+    store.scheduleRefresh();
+    store.scheduleRefresh();
+    store.scheduleRefresh();
+    expect(api.getAppSnapshot).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(EVENT_REFRESH_DELAY_MS);
+    expect(api.getAppSnapshot).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(EVENT_REFRESH_DELAY_MS);
+    expect(api.getAppSnapshot).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores an older snapshot that resolves after a newer request', async () => {
+    const first = deferred<AppSnapshot>();
+    const second = deferred<AppSnapshot>();
+    api.getAppSnapshot
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise);
+    const store = TestBed.inject(ClientStore);
+
+    const older = store.refresh(true);
+    const newer = store.refresh(true);
+
+    second.resolve(connected('New PC'));
+    await newer;
+    expect(store.serverName()).toBe('New PC');
+
+    first.resolve(connected('Old PC'));
+    await older;
+    expect(store.serverName()).toBe('New PC');
+  });
+
+  it('surfaces boot errors, silent sync errors, and clears them on success', async () => {
+    api.getAppSnapshot.mockRejectedValueOnce(new Error('storage unavailable'));
+    const store = TestBed.inject(ClientStore);
+
+    await store.refresh(false);
+    expect(store.bootError()).toBe('storage unavailable');
+    expect(store.snapshot()).toBeNull();
+
+    api.getAppSnapshot.mockResolvedValueOnce(connected());
+    await store.refresh(false);
+    expect(store.bootError()).toBeNull();
+    expect(store.snapshot()).not.toBeNull();
+
+    api.getAppSnapshot.mockRejectedValueOnce(new Error('transport lost'));
+    await store.refresh(true);
+    expect(store.syncError()).toBe('transport lost');
+    expect(store.bootError()).toBeNull();
+
+    api.getAppSnapshot.mockResolvedValueOnce(connected());
+    await store.refresh(true);
+    expect(store.syncError()).toBeNull();
+  });
+
+  it('maps action feedback to toast messages', async () => {
+    api.getAppSnapshot.mockResolvedValue(connected());
+    let feedback: ((payload: FeedbackPayload) => void) | undefined;
+    events.subscribe.mockImplementation(
+      async (_onChange: () => void, onFeedback: (payload: FeedbackPayload) => void) => {
+        feedback = onFeedback;
+        return () => undefined;
+      },
+    );
+    const store = TestBed.inject(ClientStore);
+    const toasts = TestBed.inject(ToastService);
+    await store.start();
+
+    feedback?.({ actionId: 'a1', outcome: { status: 'failed', message: 'boom' }, durationMs: 2 });
+    expect(toasts.toast()).toMatchObject({ kind: 'error', text: 'boom' });
+
+    feedback?.({ actionId: 'a1', outcome: { status: 'succeeded' }, durationMs: 2 });
+    expect(toasts.toast()).toMatchObject({ kind: 'success', text: 'Action completed.' });
+
+    feedback?.({ actionId: 'a1', outcome: { status: 'cancelled' }, durationMs: 2 });
+    expect(toasts.toast()).toMatchObject({ kind: 'info', text: 'Action cancelled.' });
+  });
+
+  it('stops delivering events after stop()', async () => {
+    api.getAppSnapshot.mockResolvedValueOnce(disconnected());
+    const unlisten = vi.fn();
+    events.subscribe.mockResolvedValue(unlisten);
+    const store = TestBed.inject(ClientStore);
+    await store.start();
+    store.stop();
+    expect(unlisten).toHaveBeenCalledTimes(1);
+  });
+});

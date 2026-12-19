@@ -1,0 +1,97 @@
+import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { Icon } from './icon';
+import { Spinner } from './spinner';
+
+export type StatusTone = 'default' | 'accent' | 'error';
+
+@Component({
+  selector: 'app-status-screen',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [Icon, Spinner],
+  template: `
+    <div class="status-screen" [attr.role]="role()" [attr.aria-busy]="loading() ? 'true' : null">
+      <div
+        class="status-icon"
+        [class.status-icon-accent]="tone() === 'accent'"
+        [class.status-icon-error]="tone() === 'error'"
+        aria-hidden="true"
+      >
+        @if (loading()) {
+          <app-spinner [size]="34" />
+        } @else if (icon()) {
+          <app-icon [name]="icon()!" [size]="34" />
+        }
+      </div>
+      <h1>{{ title() }}</h1>
+      @if (detail()) {
+        <p class="status-detail">{{ detail() }}</p>
+      }
+      <ng-content />
+    </div>
+  `,
+  styles: `
+    :host {
+      display: block;
+    }
+
+    .status-screen {
+      min-height: 100dvh;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 13px;
+      text-align: center;
+      padding: calc(28px + var(--safe-top)) calc(22px + var(--safe-right))
+        calc(28px + var(--safe-bottom)) calc(22px + var(--safe-left));
+      max-width: 620px;
+      margin: 0 auto;
+    }
+
+    h1 {
+      font-size: clamp(1.35rem, 4.4vw, 1.8rem);
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .status-detail {
+      color: var(--muted);
+      font-size: 0.96rem;
+      line-height: 1.55;
+      max-width: 480px;
+    }
+
+    .status-icon {
+      width: 74px;
+      height: 74px;
+      border-radius: 24px;
+      display: grid;
+      place-items: center;
+      background: rgba(148, 163, 184, 0.08);
+      border: 1px solid var(--border);
+      color: var(--accent);
+      box-shadow: var(--shadow);
+    }
+
+    .status-icon-accent {
+      background: radial-gradient(circle at 30% 25%, rgba(56, 189, 248, 0.32), rgba(14, 165, 233, 0.08));
+      border-color: rgba(56, 189, 248, 0.4);
+    }
+
+    .status-icon-error {
+      color: #fca5a5;
+      background: rgba(239, 68, 68, 0.12);
+      border-color: rgba(239, 68, 68, 0.4);
+    }
+
+  `,
+})
+export class StatusScreen {
+  readonly title = input.required<string>();
+  readonly detail = input<string | null>(null);
+  readonly icon = input<string | null>(null);
+  readonly tone = input<StatusTone>('default');
+  readonly loading = input(false);
+  readonly role = input<'status' | 'alert' | null>('status');
+}

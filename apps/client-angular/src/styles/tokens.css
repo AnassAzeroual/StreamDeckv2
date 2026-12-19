@@ -1,0 +1,28 @@
+/* StreamDeck v2 — design tokens (dark, touch-first). */
+
+:root {
+  color-scheme: dark;
+  --bg: #070b14;
+  --bg-elevated: #0b1220;
+  --panel: #0e1628;
+  --panel-2: #121c31;
+  --border: #1e2a44;
+  --border-strong: #2b3a5c;
+  --text: #e8eefb;
+  --muted: #93a1bd;
+  --faint: #64748b;
+  --accent: #38bdf8;
+  --accent-strong: #0ea5e9;
+  --success: #22c55e;
+  --danger: #ef4444;
+  --warning: #f59e0b;
+  --violet: #a855f7;
+  --radius: 16px;
+  --radius-sm: 10px;
+  --shadow: 0 18px 50px -20px rgba(0, 0, 0, 0.8);
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, 'Roboto', 'Helvetica Neue', sans-serif;
+}
