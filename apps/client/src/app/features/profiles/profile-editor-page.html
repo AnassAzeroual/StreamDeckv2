@@ -65,7 +65,7 @@
   <app-page-frame
     [title]="effectiveKeyMode() === 'chooser' ? 'New key' : 'Edit key'"
     [subtitle]="'Slot ' + (effectiveFocusSlot() + 1)"
-    (close)="closeKeyEditor()"
+    (close)="requestCloseKeyEditor()"
   >
     <div class="key-editor-page" data-testid="key-editor">
       @if (error(); as message) {
@@ -74,6 +74,55 @@
 
       @if (effectiveKeyMode() === 'chooser') {
         <div class="action-chooser" data-testid="action-chooser">
+          @if (systemActions().length > 0) {
+            <section class="action-chooser-section" data-testid="chooser-section-os">
+              <button
+                type="button"
+                class="action-chooser-toggle"
+                data-testid="chooser-toggle-os"
+                aria-controls="chooser-os"
+                [attr.aria-expanded]="!isCollapsed('os')"
+                (click)="toggleSection('os')"
+              >
+                <app-icon
+                  [name]="isCollapsed('os') ? 'chevron-right' : 'chevron-down'"
+                  [size]="15"
+                />
+                <span class="action-chooser-title">OS actions</span>
+                <span class="action-chooser-count">{{ systemActions().length }}</span>
+              </button>
+              @if (!isCollapsed('os')) {
+                <div class="action-chooser-section-body" id="chooser-os">
+                  <div class="action-chooser-grid">
+                    @for (action of systemActions(); track action.id) {
+                      <button
+                        type="button"
+                        class="action-card system-action-card"
+                        [attr.data-testid]="'use-system-action-' + action.id"
+                        [title]="action.description ?? action.name"
+                        [disabled]="!catalog() || busy()"
+                        (click)="chooseSystemAction(action)"
+                      >
+                        <span
+                          class="action-card-icon"
+                          aria-hidden="true"
+                          [style.color]="systemActionColor(action)"
+                        >
+                          <app-icon [name]="action.icon" [size]="20" />
+                        </span>
+                        <span class="action-card-label">{{ action.name }}</span>
+                      </button>
+                    }
+                  </div>
+                  <p class="action-chooser-note os-actions-note">
+                    Creates a Launch key for the connected PC's OS. Nothing runs until you press
+                    the key.
+                  </p>
+                </div>
+              }
+            </section>
+          }
+
           <section class="action-chooser-section" data-testid="chooser-section-apps">
             <button
               type="button"
@@ -423,7 +472,7 @@
       }
 
       <div class="dialog-actions editor-footer">
-        <button type="button" class="ghost-button" [disabled]="busy()" (click)="closeKeyEditor()">
+        <button type="button" class="ghost-button" [disabled]="busy()" (click)="requestCloseKeyEditor()">
           Cancel
         </button>
         @if (effectiveKeyMode() === 'edit') {

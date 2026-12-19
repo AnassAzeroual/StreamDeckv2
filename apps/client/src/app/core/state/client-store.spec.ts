@@ -101,6 +101,26 @@ describe('ClientStore', () => {
     expect(api.getAppSnapshot).toHaveBeenCalledTimes(1);
   });
 
+  it('exposes OS actions advertised by the server snapshot', async () => {
+    const withOsActions = connected();
+    (withOsActions as { systemActions: unknown[] }).systemActions = [
+      {
+        id: 'os.shutdown',
+        name: 'Shut down',
+        description: 'Shut down this PC',
+        icon: 'power',
+        target: 'shutdown.exe',
+        args: ['/s', '/t', '0'],
+      },
+    ];
+    api.getAppSnapshot.mockResolvedValue(withOsActions);
+    const store = TestBed.inject(ClientStore);
+
+    await store.start();
+    expect(store.systemActions()).toHaveLength(1);
+    expect(store.systemActions()[0]?.name).toBe('Shut down');
+  });
+
   it('loads application icons separately from snapshots and caches them per app set', async () => {
     const withApps = connected();
     (withApps as { applications: unknown[] }).applications = [

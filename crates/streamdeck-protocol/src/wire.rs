@@ -34,7 +34,7 @@ use thiserror::Error;
 use crate::{
     action::{
         ActionCatalog, ActionState, ExecutionOutcome, InstalledApplication, MAX_ACTIONS_IN_CATALOG,
-        StateSnapshot,
+        StateSnapshot, SystemActionDescriptor,
     },
     deck::CustomAction,
     discovery::{ClientPlatform, PairingMode, ServerPlatform},
@@ -425,6 +425,11 @@ pub enum ServerReply {
         /// optional: older servers omit it, older clients ignore it.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         applications: Vec<InstalledApplication>,
+        /// OS-level actions offered by the connected PC (shutdown, sleep, ...).
+        /// Additive and optional: the server sends the list for its own OS;
+        /// older servers omit it and older clients ignore it.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        system_actions: Vec<SystemActionDescriptor>,
     },
     /// A shared profile operation was accepted. `state` is the authoritative
     /// state after the operation; `added`/`replaced` are non-zero only for
@@ -842,6 +847,14 @@ mod tests {
                     path: r"C:\Windows\notepad.exe".to_owned(),
                     args: Vec::new(),
                     icon: None,
+                }],
+                system_actions: vec![SystemActionDescriptor {
+                    id: "os.shutdown".to_owned(),
+                    name: "Shut down".to_owned(),
+                    description: Some("Shut down the PC".to_owned()),
+                    icon: crate::IconName::Power,
+                    target: "shutdown.exe".to_owned(),
+                    args: vec!["/s".to_owned(), "/t".to_owned(), "0".to_owned()],
                 }],
             },
         };

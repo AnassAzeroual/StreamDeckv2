@@ -183,7 +183,7 @@ describe('DeckPage', () => {
       tile.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', bubbles: true }));
       await vi.advanceTimersByTimeAsync(600);
       expect(navigate).toHaveBeenCalledWith(['/profiles', 'main', 'edit'], {
-        queryParams: { slot: 0, mode: 'edit', depth: 0 },
+        queryParams: { slot: 0, mode: 'edit', depth: 0, folder: [] },
       });
     } finally {
       vi.useRealTimers();

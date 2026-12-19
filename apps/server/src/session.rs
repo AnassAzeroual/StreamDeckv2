@@ -676,6 +676,7 @@ async fn run_authenticated(
     // OS scan is slow (or a cold PowerShell startup), the old session stays
     // connected until the new one is actually ready to receive HelloAccepted.
     let applications = crate::apps::installed_applications_async().await;
+    let system_actions = crate::system_actions::system_actions();
 
     // Subscribe and take the snapshot in one engine step so the snapshot
     // precedes every event delivered on `events` and includes every mutation
@@ -727,6 +728,7 @@ async fn run_authenticated(
             catalog: ctx.engine.catalog(),
             profiles: profile_state,
             applications,
+            system_actions,
         },
     };
     if let Err(error) = write_frame(send, &hello_reply).await {

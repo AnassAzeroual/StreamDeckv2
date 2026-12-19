@@ -47,6 +47,7 @@ pub mod script_console;
 pub mod server_identity;
 pub mod session;
 pub mod system;
+pub mod system_actions;
 
 use std::fmt;
 

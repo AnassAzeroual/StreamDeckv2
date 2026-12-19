@@ -151,6 +151,40 @@ pub struct InstalledApplication {
     pub icon: Option<String>,
 }
 
+/// Maximum system/OS actions a server may advertise in one `HelloAccepted`.
+pub const MAX_SYSTEM_ACTIONS: usize = 16;
+
+/// Maximum characters of a system action's display name.
+pub const MAX_SYSTEM_ACTION_NAME_CHARS: usize = 40;
+
+/// Maximum characters of a system action's description.
+pub const MAX_SYSTEM_ACTION_DESCRIPTION_CHARS: usize = 160;
+
+/// One OS-level action the server offers for the current platform.
+///
+/// Additive to `HelloAccepted` (optional/defaulted field) so older peers remain
+/// compatible. The server chooses the list per OS (Windows, macOS, Linux) and
+/// clients render it as a chooser category; selecting one creates a Launch
+/// custom action from `target`/`args`, which the server re-validates. Nothing is
+/// executed until the user presses the bound key.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SystemActionDescriptor {
+    /// Stable identifier, e.g. `os.shutdown`.
+    pub id: String,
+    /// Short display name, e.g. `Shut down`.
+    pub name: String,
+    /// Optional explanation/tooltip.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    /// Icon from the shared protocol vocabulary.
+    pub icon: IconName,
+    /// Executable/launch target (e.g. `shutdown.exe`, `systemctl`, `osascript`).
+    pub target: String,
+    /// Fixed launch arguments.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub args: Vec<String>,
+}
+
 /// One action's active wait/countdown at snapshot time (v4).
 ///
 /// Countdowns are transient UI timing state, separate from `StateRevision`.

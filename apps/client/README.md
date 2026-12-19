@@ -12,7 +12,7 @@ protocol, Tauri commands/events and Android native bridge are unchanged.
 ## Toolchain
 
 - Angular **22.3.4** / CLI **22.3.2**, TypeScript **6.0.x**, Vitest.
-- Node **26.10.0** (`.nvmrc`; run `nvm use`) or a supported Node ÃƒÂ¢Ã¢â‚¬Â°Ã‚Â¥24.15.
+- Node **26.10.0** (`.nvmrc`; run `nvm use`) or a supported Node ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â°Ãƒâ€šÃ‚Â¥24.15.
   Angular 22 does not officially support Node 25; use 24.15+ or 26+.
 - Tauri **2.13.1**, `@tauri-apps/api` 2.13.0, dialog 2.9.0, fs 2.8.0.
 - Icons: static Lucide icon data vendored in `tools/icon-source.json` (ISC);
@@ -72,7 +72,7 @@ Key practices:
 - Full-page routed UI (no popups): connection pages, deck, settings, profiles,
   import/export, delete confirmation, editor, focus key editor via query
   `?slot=N&mode=edit|chooser`; Android hardware back follows WebView history
-  (Settings ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ deck, folder ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ parent, root deck ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ exit). State-driven redirects
+  (Settings ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ deck, folder ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ parent, root deck ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ exit). State-driven redirects
   use `replaceUrl` so transient states never pollute history.
 - Folder navigation is URL query (`/deck?folder=a&folder=b`).
 - **Key chooser (add/edit key)** lists the PC's installed applications
@@ -80,7 +80,7 @@ Key practices:
   Menu/UWP, macOS `/Applications` + `/System/Applications` + `~/Applications`,
   Linux `.desktop`) in an **Installed apps** category: a searchable launcher
   grid (name match, also path/args) with **real app icons extracted by the
-  server's OS** (64×64 PNG data URLs), full app names wrapping instead of
+  server's OS** (64Ã—64 PNG data URLs), full app names wrapping instead of
   truncated paths, and a result count. Selecting an app creates a ready-to-save
   Launch action (name/path/args prefilled) and opens the key editor. Every
   chooser category is collapsible; headers pin flush to the top of the page body
@@ -90,16 +90,27 @@ Key practices:
   `icon` data URL per application in `hello_accepted` (bounded and additive;
   protocol stays v6). Icons are **not** in `AppSnapshot`, so event-driven
   refreshes stay small; `get_application_icons` fetches them once per app set,
-  and `ClientStore` caches the `path`/`args` → icon map. Missing or malformed
+  and `ClientStore` caches the `path`/`args` â†’ icon map. Missing or malformed
   icons fall back to deterministic coloured monogram tiles. Windows extracts
   shell icons (including packaged apps) via a PowerShell/C# helper; macOS uses
   a best-effort AppKit batch (not locally validated); Linux currently reports no
   icons.
+- **OS actions category:** the server sends platform-appropriate OS actions in
+  `hello_accepted.system_actions` (Windows: Lock, Sleep, Sign out, Restart,
+  Shut down; macOS: Lock, Sleep, Log out, Restart, Shut down; Linux: Lock, Sleep,
+  Restart, Shut down). The chooser renders them first, collapsible and sticky
+  like every other category; choosing one creates an editable Launch action from
+  the server's target/args. Nothing executes until the bound key is pressed.
+  Older servers omit the list and the category is hidden.
 - Editor dirty state is protected by a `CanDeactivate` guard + full-page discard
   confirmation; delete action uses a back-dismissable `?confirm=delete-action`
-  query.
+  query. Closing the key editor while dirty prompts first (no history pop);
+  discard from X/Cancel returns via history, while a guard-blocked hardware back
+  navigates explicitly to `/deck` (preserving the folder query) or `/profiles`.
+  This avoids a WebView quirk where `history.back()` after a canceled popstate
+  did nothing.
 - Component-scoped styles plus shared tokens/base controls; responsive mobile
-  header, safe areas, landscape CÃƒÆ’Ã¢â‚¬â€RÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢RÃƒÆ’Ã¢â‚¬â€C deck reflow, keep-screen bridge.
+  header, safe areas, landscape CÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬ÂRÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢RÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬ÂC deck reflow, keep-screen bridge.
 
 ## Tauri/WebView gotchas
 
@@ -116,7 +127,7 @@ Key practices:
 
 ## Tests and validation
 
-- **69 tests / 17 files** (`npm run test:ci`): store coalescing/stale responses,
+- **73 tests / 17 files** (`npm run test:ci`): store coalescing/stale responses,
   navigation state, app shell, deck view/interactions/folder URL, server-picker
   helpers, pairing, native bridge, profiles create/activate/edit/delete,
   application picker, hotkey capture/recorder, action model/ActionBuilder,
@@ -127,6 +138,7 @@ Key practices:
   profiles/import/export, key editor, ActionBuilder, dirty guard, delete-action
   confirmation, hardware back, and external action execution. See the migration
   audit for the detailed log.
+
 
 
 

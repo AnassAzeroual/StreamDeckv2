@@ -1000,8 +1000,10 @@ export class DeckPage {
       this.toasts.show('error', 'Choose or create a profile before editing keys.');
       return;
     }
+    // `folder` lets the key editor return to the same folder view after a
+    // dirty-guard discard (explicit navigation fallback).
     void this.router.navigate(['/profiles', target, 'edit'], {
-      queryParams: { slot, mode, depth: this.folderPath().length },
+      queryParams: { slot, mode, depth: this.folderPath().length, folder: this.folderPath() },
     });
   }
 

@@ -314,7 +314,7 @@ cargo build -p streamdeck-server --release      # target/release/streamdeck-serv
 cd apps/client
 npm install
 npm run build          # Angular 22 production build -> dist/streamdeck-angular/browser
-npm run test:ci        # 69 Vitest tests
+npm run test:ci        # 73 Vitest tests
 npm run tauri build -- --bundles nsis           # target/release/streamdeck-client.exe + installer
 npm run tauri dev      # desktop shell (starts Angular dev server on :4200)
 
@@ -487,6 +487,7 @@ The architecture and protocol documents define the invariants these APIs
 implement. Counts are from the final verification run on the Windows dev host
 (2026-12-17); Linux/macOS runtime behavior and Android device behavior remain to
 be validated.
+
 
 
 

@@ -704,6 +704,24 @@ pub struct ApplicationIconDto {
     pub icon: String,
 }
 
+/// One OS-level action advertised by the connected PC (shutdown, sleep, ...).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SystemActionDto {
+    /// Stable identifier, e.g. `os.shutdown`.
+    pub id: String,
+    /// Display name, e.g. `Shut down`.
+    pub name: String,
+    /// Optional explanation/tooltip.
+    pub description: Option<String>,
+    /// Protocol icon name, e.g. `power`.
+    pub icon: String,
+    /// Executable/launch target.
+    pub target: String,
+    /// Fixed launch arguments.
+    pub args: Vec<String>,
+}
+
 /// Full app snapshot (the single source of truth for the UI on mount/refresh).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -724,6 +742,8 @@ pub struct AppSnapshotDto {
     pub profile_decks: Vec<DeckDto>,
     /// Applications installed on the connected PC (editor app picker).
     pub applications: Vec<ApplicationDto>,
+    /// OS-level actions advertised by the connected PC (shutdown, sleep, ...).
+    pub system_actions: Vec<SystemActionDto>,
     /// Profile summaries.
     pub profiles: Vec<ProfileSummaryDto>,
     /// App-authored actions (inline scripts and typed steps).
@@ -1531,6 +1551,19 @@ pub fn app_snapshot_dto(snapshot: &CoreSnapshot) -> AppSnapshotDto {
                 name: application.name.clone(),
                 path: application.path.clone(),
                 args: application.args.clone(),
+            })
+            .collect(),
+        system_actions: snapshot
+            .supervisor
+            .system_actions
+            .iter()
+            .map(|action| SystemActionDto {
+                id: action.id.clone(),
+                name: action.name.clone(),
+                description: action.description.clone(),
+                icon: icon_name(action.icon),
+                target: action.target.clone(),
+                args: action.args.clone(),
             })
             .collect(),
         profiles,

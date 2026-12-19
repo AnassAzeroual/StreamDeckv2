@@ -23,6 +23,7 @@ import type {
   FeedbackModeDto,
   ProfileDto_Serialize as ProfileDto,
   ProfileKeyDto_Serialize as ProfileKey,
+  SystemActionDto,
 } from '../../core/api/bindings';
 import { ClientApi } from '../../core/api/client-api';
 import { errorMessage } from '../../core/api/api-error';
@@ -41,6 +42,7 @@ import {
   CREATE_GROUPS,
   PRESETS,
   createApplicationTemplate,
+  createSystemActionTemplate,
   createTemplate,
   emptyKey,
   type CreateKind,
@@ -174,6 +176,7 @@ export class ProfileEditorPage {
   );
   protected readonly profiles = this.store.profiles;
   protected readonly applications = this.store.applications;
+  protected readonly systemActions = this.store.systemActions;
 
   protected readonly isFolderPage = computed(() =>
     folderProfileIds(this.store.customActions()).has(this.profileId()),
@@ -408,6 +411,8 @@ export class ProfileEditorPage {
   } | null = null;
   private suppressClick = false;
   private allowLeave = false;
+  /** True when a dirty popstate (hardware/browser back) was blocked by the guard. */
+  private blockedByGuard = false;
   private loadedProfileId: string | null = null;
 
   constructor() {
@@ -631,6 +636,36 @@ export class ProfileEditorPage {
     });
     this.setKeyEditorMode('edit');
     this.error.set(null);
+  }
+
+  /** Create a Launch action from an OS-level descriptor sent by the server. */
+  protected chooseSystemAction(action: SystemActionDto): void {
+    if (!this.catalog()) {
+      this.error.set('Connect to a PC to create OS actions.');
+      return;
+    }
+    const slot = this.effectiveFocusSlot();
+    const template = createSystemActionTemplate(action);
+    this.addDraftAction(template);
+    this.putKey(slot, {
+      slot,
+      actionId: template.id,
+      label: null,
+      icon: null,
+      color: null,
+    });
+    this.setKeyEditorMode('edit');
+    this.error.set(null);
+  }
+
+  /** Visual hint: shutdown/restart/sign-out read as destructive. */
+  protected systemActionColor(action: SystemActionDto): string | null {
+    return action.id === 'os.shutdown' ||
+      action.id === 'os.restart' ||
+      action.id === 'os.sign_out' ||
+      action.id === 'os.log_out'
+      ? '#fca5a5'
+      : null;
   }
 
   protected onAppSearch(event: Event): void {
@@ -1093,6 +1128,19 @@ export class ProfileEditorPage {
     });
   }
 
+  /**
+   * Close button / Cancel in the key editor. Dirty drafts prompt first without
+   * consuming a history pop (a guard-canceled back makes back() unreliable).
+   */
+  protected requestCloseKeyEditor(): void {
+    if (this.busy()) return;
+    if (this.dirty()) {
+      this.pendingDiscard.set(true);
+      return;
+    }
+    this.closeKeyEditor();
+  }
+
   protected closeKeyEditor(): void {
     if (this.depth() != null && window.history.length > 1) {
       this.location.back();
@@ -1123,10 +1171,28 @@ export class ProfileEditorPage {
     this.pendingDiscard.set(false);
     // The CanDeactivate guard must allow the navigation triggered below.
     this.allowLeave = true;
-    if (window.history.length > 1) {
+    // A blocked browser/hardware back already consumed the history pop; using
+    // back() again here is unreliable in the WebView, so navigate explicitly.
+    if (this.blockedByGuard) {
+      this.blockedByGuard = false;
+      this.leaveDeterministically();
+    } else if (window.history.length > 1) {
       this.location.back();
     } else {
-      void this.router.navigateByUrl('/profiles');
+      this.leaveDeterministically();
+    }
+  }
+
+  /** Explicit destination used when history back is unavailable or was blocked. */
+  private leaveDeterministically(): void {
+    if (this.keyEditorOpen()) {
+      const folder = this.route.snapshot?.queryParamMap?.getAll('folder') ?? [];
+      void this.router.navigate(['/deck'], {
+        queryParams: folder.length > 0 ? { folder } : {},
+        replaceUrl: true,
+      });
+    } else {
+      void this.router.navigateByUrl('/profiles', { replaceUrl: true });
     }
   }
 
@@ -1143,6 +1209,9 @@ export class ProfileEditorPage {
     if (this.busy()) return false;
     if (this.allowLeave) return true;
     if (this.dirty()) {
+      // Browser/hardware back: Angular cancels this popstate, so remember that
+      // confirmDiscard must leave via an explicit route instead of back().
+      this.blockedByGuard = true;
       this.pendingDiscard.set(true);
       return false;
     }

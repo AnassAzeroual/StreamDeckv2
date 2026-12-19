@@ -4,6 +4,7 @@ import {
   CREATE_GROUPS,
   STEP_TYPES,
   createApplicationTemplate,
+  createSystemActionTemplate,
   createTemplate,
   defaultStep,
   emptyKey,
@@ -115,6 +116,30 @@ describe('action model', () => {
       args: [],
     });
     expect(longName.name).toHaveLength(48);
+  });
+
+  it('builds a Launch action from an OS action descriptor', () => {
+    const action = createSystemActionTemplate({
+      id: 'os.sleep',
+      name: 'Sleep',
+      description: 'Put this PC to sleep',
+      icon: 'pause',
+      target: 'rundll32.exe',
+      args: ['powrprof.dll,SetSuspendState', '0,1,0'],
+    });
+    expect(action.id).toMatch(/^custom\.[0-9a-f]{16}$/);
+    expect(action.name).toBe('Sleep');
+    expect(action.description).toBe('Put this PC to sleep');
+    expect(action.icon).toBe('pause');
+    expect(action.feedback).toBe('momentary');
+    expect(action.steps).toEqual([
+      {
+        type: 'launch',
+        target: 'rundll32.exe',
+        args: ['powrprof.dll,SetSuspendState', '0,1,0'],
+        delayMs: 0,
+      },
+    ]);
   });
 
   it('parses numeric step fields safely', () => {

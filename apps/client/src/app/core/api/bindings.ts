@@ -232,6 +232,8 @@ export type AppSnapshotDto_Deserialize = {
 	profileDecks: DeckDto_Deserialize[],
 	/**  Applications installed on the connected PC (editor app picker). */
 	applications: ApplicationDto[],
+	/**  OS-level actions advertised by the connected PC (shutdown, sleep, ...). */
+	systemActions: SystemActionDto_Deserialize[],
 	/**  Profile summaries. */
 	profiles: ProfileSummaryDto[],
 	/**  App-authored actions (inline scripts and typed steps). */
@@ -266,6 +268,8 @@ export type AppSnapshotDto_Serialize = {
 	profileDecks: DeckDto_Serialize[],
 	/**  Applications installed on the connected PC (editor app picker). */
 	applications: ApplicationDto[],
+	/**  OS-level actions advertised by the connected PC (shutdown, sleep, ...). */
+	systemActions: SystemActionDto_Serialize[],
 	/**  Profile summaries. */
 	profiles: ProfileSummaryDto[],
 	/**  App-authored actions (inline scripts and typed steps). */
@@ -1175,6 +1179,41 @@ export type ServersChangedEvent_Serialize = {
 	servers: ServerDto_Serialize[],
 	/**  Incompatible services. */
 	incompatibleServers: IncompatibleServerDto_Serialize[],
+};
+
+/**  One OS-level action advertised by the connected PC (shutdown, sleep, ...). */
+export type SystemActionDto = SystemActionDto_Serialize | SystemActionDto_Deserialize;
+
+/**  One OS-level action advertised by the connected PC (shutdown, sleep, ...). */
+export type SystemActionDto_Deserialize = {
+	/**  Stable identifier, e.g. `os.shutdown`. */
+	id: string,
+	/**  Display name, e.g. `Shut down`. */
+	name: string,
+	/**  Optional explanation/tooltip. */
+	description?: string | null,
+	/**  Protocol icon name, e.g. `power`. */
+	icon: string,
+	/**  Executable/launch target. */
+	target: string,
+	/**  Fixed launch arguments. */
+	args: string[],
+};
+
+/**  One OS-level action advertised by the connected PC (shutdown, sleep, ...). */
+export type SystemActionDto_Serialize = {
+	/**  Stable identifier, e.g. `os.shutdown`. */
+	id: string,
+	/**  Display name, e.g. `Shut down`. */
+	name: string,
+	/**  Optional explanation/tooltip. */
+	description: string | null,
+	/**  Protocol icon name, e.g. `power`. */
+	icon: string,
+	/**  Executable/launch target. */
+	target: string,
+	/**  Fixed launch arguments. */
+	args: string[],
 };
 
 /**  Profile theme. */

@@ -29,7 +29,8 @@ use streamdeck_protocol::{
     ActionCatalog, ActionId, ClientInfo, ClientPlatform, ClientRequest, CustomAction, DisplayName,
     ErrorCode, InstalledApplication, PROTOCOL_VERSION, PairingMode, PairingPin, Profile,
     ProfileBundle, ProfileId, ProfileImportMode, ProfilesState, ReplyFrame, RequestFrame,
-    RequestId, RpcError, ServerEvent, ServerId, ServerInfo, ServerReply, wire::validate_catalog,
+    RequestId, RpcError, ServerEvent, ServerId, ServerInfo, ServerReply, SystemActionDescriptor,
+    wire::validate_catalog,
 };
 use streamdeck_transport::{
     ClientEndpoint, accept_event_stream, open_control_stream,
@@ -152,6 +153,8 @@ pub struct SupervisorView {
     pub rtt_ms: Option<u64>,
     /// Applications installed on the connected PC (for the editor's picker).
     pub applications: Vec<InstalledApplication>,
+    /// OS-level actions offered by the connected PC (shutdown, sleep, ...).
+    pub system_actions: Vec<SystemActionDescriptor>,
 }
 
 /// One shared-profile mutation requested by the UI/shell.
@@ -248,6 +251,7 @@ enum HelloOutcome {
         catalog: ActionCatalog,
         profiles: ProfilesState,
         applications: Vec<InstalledApplication>,
+        system_actions: Vec<SystemActionDescriptor>,
     },
     PairingRequired {
         server: ServerInfo,
@@ -1109,6 +1113,7 @@ async fn run_session(
             ActionCatalog,
             ProfilesState,
             Vec<InstalledApplication>,
+            Vec<SystemActionDescriptor>,
         )> = None;
         loop {
             let token = ctx
@@ -1131,11 +1136,13 @@ async fn run_session(
                         catalog,
                         profiles,
                         applications,
+                        system_actions,
                     } => HelloOutcome::Accepted {
                         server,
                         catalog,
                         profiles,
                         applications,
+                        system_actions,
                     },
                     ServerReply::AuthRequired { server, pairing } => {
                         if token.is_some() {
@@ -1165,8 +1172,9 @@ async fn run_session(
                     catalog,
                     profiles,
                     applications,
+                    system_actions,
                 } => {
-                    authenticated = Some((server, catalog, profiles, applications));
+                    authenticated = Some((server, catalog, profiles, applications, system_actions));
                     break;
                 }
                 HelloOutcome::Fatal(message) => {
@@ -1296,12 +1304,14 @@ async fn run_session(
                                         catalog,
                                         profiles,
                                         applications,
+                                        system_actions,
                                     } => {
                                         authenticated = Some((
                                             accepted_server,
                                             catalog,
                                             profiles,
                                             applications,
+                                            system_actions,
                                         ));
                                         break;
                                     }
@@ -1372,7 +1382,9 @@ async fn run_session(
             }
         }
 
-        let Some((server_info, catalog, initial_profiles, applications)) = authenticated else {
+        let Some((server_info, catalog, initial_profiles, applications, system_actions)) =
+            authenticated
+        else {
             return;
         };
 
@@ -1403,6 +1415,7 @@ async fn run_session(
             shared.view.attempt = 0;
             shared.view.reconnect_in_ms = None;
             shared.view.applications = applications;
+            shared.view.system_actions = system_actions;
             shared.view.projection.reset();
             shared.view.projection.set_catalog(catalog.clone());
         }

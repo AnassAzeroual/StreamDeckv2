@@ -617,6 +617,15 @@
   font-size: 0.78rem;
 }
 
+.os-actions-note {
+  margin-top: 10px;
+  line-height: 1.45;
+}
+
+.system-action-card .action-card-icon {
+  background: rgba(148, 163, 184, 0.12);
+}
+
 /* ---------------------------------------------------------- key editor */
 
 .key-editor {

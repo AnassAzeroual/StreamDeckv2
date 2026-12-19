@@ -51,6 +51,9 @@ export class ClientStore {
   readonly profiles = computed(() => this.snapshot()?.profiles ?? []);
   readonly customActions = computed(() => this.snapshot()?.customActions ?? []);
   readonly applications = computed(() => this.snapshot()?.applications ?? []);
+  readonly systemActions = computed(
+    () => this.snapshot()?.systemActions ?? [],
+  );
   /**
    * Application identity -> PNG data URL, loaded once per application set via
    * the separate `get_application_icons` command (kept out of snapshot refreshes).

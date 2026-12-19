@@ -47,6 +47,33 @@ const installedApps = [
   { name: 'Notepad', path: 'C:\\Windows\\notepad.exe', args: [] },
 ];
 
+const systemActions = [
+  {
+    id: 'os.lock',
+    name: 'Lock',
+    description: 'Lock this PC',
+    icon: 'lock',
+    target: 'rundll32.exe',
+    args: ['user32.dll,LockWorkStation'],
+  },
+  {
+    id: 'os.sleep',
+    name: 'Sleep',
+    description: 'Put this PC to sleep',
+    icon: 'pause',
+    target: 'rundll32.exe',
+    args: ['powrprof.dll,SetSuspendState', '0,1,0'],
+  },
+  {
+    id: 'os.shutdown',
+    name: 'Shut down',
+    description: 'Shut down this PC',
+    icon: 'power',
+    target: 'shutdown.exe',
+    args: ['/s', '/t', '0'],
+  },
+];
+
 describe('ProfileEditorPage', () => {
   let api: {
     getProfile: ReturnType<typeof vi.fn>;
@@ -93,6 +120,7 @@ describe('ProfileEditorPage', () => {
             ]),
             applications: signal(installedApps),
             applicationIcons,
+            systemActions: signal(systemActions),
             customActions: signal([action]),
             refresh,
           },
@@ -193,6 +221,73 @@ describe('ProfileEditorPage', () => {
     expect(
       back.mock.calls.length > 0 || navigateByUrl.mock.calls.length > 0,
     ).toBe(true);
+  });
+
+  it('prompts before closing a dirty key editor and navigates explicitly on discard', async () => {
+    const fixture = await create({ slot: '1', mode: 'chooser', depth: '0' });
+    const root = fixture.nativeElement as HTMLElement;
+    const router = TestBed.inject(Router);
+    const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+
+    // Choosing an app binds a new key + draft action, making the editor dirty.
+    root.querySelector<HTMLButtonElement>('[data-testid="use-app-0"]')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    // Cancel/close must prompt without consuming a history pop first.
+    root.querySelector<HTMLButtonElement>('[aria-label="Close page"]')!.click();
+    fixture.detectChanges();
+    expect(root.textContent).toContain('Discard unsaved changes?');
+    expect(root.querySelector('[data-testid="key-editor"]')).toBeNull();
+    expect(navigate).toHaveBeenCalledWith([], expect.objectContaining({ queryParams: { mode: 'edit' } }));
+
+    const discard = [...root.querySelectorAll<HTMLButtonElement>('button')].find((button) =>
+      button.textContent?.includes('Discard changes'),
+    );
+    discard!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(navigate).toHaveBeenCalledWith(['/deck'], expect.objectContaining({ replaceUrl: true }));
+  });
+
+  it('lists OS actions sent by the server and creates a bound Launch action', async () => {
+    const fixture = await create({ slot: '1', mode: 'chooser', depth: '0' });
+    const router = TestBed.inject(Router);
+    const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    const root = fixture.nativeElement as HTMLElement;
+
+    const section = root.querySelector('[data-testid="chooser-section-os"]');
+    expect(section?.textContent).toContain('OS actions');
+    expect(section?.textContent).toContain('Lock');
+    expect(section?.textContent).toContain('Sleep');
+    expect(section?.textContent).toContain('Shut down');
+    expect(section?.textContent).toContain('3');
+    // OS actions are the first chooser category.
+    const firstToggle = root.querySelector('.action-chooser-toggle');
+    expect(firstToggle?.getAttribute('data-testid')).toBe('chooser-toggle-os');
+
+    root.querySelector<HTMLButtonElement>('[data-testid="use-system-action-os.shutdown"]')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const lastCall = navigate.mock.calls.at(-1);
+    expect(lastCall?.[1]).toMatchObject({ queryParams: { mode: 'edit' } });
+
+    fixture.componentRef.setInput('mode', 'edit');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(root.querySelector<HTMLInputElement>('[data-testid="action-name"]')?.value).toBe(
+      'Shut down',
+    );
+    expect(root.querySelector<HTMLInputElement>('[data-testid="step-0-target"]')?.value).toBe(
+      'shutdown.exe',
+    );
+    expect(root.querySelector<HTMLInputElement>('[data-testid="step-0-args"]')?.value).toBe(
+      '/s, /t, 0',
+    );
   });
 
   it('lists installed apps in the chooser and creates a bound Launch action', async () => {

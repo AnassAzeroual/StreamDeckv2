@@ -11,6 +11,7 @@ import type {
   ProfileKeyDto_Serialize as ProfileKey,
   ProfileSummaryDto,
   ScriptLanguageDto,
+  SystemActionDto,
 } from '../../core/api/bindings';
 
 export const PRESETS = [
@@ -209,6 +210,33 @@ export function createApplicationTemplate(application: ApplicationDto): CustomAc
         type: 'launch',
         target: application.path,
         args: [...application.args],
+        delayMs: 0,
+      },
+    ],
+  };
+}
+
+/**
+ * Build a Launch action for an OS-level action advertised by the server
+ * (shutdown, sleep, lock, ...). The server owns the OS-specific list and
+ * target/args; the client only turns the chosen descriptor into an editable
+ * custom action. Nothing executes until the bound key is pressed.
+ */
+export function createSystemActionTemplate(action: SystemActionDto): CustomAction {
+  return {
+    id: newCustomActionId(),
+    name: action.name.trim().slice(0, 48) || 'System action',
+    description: action.description?.trim() || null,
+    icon: action.icon,
+    color: null,
+    feedback: 'momentary',
+    initialActive: false,
+    concurrency: 'drop',
+    steps: [
+      {
+        type: 'launch',
+        target: action.target,
+        args: [...action.args],
         delayMs: 0,
       },
     ],

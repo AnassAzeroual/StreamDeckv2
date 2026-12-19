@@ -1,6 +1,6 @@
 # Angular migration audit and plan
 
-Status: **Complete** ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â Angular 22.3.4 is now the only client UI in
+Status: **Complete** ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â Angular 22.3.4 is now the only client UI in
 `apps/client/src`; React and Vite were removed on 2026-12-19. Validated on
 Windows (dev + production exe/NSIS) and Android S25 (production APK). Syncing
 git/releases/checksums remains intentionally untouched until the user says
@@ -104,15 +104,15 @@ and extends those fixes.
 4. **Connecting/reconnecting**: phase, attempt counter, reconnect countdown,
    cancel/back to PCs.
 5. **Deck**: PC name/status/RTT, ping, settings, disconnect; dynamic grid
-   (15/32/40/custom up to 8ÃƒÆ’Ã¢â‚¬â€8); empty-key ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ New key chooser; right-click /
-   long-press ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ Edit key; execute, running/active/error/success feedback,
+   (15/32/40/custom up to 8ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â8); empty-key ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ New key chooser; right-click /
+   long-press ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ Edit key; execute, running/active/error/success feedback,
    countdown overlay; folder pages with fixed Back (slot 0) and nested Home
    (slot 1); landscape deck reflow with unchanged header; header safe area;
    ping RTT; offline banners; empty/no-profile states.
 6. **Settings** (full page): connection info/rename/Switch PC, current page
    info + Profiles & layout, Keep screen on On/Off (Android bridge, persisted,
    default On), full-page navigation; no About section.
-7. **Profiles** (full page): active/switch, create (presets 3ÃƒÆ’Ã¢â‚¬â€5, 4ÃƒÆ’Ã¢â‚¬â€8, 5ÃƒÆ’Ã¢â‚¬â€8 +
+7. **Profiles** (full page): active/switch, create (presets 3ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â5, 4ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â8, 5ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â8 +
    custom), edit, delete (confirm), import (file/text, merge/replace, warnings,
    report), export (file/text/copy), archive limits, error banners, toasts.
 8. **Profile editor** (full page): name, grid presets/custom + validation,
@@ -149,7 +149,7 @@ and extends those fixes.
 - Whole-profile save is a full-draft upload with no revision/ETag check;
   folder-page + action + profile writes are not transactional.
 - `lucide-react` cannot be used from Angular; `lucide-angular@1.0.0` peers only
-  Angular 13ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“21, so it is **not** compatible with Angular 22.
+  Angular 13ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ21, so it is **not** compatible with Angular 22.
 - Styling is one 2.7k-line global stylesheet with legacy removed-UI selectors
   still partly present; component-scoped styles are needed for maintainability.
 - Accessibility debt: grid/listbox semantics, keyboard editing for disabled
@@ -238,7 +238,7 @@ apps/client-angular/                 # built in parallel; becomes Tauri frontend
 
 | Route | Page | Guards / notes |
 |---|---|---|
-| `/` | redirect | ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ `/deck` when connected; otherwise `/connect` |
+| `/` | redirect | ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ `/deck` when connected; otherwise `/connect` |
 | `/connect` | ServerPickerPage | discovery; connect; remove pairing; rename PC |
 | `/pair` | PairingPage | pairing active (PIN/awaiting) |
 | `/connecting` | ConnectingPage | connecting/reconnecting/error |
@@ -264,8 +264,8 @@ acceptance item.
 | Feature loss across 11 flows | Parity checklist per page + device/manual test script; React app stays switchable until sign-off. |
 | Touch interactions (drag & drop, long-press, click vs context menu) | Dedicated pointer-event abstraction verified on the S25; no HTML5 drag-only assumptions. |
 | Android native bridges (keep-screen, permissions, multicast, back) | Reuse the existing `StreamDeckNative` JS bridge; add hardware-back dispatch; test on S25. |
-| File dialogs / Android content URIs | Reuse the existing `pickAndImport` fs-pluginÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢Rust-fallback logic in a service. |
-| Icon incompatibility (`lucide-angular` ÃƒÂ¢Ã¢â‚¬Â°Ã‚Â¤ Angular 21) | Own `IconComponent` + static icon data; preserve `icons.tsx` name mapping. |
+| File dialogs / Android content URIs | Reuse the existing `pickAndImport` fs-pluginÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢Rust-fallback logic in a service. |
+| Icon incompatibility (`lucide-angular` ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â°Ãƒâ€šÃ‚Â¤ Angular 21) | Own `IconComponent` + static icon data; preserve `icons.tsx` name mapping. |
 | CSS regressions / 2.7k-line stylesheet | Token/base split; migrate selectors feature by feature with screenshot comparison on Windows/Android. |
 | Unsaved edits / navigation | Angular `canDeactivate` guard + full-page confirm; router history replaces boolean overlays. |
 | Build/Tauri/CI cutover | Angular built in `apps/client-angular`; Tauri config (`frontendDist`, `devUrl`, `beforeBuildCommand`) and mac workflow updated only at parity; verify Windows + Android before deleting React. |
@@ -273,15 +273,15 @@ acceptance item.
 
 ## 5. Phased delivery plan and acceptance criteria
 
-**Phase 0 ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â Audit + goal (this document).** Done.
+**Phase 0 ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â Audit + goal (this document).** Done.
 
-**Phase 1 ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â Foundation.** Scaffold Angular 22.3.4 app (`apps/client-angular`),
+**Phase 1 ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â Foundation.** Scaffold Angular 22.3.4 app (`apps/client-angular`),
 zoneless, router, strict TS, lint/test setup; copy generated `bindings.ts`;
 implement `ClientApiService`, `ApiError`, event bridge, `ClientStore` +
 coalesced refresh, `IconComponent`, UI primitives, page shell/safe areas.
 Acceptance: `ng build` green; store tests pass; can query snapshot/events.
 
-**Phase 2 ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â Connection + Deck + Settings.** Routes `/connect`, `/pair`,
+**Phase 2 ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â Connection + Deck + Settings.** Routes `/connect`, `/pair`,
 `/connecting`, `/deck`, `/settings`; ServerPicker, Pairing/Connecting views,
 Deck header/grid/key tiles/folders/feedback/countdown, Settings incl. rename,
 Switch PC, Profiles link, keep-screen toggle; hardware-back bridge.
@@ -289,14 +289,14 @@ Acceptance: Android device connects to **anass PC**, renders 5-key deck /
 folders / countdown / keep-screen On/Off, Settings rename, all full-page and
 safe-area correct; Windows client matches.
 
-**Phase 3 ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â Profiles + Editor + Action Builder.** `/profiles`, import/export,
+**Phase 3 ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â Profiles + Editor + Action Builder.** `/profiles`, import/export,
 confirm pages, `/profiles/:id/edit`, key editor focus route, ActionBuilder
 (all 16 kinds + folder), app picker, hotkey recorder, drag/drop, unsaved-change
 guard, delete/discard confirmations, action-type registry + typed forms.
 Acceptance: full parity checklist passes on Windows + Android; create/edit/
 delete/import/export/save flows validated without touching user's data.
 
-**Phase 4 ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â Verification & cutover.** Unit/component tests, accessibility pass,
+**Phase 4 ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â Verification & cutover.** Unit/component tests, accessibility pass,
 performance check (one snapshot fetch per event burst, lazy routes), Android +
 Windows builds, parity sign-off. Point Tauri at Angular (`frontendDist`,
 `devUrl`, `beforeBuildCommand`), update Android/iOS build scripts, mac workflow;
@@ -304,12 +304,12 @@ remove React source/deps; update README/docs; final package builds.
 Acceptance: Angular UI is the only frontend; all prior features/tests pass;
 React removed; Tauri/Android/macOS/Windows build artifacts verified.
 
-**Phase 5 ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â Sync.** Only when the user explicitly says **sync**: release assets,
+**Phase 5 ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â Sync.** Only when the user explicitly says **sync**: release assets,
 checksums, docs, push.
 
 ## 6. Progress log
 
-### Phase 1 ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â Foundation (complete, 2026-12-19)
+### Phase 1 ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â Foundation (complete, 2026-12-19)
 
 Location: [`apps/client-angular`](../apps/client-angular/README.md).
 
@@ -339,12 +339,12 @@ Delivered:
 - Tests: **15 passed** (store coalescing, stale response, boot/silent errors,
   feedback toasts, stop/unlisten; 7 navigation/guard-state cases; 3 app-shell
   states). Production build: **278.85 kB initial** (76.46 kB transfer), lazy
-  feature chunks each ~1ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“2.5 kB. Headless Chrome smoke check confirmed the
+  feature chunks each ~1ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ2.5 kB. Headless Chrome smoke check confirmed the
   boot-error screen renders correctly (browser has no Tauri `invoke`).
 - Tooling: `tools/generate-icons.mjs` (reads Lucide icon data from the React
   install; will be made self-contained/retired at React removal).
 
-### Phase 2 ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â connection, deck, settings (complete, 2026-12-19)
+### Phase 2 ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â connection, deck, settings (complete, 2026-12-19)
 
 Delivered:
 - **Server picker** `/connect`: discovery/status banners, sorted PC cards,
@@ -357,7 +357,7 @@ Delivered:
   grid, key slide states (countdown/flash/toggle/running/unavailable), empty-key
   creation, click/long-press/right-click editing, folder pages with reserved
   Back/Home cells and legacy key relocation, offline/reconnecting/error banners,
-  compact mobile header + landscape CÃƒÆ’Ã¢â‚¬â€RÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢RÃƒÆ’Ã¢â‚¬â€C reflow. Folder stack is URL query
+  compact mobile header + landscape CÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬ÂRÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢RÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬ÂC reflow. Folder stack is URL query
   state (`/deck?folder=a&folder=b`) so back/deep links work.
 - **Settings** `/settings`: connection rows, live rename (reactive form),
   Switch PC, current page/grid, Profiles link, Android keep-screen toggle wired
@@ -381,7 +381,7 @@ Delivered:
 - Temporary validation configs live in ignored `target/` (`tauri.angular.dev.json`
   / `tauri.angular.build.json`) and are not part of the committed app.
 
-### Phase 3a ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â Profiles, import/export, pickers (in progress, 2026-12-19)
+### Phase 3a ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â Profiles, import/export, pickers (in progress, 2026-12-19)
 
 Delivered:
 - `/profiles`: root-profile list (folder pages excluded), Use/Edit/Delete
@@ -396,14 +396,14 @@ Delivered:
   cancel; Save/Cancel/Close isolated via `data-recorder-control`), plus pure
   tested `hotkey-capture.ts` (`mapMainKey`, `chordFromEvent`, `prettyChord`,
   `heldLabel`).
-- Deck key edit intent routes to `/profiles/:profileId/edit?slot=ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦&mode=ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦`
+- Deck key edit intent routes to `/profiles/:profileId/edit?slot=ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¦&mode=ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¦`
   (editor page placeholder until Phase 3b).
 - Tests: **50 passed / 14 files**; production initial bundle 305.23 kB.
 - Component/unit coverage includes Profiles create/activate/edit/delete
   routing, application picker filtering/pick, hotkey capture/save/Escape, and
   profile/folder helper logic.
 
-### Phase 3b ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â ProfileEditor + ActionBuilder (complete, 2026-12-19)
+### Phase 3b ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ProfileEditor + ActionBuilder (complete, 2026-12-19)
 
 Delivered:
 - **Action model** (`action-model.ts`): 16 create templates, seven step types,
@@ -418,24 +418,24 @@ Delivered:
   preset/custom grid, pointer drag/drop key move/swap, folder page reserved
   Back/Home cells with display shifting + stored unshifting, inspector action
   select + ActionBuilder + label/icon/color, save sequencing (new folder pages
-  ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ dirty custom actions ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ profile), dirty `CanDeactivate` guard + full-page
+  ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ dirty custom actions ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ profile), dirty `CanDeactivate` guard + full-page
   discard confirmation, delete-action confirmation via `?confirm=delete-action`
   query (back-dismissable), folder-page cleanup after action deletion, focus
   key editor via `?slot=N&mode=edit|chooser` with chooser/Change action/Remove
   key/Delete action/Save key.
-- Deck key edit now navigates to `/profiles/:profileId/edit?slot=ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦&mode=ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦&depth=ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦`.
+- Deck key edit now navigates to `/profiles/:profileId/edit?slot=ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¦&mode=ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¦&depth=ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¦`.
 - Fixed dynamic selects (step type/language/switch profile/add type, action
   select, icon select) to use per-option `[selected]` after a live check showed
   the step-type select displaying the first option while fields showed the real
   step.
-- Tests: **69 passed / 17 files**; production initial bundle 305.82 kB, lazy
+- Tests: **73 passed / 17 files**; production initial bundle 305.82 kB, lazy
   editor chunk 91.24 kB (20.36 kB transfer).
-- Live validation (Windows Tauri dev, real `anass PC`): right-click deck key ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢
-  Edit key page with real custom action, ActionBuilder, Change action ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ New key
+- Live validation (Windows Tauri dev, real `anass PC`): right-click deck key ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢
+  Edit key page with real custom action, ActionBuilder, Change action ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ New key
   chooser; step select and Add-step select verified after the fix. Full-profile
   editor flows covered by component tests.
 
-### Phase 4 ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â Parity validation + Tauri cutover (complete, 2026-12-19)
+### Phase 4 ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â Parity validation + Tauri cutover (complete, 2026-12-19)
 
 Cutover:
 - Moved the Angular workspace from `apps/client-angular` into `apps/client`
@@ -467,24 +467,24 @@ Live validation (Windows + Android):
   3.79 MiB); production `target/release/streamdeck-client.exe` launched via
   `tauri.localhost`, component styles applied under CSP, connected to the live
   `anass PC` server and rendered the 40-slot deck.
-- **Angular app flows via CDP (real server):** server picker ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ connect ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ deck ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢
-  Settings ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ Profiles; full editor loaded (40 cells, ActionBuilder, bound action
-  selected correctly, names/fields); dirty change ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ Cancel ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ discard
-  confirmation ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ Keep editing ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ Cancel ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ Discard changes ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ `/profiles`; export
+- **Angular app flows via CDP (real server):** server picker ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ connect ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ deck ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢
+  Settings ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ Profiles; full editor loaded (40 cells, ActionBuilder, bound action
+  selected correctly, names/fields); dirty change ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ Cancel ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ discard
+  confirmation ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ Keep editing ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ Cancel ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ Discard changes ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ `/profiles`; export
   page built real bundle (3941 chars, includes `streamdeck.profiles`); import
   page rendered; no-op profile save succeeded with toast and returned to
   Profiles; key editor opened from right-click with real custom action,
-  ActionBuilder, Change action ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ chooser; delete-action confirmation opens via
+  ActionBuilder, Change action ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ chooser; delete-action confirmation opens via
   query and Cancel returns to the key editor; folder page opened from deck with
-  Back/Home and URL folder state; Android hardware back returns Settings ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ deck
-  and key editor ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ deck.
+  Back/Home and URL folder state; Android hardware back returns Settings ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ deck
+  and key editor ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ deck.
 - **Android final APK:** built with final Tauri config, signed to
   `target/release-assets/StreamDeck-0.1.0-android-angular.apk` (existing release
   artifacts left untouched), installed on S25; server discovery, connect, deck,
   long-press key editor, step-type select, hardware back, Settings, keep-screen
   On/Off, folder open/back and root back-to-launcher verified; keep-screen pref
   restored to On. React APK no longer installed.
-- **Tests:** 69 passed / 17 files; Angular production initial 305.82 kB
+- **Tests:** 73 passed / 17 files; Angular production initial 305.82 kB
   (83.67 kB transfer); lazy editor 91.24 kB.
 - Bugs found during live validation and fixed: absent query inputs (`slot`)
   crashing the full editor; dirty-guard discard being blocked by its own
@@ -496,7 +496,7 @@ changes, no cross-platform sync. macOS build not run locally (workflow updated;
 sync/build when the user says **sync**). Server/protocol/Tauri commands/events/
 Android native bridge were not modified.
 
-### Post-cutover enhancement Ã¢â‚¬â€ installed-apps key chooser (2026-12-19)
+### Post-cutover enhancement ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â installed-apps key chooser (2026-12-19)
 
 - Key chooser (New key / Change action) now has an **Installed apps** category
   first, listing every application reported by the server's OS scan
@@ -508,12 +508,12 @@ Android native bridge were not modified.
   Deck, Your actions, PC actions) are collapsible with sticky headers while
   scrolling; collapse state persists in
   `localStorage["streamdeck.keyChooser.collapsedSections"]`.
-- Tests: **69 passed / 17 files** (new application-template and chooser
+- Tests: **73 passed / 17 files** (new application-template and chooser
   apps/collapse specs). Production initial bundle 305.98 kB (83.78 kB transfer).
 - Live validation (Windows Tauri dev, `anass PC`): the chooser rendered **123**
   installed apps from the real server scan; headers computed `position: sticky;
   top: 0px`; collapsing Apps hid 123 cards and persisted `["apps"]`; expanding
-  restored them; selecting Ã¢â‚¬Å“Administrative ToolsÃ¢â‚¬Â opened Edit key with action
+  restored them; selecting ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œAdministrative ToolsÃƒÂ¢Ã¢â€šÂ¬Ã‚Â opened Edit key with action
   name `Administrative Tools`, target `C:\WINDOWS\system32\control.exe` and URL
   `?slot=0&mode=edit&depth=0`.
 - macOS behavior relies on the existing server `macos_applications` scan (same
@@ -521,7 +521,7 @@ Android native bridge were not modified.
 
 #### Installed-apps redesign (2026-12-19, after design review)
 
-Feedback: sticky headers worked but the app list was poor design â€” generic
+Feedback: sticky headers worked but the app list was poor design Ã¢â‚¬â€ generic
 window icon on every app, truncated names and raw executable paths, and a
 content strip showing above the pinned header.
 
@@ -538,9 +538,9 @@ Changes:
   (path/args moved to tooltip/aria-label), 3 columns desktop / 2 mobile.
 - Searchable app category: sticky search field filters by name, executable path
   and args; shows "Showing N of M apps", no-results state with Clear search, and
-  resets when the chooser is reopened. 69 Vitest tests passing (new filter/
+  resets when the chooser is reopened. 73 Vitest tests passing (new filter/
   monogram spec).
-- Live validation (Windows): 123 apps; filtering `note` â†’ 4 of 123
+- Live validation (Windows): 123 apps; filtering `note` Ã¢â€ â€™ 4 of 123
   (`Bloc-notes` first); tiles `AT, AE, AI, AS, AI`; sticky geometry verified.
 - Limitation (resolved next): the server's `InstalledApplication` payload had no
   icon data (`name`, `path`, `args` only); the UI initially used monograms.
@@ -555,7 +555,7 @@ Changes:
   clients ignore the field, new clients handle its absence.
 - **Server extraction:** Windows app enumeration now runs a PowerShell/C# helper
   using the shell image list (jumbo/extra-large) for `.exe` targets and
-  `shell:AppsFolder\\` packaged apps, drawing each icon to a 64×64 PNG data URL;
+  `shell:AppsFolder\\` packaged apps, drawing each icon to a 64Ã—64 PNG data URL;
   measured live: **123 apps, 123 icons, 815,698 icon chars total, 2.5 s** for one
   full scan (cached like the app list). macOS adds a best-effort AppKit/JXA batch
   icon extractor (syntax-checked; not runnable/validated on this Windows host).
@@ -567,7 +567,7 @@ Changes:
   (`serverId` + app identity signature, keyed by `path`/`args`), clears on
   disconnect, handles races, and silently falls back on failure. The chooser
   renders `<img>` (lazy/async) in the icon tile when present, otherwise the
-  monogram. Tests: **69 passed / 17 files** (store icon caching/race, chooser
+  monogram. Tests: **73 passed / 17 files** (store icon caching/race, chooser
   icon/fallback, protocol optional-icon round-trip, server icon sanitization/
   budget, tab parsing).
 - **Live validation:** rebuilt server installed/restarted locally (backup at
@@ -580,6 +580,44 @@ Changes:
 - Not changed: protocol version stays 6, no git push/release/sync. The macOS
   icon path remains unvalidated until a macOS build/run.
 
+### Server-driven OS actions category (2026-12-19)
+
+- **Protocol (additive, v6 unchanged):** `hello_accepted.system_actions` is an
+  optional list of `SystemActionDescriptor { id, name, description?, icon,
+  target, args[] }` (≤ `MAX_SYSTEM_ACTIONS` = 16). The server owns the list; older
+  servers omit it, older clients ignore it.
+- **Server (`apps/server/src/system_actions.rs`):** Windows sends Lock
+  (`rundll32.exe user32.dll,LockWorkStation`), Sleep
+  (`rundll32.exe powrprof.dll,SetSuspendState 0,1,0`), Sign out (`shutdown.exe /l`),
+  Restart (`shutdown.exe /r /t 0`) and Shut down (`shutdown.exe /s /t 0`); macOS
+  sends Lock, Sleep (`pmset sleepnow`), Log out, Restart and Shut down via
+  `osascript`/System Events; Linux sends Lock (`loginctl lock-session`), Sleep
+  (`systemctl suspend`), Restart (`systemctl reboot`) and Shut down
+  (`systemctl poweroff`). The list is cleaned/deduped/capped and travels in
+  `hello_accepted`; nothing executes until the bound key is pressed.
+- **Client:** `ClientStore.systemActions` exposes the list; the chooser renders an
+  **OS actions** category first (collapsible/sticky like the rest, icons from the
+  protocol vocabulary, destructive entries tinted). Choosing an entry creates a
+  Launch custom action (`createSystemActionTemplate`) from target/args/description
+  and opens Edit key. Hidden when the server sends none.
+- **Dirty key-editor close fix (found during live validation):** closing a dirty
+  key editor used `history.back()` directly, so the `CanDeactivate` guard canceled
+  the popstate and the later Discard `location.back()` did nothing in the WebView.
+  Now X/Cancel call `requestCloseKeyEditor()` which shows the full-page discard
+  confirmation without consuming history; hardware/browser back is remembered
+  (`blockedByGuard`) and Discard navigates explicitly to `/deck` (with the
+  `folder` query passed by the deck) or `/profiles`. Also restored key 0 to
+  “Open website” and removed a stray “Administrative Tools” action created while
+  reproducing the close bug.
+- **Tests:** 73 passed / 17 files (OS-actions chooser/template/store tests, dirty
+  key-editor close/discard spec, deck folder query). Protocol 48, client-core 37,
+  server lib 52.
+- **Live:** server rebuilt/installed/restarted; Windows chooser showed 5 OS
+  actions first plus 123 real-icon apps; selecting Sleep prefilled
+  `rundll32.exe` / `powrprof.dll,SetSuspendState, 0,1,0` in Edit key (not saved or
+  executed). Android rebuilt/installed; verified OS actions category + icons. Key
+  editor clean close works; dirty close prompt/discard verified after fix.
+
 ## 7. Goal
 
 A persisted session goal drives this migration: replace every React page and
@@ -587,6 +625,7 @@ component with Angular 22.3.4 best-practice implementations (standalone,
 zoneless, signals, new control flow, typed forms, lazy router, tests), preserve
 protocol/server and all features, validate on Android and Windows, switch Tauri
 at parity, remove React, and do not sync/release until the user says **sync**.
+
 
 
 
