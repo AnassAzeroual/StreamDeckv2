@@ -275,8 +275,7 @@ code {
 
 .field input,
 .field select,
-.field textarea,
-.profile-select {
+.field textarea {
   width: 100%;
   min-height: 44px;
   border-radius: 11px;
@@ -288,8 +287,7 @@ code {
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
-.field select,
-.profile-select {
+.field select {
   appearance: none;
   background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%),
     linear-gradient(135deg, var(--muted) 50%, transparent 50%);
@@ -305,8 +303,7 @@ code {
 
 .field input:focus,
 .field select:focus,
-.field textarea:focus,
-.profile-select:focus {
+.field textarea:focus {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.16);
   outline: none;
@@ -983,23 +980,6 @@ code {
   gap: 8px;
   min-width: 0;
   flex: 0 1 auto;
-}
-
-.profile-select {
-  min-height: 32px !important;
-  padding: 3px 28px 3px 8px !important;
-  font-size: 0.8rem !important;
-  border-radius: 9px !important;
-  background-color: rgba(148, 163, 184, 0.08);
-  width: auto;
-  max-width: 280px;
-  min-width: 0;
-  flex: 0 1 auto;
-  text-overflow: ellipsis;
-}
-
-.deck-profile-row .chip {
-  flex: 0 0 auto;
 }
 
 .deck-actions {
@@ -2317,11 +2297,6 @@ button.key-tile.key-empty {
     gap: 6px;
   }
 
-  .profile-select {
-    flex: 1 1 auto;
-    max-width: none;
-  }
-
   .deck-actions {
     position: absolute;
     top: 6px;
@@ -2552,15 +2527,6 @@ button.key-tile.key-empty {
 
 .key-tile.key-back:hover {
   border-color: rgba(56, 189, 248, 0.7);
-}
-
-.chip.chip-keys {
-  border: 1px solid rgba(148, 163, 184, 0.22);
-  background: rgba(15, 23, 42, 0.62);
-  color: var(--muted, #94a3b8);
-  font-size: 0.72rem;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
 
 .folder-missing {

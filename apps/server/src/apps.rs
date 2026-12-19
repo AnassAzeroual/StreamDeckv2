@@ -13,6 +13,8 @@ use std::time::{Duration, Instant};
 
 use streamdeck_protocol::InstalledApplication;
 
+type AppCache = Mutex<Option<(Instant, Vec<InstalledApplication>)>>;
+
 /// Maximum entries sent to clients.
 const MAX_APPLICATIONS: usize = 400;
 const MAX_NAME_CHARS: usize = 80;
@@ -23,21 +25,30 @@ const MAX_ARG_CHARS: usize = 512;
 /// How long an application-list snapshot is reused before re-enumerating.
 const CACHE_TTL: Duration = Duration::from_secs(60);
 
-/// Installed applications for the PC, cached briefly so repeated Hello/connect
-/// traffic does not re-run OS enumeration. Reconnecting after the TTL (or
-/// restarting the server) refreshes the list.
-#[must_use]
-pub fn installed_applications() -> Vec<InstalledApplication> {
-    static CACHE: OnceLock<Mutex<Option<(Instant, Vec<InstalledApplication>)>>> = OnceLock::new();
-    let cache = CACHE.get_or_init(|| Mutex::new(None));
-    let mut guard = cache
+fn cache() -> &'static AppCache {
+    static CACHE: OnceLock<AppCache> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(None))
+}
+
+/// Clone a still-fresh cached snapshot without holding the lock during
+/// enumeration. Never blocks on OS work.
+fn cached_applications() -> Option<Vec<InstalledApplication>> {
+    let guard = cache()
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    if let Some((at, apps)) = guard.as_ref()
-        && at.elapsed() < CACHE_TTL
-    {
-        return apps.clone();
-    }
+    let (at, apps) = guard.as_ref()?;
+    (at.elapsed() < CACHE_TTL).then(|| apps.clone())
+}
+
+fn store_applications(apps: &[InstalledApplication]) {
+    *cache()
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some((Instant::now(), apps.to_vec()));
+}
+
+/// Enumerate and sanitize the OS application list (blocking; call from a
+/// blocking context or [`installed_applications_async`]).
+fn enumerate_clean_applications() -> Vec<InstalledApplication> {
     #[cfg(windows)]
     let apps = windows_applications();
     #[cfg(target_os = "macos")]
@@ -46,9 +57,53 @@ pub fn installed_applications() -> Vec<InstalledApplication> {
     let apps = linux_applications();
     #[cfg(not(any(windows, unix)))]
     let apps: Vec<InstalledApplication> = Vec::new();
-    let apps = clean(apps);
-    *guard = Some((Instant::now(), apps.clone()));
+    clean(apps)
+}
+
+/// Installed applications for the PC, cached briefly so repeated Hello/connect
+/// traffic does not re-run OS enumeration. Reconnecting after the TTL (or
+/// restarting the server) refreshes the list.
+///
+/// This is the synchronous variant for non-async callers (tests/tools). The
+/// server's async session path uses [`installed_applications_async`] so a slow
+/// PowerShell/OS enumeration never stalls a Tokio worker thread.
+#[must_use]
+pub fn installed_applications() -> Vec<InstalledApplication> {
+    if let Some(apps) = cached_applications() {
+        return apps;
+    }
+    let apps = enumerate_clean_applications();
+    store_applications(&apps);
     apps
+}
+
+/// Async, single-flight application list. The OS enumeration runs on Tokio's
+/// blocking pool; concurrent first callers wait on one refresh instead of each
+/// starting their own process, and the cache mutex is never held while the OS
+/// command runs.
+pub async fn installed_applications_async() -> Vec<InstalledApplication> {
+    if let Some(apps) = cached_applications() {
+        return apps;
+    }
+    static REFRESH: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
+    let _refresh = REFRESH
+        .get_or_init(|| tokio::sync::Mutex::new(()))
+        .lock()
+        .await;
+    // Another session may have refreshed while we waited for the lock.
+    if let Some(apps) = cached_applications() {
+        return apps;
+    }
+    match tokio::task::spawn_blocking(enumerate_clean_applications).await {
+        Ok(apps) => {
+            store_applications(&apps);
+            apps
+        }
+        Err(error) => {
+            tracing::warn!(%error, "installed-application enumeration task failed");
+            Vec::new()
+        }
+    }
 }
 
 fn clean(apps: Vec<InstalledApplication>) -> Vec<InstalledApplication> {

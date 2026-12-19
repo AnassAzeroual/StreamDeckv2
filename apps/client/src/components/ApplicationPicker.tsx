@@ -4,6 +4,7 @@
 import { useMemo, useState } from "react";
 import { AppWindow, Search, X } from "lucide-react";
 import type { ApplicationDto } from "../bindings";
+import { useEscapeLayer } from "./ui";
 
 export function ApplicationPicker({
   applications,
@@ -17,6 +18,7 @@ export function ApplicationPicker({
   onClose: () => void;
 }) {
   const [query, setQuery] = useState("");
+  useEscapeLayer(onClose);
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();

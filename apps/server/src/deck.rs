@@ -27,7 +27,7 @@ use std::{
 use streamdeck_engine::{ActionDef, ActionRegistry, ActionStep, EngineHandle};
 use streamdeck_input::{KeyChord, MacroOp};
 use streamdeck_protocol::{
-    CustomAction, CustomActionStep, ProfilesState, ScriptLanguage, validate_custom_actions,
+    CustomActionStep, ProfilesState, ScriptLanguage, validate_custom_actions,
 };
 use streamdeck_script::{RunnerConfig, ScriptDef, ScriptId, ScriptRunner, ScriptRunnerKind};
 
@@ -44,10 +44,19 @@ pub struct PreparedDeck {
     pub registry: Arc<ActionRegistry>,
     /// Runner covering all generated inline scripts.
     pub managed: Arc<ManagedScripts>,
-    /// Custom action definitions compiled into this view.
-    pub custom_actions: Vec<CustomAction>,
     /// Generated script filenames managed by this view.
     pub script_files: Vec<String>,
+}
+
+/// Pure compilation result: the registry and managed runner are built and
+/// validated, but no files have been written yet. This lets validation compile
+/// a candidate state without touching disk or installing anything.
+#[derive(Debug)]
+struct CompiledDeck {
+    registry: Arc<ActionRegistry>,
+    managed: Arc<ManagedScripts>,
+    script_files: Vec<String>,
+    script_sources: Vec<String>,
 }
 
 /// Compiler + runtime installer for app-authored actions.
@@ -125,10 +134,12 @@ impl DeckRuntime {
     ///
     /// Returns a bounded message if the state does not compile.
     pub fn prepare_initial(&self, state: &ProfilesState) -> Result<PreparedDeck, String> {
-        self.prepare(state)
+        let compiled = self.compile(state)?;
+        self.materialize(compiled)
     }
 
-    /// Make a prepared managed runner active (used during startup).
+    /// Make a prepared managed runner active (used during startup and after a
+    /// successful registry swap).
     pub fn activate_managed(&self, prepared: &PreparedDeck) {
         *self
             .managed
@@ -136,36 +147,62 @@ impl DeckRuntime {
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Arc::clone(&prepared.managed);
     }
 
-    /// Validator hook: compile a complete next state without installing it.
+    /// Validator hook: compile and validate a complete next state **without
+    /// writing inline scripts or installing anything**.
     ///
     /// # Errors
     ///
     /// Returns the compiler's bounded message; the mutation is rejected.
     pub fn validate(&self, state: &ProfilesState) -> Result<(), String> {
-        self.prepare(state).map(|_| ())
+        self.compile(state).map(|_| ())
     }
 
-    /// Compile, materialize inline scripts, swap the managed runner, and replace
-    /// the engine registry (which broadcasts `CatalogChanged`).
+    /// Compile, materialize inline scripts, replace the engine registry (which
+    /// broadcasts `CatalogChanged`), then activate the managed runner and clean
+    /// up stale script files. The registry swap happens first so a failed swap
+    /// leaves both the engine catalog and the managed runner on the old state.
     ///
     /// # Errors
     ///
     /// Returns a message if compilation, file materialization, or the engine
     /// swap fails.
     pub async fn install(&self, state: &ProfilesState) -> Result<(), String> {
-        let prepared = self.prepare(state)?;
+        let compiled = self.compile(state)?;
+        let prepared = self.materialize(compiled)?;
+        let engine = self.engine.get().ok_or_else(|| {
+            "the action engine is not started; custom actions were not installed".to_owned()
+        })?;
+        engine
+            .replace_registry(Arc::clone(&prepared.registry))
+            .await
+            .map_err(|error| format!("could not apply custom actions: {error}"))?;
         self.activate_managed(&prepared);
         self.cleanup_stale_files(&prepared.script_files);
-        if let Some(engine) = self.engine.get() {
-            engine
-                .replace_registry(Arc::clone(&prepared.registry))
-                .await
-                .map_err(|error| format!("could not apply custom actions: {error}"))?;
-        }
         Ok(())
     }
 
-    fn prepare(&self, state: &ProfilesState) -> Result<PreparedDeck, String> {
+    /// Write already-compiled inline scripts atomically and return the ready
+    /// runtime view. Validation never calls this; only initial startup and a
+    /// committed install do.
+    fn materialize(&self, compiled: CompiledDeck) -> Result<PreparedDeck, String> {
+        for (file, code) in compiled
+            .script_files
+            .iter()
+            .zip(compiled.script_sources.iter())
+        {
+            let path = self.scripts_dir.join(file);
+            write_atomic(&path, code.as_bytes(), true).map_err(|error| {
+                format!("could not store inline script {}: {error}", path.display())
+            })?;
+        }
+        Ok(PreparedDeck {
+            registry: compiled.registry,
+            managed: compiled.managed,
+            script_files: compiled.script_files,
+        })
+    }
+
+    fn compile(&self, state: &ProfilesState) -> Result<CompiledDeck, String> {
         validate_custom_actions(&state.custom_actions)
             .map_err(|error| format!("invalid custom actions: {error}"))?;
         let mut compiled_steps = Vec::with_capacity(state.custom_actions.len());
@@ -355,26 +392,19 @@ impl DeckRuntime {
             }
         }
 
-        // Validate the managed runner before writing any files.
-        let _ = build_runner(&self.runner_config, &self.scripts_dir, script_defs.clone())?;
-        // Materialize inline script files atomically.
-        for (file, code) in script_files.iter().zip(script_sources.iter()) {
-            let path = self.scripts_dir.join(file);
-            write_atomic(&path, code.as_bytes(), true).map_err(|error| {
-                format!("could not store inline script {}: {error}", path.display())
-            })?;
-        }
-        let runner = Arc::new(build_runner(
-            &self.runner_config,
-            &self.scripts_dir,
-            script_defs,
-        )?);
-        let managed = Arc::new(ManagedScripts::new(runner, managed_ids, shell_titles));
-        Ok(PreparedDeck {
+        // Build the managed runner once; this validates the runner config and
+        // script definitions without writing any files.
+        let runner = build_runner(&self.runner_config, &self.scripts_dir, script_defs)?;
+        let managed = Arc::new(ManagedScripts::new(
+            Arc::new(runner),
+            managed_ids,
+            shell_titles,
+        ));
+        Ok(CompiledDeck {
             registry: Arc::new(registry),
             managed,
-            custom_actions: state.custom_actions.clone(),
             script_files,
+            script_sources,
         })
     }
 

@@ -53,6 +53,25 @@ impl ServerIdentity {
             .clone()
     }
 
+    /// Async wrapper around [`rename`](Self::rename) that runs the blocking
+    /// config write + mDNS re-registration on Tokio's blocking pool, so a
+    /// rename RPC never stalls a session/Tokio worker thread.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same bounded, user-presentable messages as `rename`, or a
+    /// generic failure if the blocking task cannot be joined.
+    pub async fn rename_async(self: &Arc<Self>, name: DisplayName) -> Result<ServerInfo, String> {
+        let identity = Arc::clone(self);
+        match tokio::task::spawn_blocking(move || identity.rename(name)).await {
+            Ok(result) => result,
+            Err(error) => {
+                tracing::error!(%error, "PC rename task failed");
+                Err("could not rename the PC; name unchanged".to_owned())
+            }
+        }
+    }
+
     /// Rename the PC. Returns the updated server info.
     ///
     /// Persists `[identity] name` in the config file first; if that fails the

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { CircleAlert, RefreshCw } from "lucide-react";
-import type { AppSnapshotDto_Serialize as AppSnapshot } from "./bindings";
 import {
   activateProfile,
   cancelPairing,
@@ -8,7 +7,6 @@ import {
   errorMessage,
   executeAction,
   forgetServer,
-  getAppSnapshot,
   pingServer,
   renameServer,
   selectServer,
@@ -24,10 +22,10 @@ import { ProfileManager } from "./components/ProfileManager";
 import { ServerPicker } from "./components/ServerPicker";
 import { SettingsPage } from "./components/SettingsPage";
 import { Banner, Modal, Spinner, Toast, type ToastMessage } from "./components/ui";
+import { useAppSnapshot } from "./hooks/useAppSnapshot";
 
 export default function App() {
-  const [snapshot, setSnapshot] = useState<AppSnapshot | null>(null);
-  const [bootError, setBootError] = useState<string | null>(null);
+  const { snapshot, bootError, refresh, scheduleRefresh } = useAppSnapshot();
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [serverSheet, setServerSheet] = useState(false);
@@ -66,18 +64,6 @@ export default function App() {
     });
   }, [snapshot]);
 
-  const refresh = useCallback(async (silent = false) => {
-    try {
-      const next = await getAppSnapshot();
-      setSnapshot(next);
-      setBootError(null);
-    } catch (error) {
-      if (!silent) {
-        setBootError(errorMessage(error));
-      }
-    }
-  }, []);
-
   useEffect(() => {
     let disposed = false;
     let stop: (() => void) | null = null;
@@ -90,12 +76,11 @@ export default function App() {
       } else {
         showToast("info", "Action cancelled.");
       }
-      void refresh(true);
+      // The snapshot event emitted alongside feedback schedules the refresh;
+      // avoid fetching twice for the same action completion.
     };
 
-    void subscribeToEvents(() => {
-      void refresh(true);
-    }, handleFeedback)
+    void subscribeToEvents(scheduleRefresh, handleFeedback)
       .then((unlisten) => {
         if (disposed) {
           unlisten();
@@ -104,8 +89,8 @@ export default function App() {
         }
       })
       .catch((error) => {
-        // Event subscription should never take the app down; polling/refresh
-        // still works if it fails.
+        // Event subscription should never take the app down; explicit actions
+        // still refresh manually if it fails.
         console.warn("event subscription failed", error);
       });
 
@@ -114,7 +99,7 @@ export default function App() {
       disposed = true;
       stop?.();
     };
-  }, [refresh, showToast]);
+  }, [refresh, scheduleRefresh, showToast]);
 
   const selectServerAction = useCallback(
     async (serverId: string) => {

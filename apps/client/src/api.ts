@@ -160,24 +160,20 @@ export async function exportProfilesFile(path: string): Promise<void> {
 export type FeedbackPayload = ActionFeedbackEvent_Deserialize;
 
 /**
- * Subscribe to all typed shell events. Every event triggers a snapshot refresh;
- * feedback events additionally drive transient toasts/flashes.
+ * Subscribe to shell events. The Rust forwarder emits all typed snapshot slices
+ * together for every core event, so one canonical invalidation listener
+ * (`profilesChangedEvent`) is enough to trigger a single snapshot refresh;
+ * listening to all six slice events caused six full snapshot fetches per event.
+ * Feedback events drive toasts only; the snapshot event that follows them
+ * handles the refresh, avoiding a duplicate fetch.
  */
 export async function subscribeToEvents(
   onChange: () => void,
   onFeedback: (feedback: FeedbackPayload) => void,
 ): Promise<() => void> {
   const unlisten = await Promise.all([
-    events.serversChangedEvent.listen(() => onChange()),
-    events.connectionChangedEvent.listen(() => onChange()),
-    events.catalogChangedEvent.listen(() => onChange()),
-    events.deckStateChangedEvent.listen(() => onChange()),
-    events.pairingChangedEvent.listen(() => onChange()),
     events.profilesChangedEvent.listen(() => onChange()),
-    events.actionFeedbackEvent.listen(({ payload }) => {
-      onFeedback(payload);
-      onChange();
-    }),
+    events.actionFeedbackEvent.listen(({ payload }) => onFeedback(payload)),
   ]);
   return () => {
     for (const stop of unlisten) {
@@ -217,10 +213,12 @@ export async function pickAndImport(
     return null;
   }
 
-  // 1) fs plugin (works with Android content URIs where supported).
+  // 1) fs plugin (works with Android content URIs where supported). Only a
+  //    read failure falls back to the Rust path; a validation/import error from
+  //    a successfully read file must be surfaced directly instead of retried.
+  let json: string;
   try {
-    const json = await readTextFile(path);
-    return await importProfiles(json, mode);
+    json = await readTextFile(path);
   } catch {
     // 2) Rust fallback for plain desktop paths.
     try {
@@ -231,6 +229,7 @@ export async function pickAndImport(
       );
     }
   }
+  return await importProfiles(json, mode);
 }
 
 export type ExportOutcome = "saved" | "cancelled" | "failed";

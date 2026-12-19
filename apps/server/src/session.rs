@@ -672,6 +672,11 @@ async fn run_authenticated(
     let session_id = SessionId::new();
     let session_cancel = CancellationToken::new();
 
+    // Enumerate applications before superseding an existing session: if the
+    // OS scan is slow (or a cold PowerShell startup), the old session stays
+    // connected until the new one is actually ready to receive HelloAccepted.
+    let applications = crate::apps::installed_applications_async().await;
+
     // Subscribe and take the snapshot in one engine step so the snapshot
     // precedes every event delivered on `events` and includes every mutation
     // before it.
@@ -721,7 +726,7 @@ async fn run_authenticated(
             server: ctx.identity.info(),
             catalog: ctx.engine.catalog(),
             profiles: profile_state,
-            applications: crate::apps::installed_applications(),
+            applications,
         },
     };
     if let Err(error) = write_frame(send, &hello_reply).await {
@@ -858,19 +863,19 @@ async fn control_loop(
                 }
             }
             ClientRequest::ProfileSave { profile } => {
-                let before = ctx.profiles.state().custom_actions;
+                let before = ctx.profiles.custom_actions();
                 profile_outcome(ctx, ctx.profiles.save(profile), before).await
             }
             ClientRequest::ProfileDelete { profile_id } => {
-                let before = ctx.profiles.state().custom_actions;
+                let before = ctx.profiles.custom_actions();
                 profile_outcome(ctx, ctx.profiles.delete(profile_id), before).await
             }
             ClientRequest::ProfileActivate { profile_id } => {
-                let before = ctx.profiles.state().custom_actions;
+                let before = ctx.profiles.custom_actions();
                 profile_outcome(ctx, ctx.profiles.activate(profile_id), before).await
             }
             ClientRequest::ProfilesImport { bundle, mode } => {
-                let before = ctx.profiles.state().custom_actions;
+                let before = ctx.profiles.custom_actions();
                 profile_outcome(ctx, ctx.profiles.import(bundle, mode), before).await
             }
             ClientRequest::ProfilesBootstrap {
@@ -878,7 +883,7 @@ async fn control_loop(
                 active_profile_id,
                 custom_actions,
             } => {
-                let before = ctx.profiles.state().custom_actions;
+                let before = ctx.profiles.custom_actions();
                 profile_outcome(
                     ctx,
                     ctx.profiles
@@ -888,11 +893,11 @@ async fn control_loop(
                 .await
             }
             ClientRequest::CustomActionSave { action } => {
-                let before = ctx.profiles.state().custom_actions;
+                let before = ctx.profiles.custom_actions();
                 profile_outcome(ctx, ctx.profiles.save_custom_action(action), before).await
             }
             ClientRequest::CustomActionDelete { action_id } => {
-                let before = ctx.profiles.state().custom_actions;
+                let before = ctx.profiles.custom_actions();
                 profile_outcome(ctx, ctx.profiles.delete_custom_action(action_id), before).await
             }
             ClientRequest::Ping { nonce } => ServerReply::Pong {
@@ -901,7 +906,7 @@ async fn control_loop(
             },
             ClientRequest::RenameServer { name } => {
                 let before = ctx.identity.info().name;
-                match ctx.identity.rename(name) {
+                match ctx.identity.rename_async(name).await {
                     Ok(server) => {
                         if before != server.name {
                             ctx.engine.publish_event(ServerEvent::ServerRenamed {

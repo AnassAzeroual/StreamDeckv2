@@ -155,6 +155,14 @@ impl SharedProfiles {
         self.lock().clone()
     }
 
+    /// Snapshot of just the app-authored custom actions. Cheaper than
+    /// [`state`](Self::state) when only the action set is needed (catalog
+    /// reconciliation on profile mutations).
+    #[must_use]
+    pub fn custom_actions(&self) -> Vec<streamdeck_protocol::CustomAction> {
+        self.lock().custom_actions.clone()
+    }
+
     /// Whether the server has shared profiles (revision > 0, non-empty).
     #[must_use]
     pub fn is_initialized(&self) -> bool {

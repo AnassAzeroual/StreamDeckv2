@@ -820,6 +820,12 @@ pub async fn serve(
         unauth_timeout: SessionContext::unauth_timeout_for(pin_ttl, approval_timeout),
     });
 
+    // Warm the installed-application cache off the critical path so the first
+    // client Hello rarely pays for PowerShell/OS enumeration.
+    tokio::spawn(async {
+        let _ = crate::apps::installed_applications_async().await;
+    });
+
     let permits = Arc::new(Semaphore::new(network.max_connections));
     let sessions = TaskTracker::new();
     let accept_task = {

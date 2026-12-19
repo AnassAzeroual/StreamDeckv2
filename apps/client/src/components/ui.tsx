@@ -1,7 +1,41 @@
 // Small shared UI primitives (no external UI framework).
 
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { CircleAlert, Info, LoaderCircle, X } from "lucide-react";
+
+// Stack of open full-page layers. Only the topmost layer reacts to Escape, so
+// a stack such as Profiles → Edit profile/Picker closes one level at a time.
+const escapeStack: symbol[] = [];
+
+/**
+ * Register a page/dialog layer for topmost-only Escape handling. Shared by
+ * `Modal` and the custom full-page pickers/recorders.
+ */
+export function useEscapeLayer(onClose: () => void) {
+  const idRef = useRef<symbol>(Symbol("page-layer"));
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    const id = idRef.current;
+    escapeStack.push(id);
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || escapeStack[escapeStack.length - 1] !== id) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      closeRef.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      const index = escapeStack.lastIndexOf(id);
+      if (index >= 0) {
+        escapeStack.splice(index, 1);
+      }
+    };
+  }, []);
+}
 
 /** Transient toast model. */
 export interface ToastMessage {
@@ -58,15 +92,7 @@ export function Modal({
   testId?: string;
   fullPage?: boolean;
 }) {
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  useEscapeLayer(onClose);
 
   return (
     <div

@@ -273,6 +273,7 @@ export function ProfileEditor({
   const suppressClickRef = useRef(false);
   const [drag, setDrag] = useState<{ from: number; over: number | null } | null>(null);
   const [pendingDelete, setPendingDelete] = useState<{ action: CustomAction; closeAfter: boolean } | null>(null);
+  const [pendingDiscard, setPendingDiscard] = useState(false);
   // Folder pages reserve display slot 1 for the fixed Back key. Stored folder
   // keys are shifted one cell for display; this keeps legacy folder pages
   // (including a key in the first cell) working without a data migration.
@@ -572,6 +573,71 @@ export function ProfileEditor({
     if (deleted && pending.closeAfter) onClose();
   }
 
+  /** Close the full page, asking before discarding unsaved edits. */
+  function requestClose() {
+    if (busy) return;
+    if (dirty) {
+      setPendingDiscard(true);
+      return;
+    }
+    onClose();
+  }
+
+  const deleteConfirmation = pendingDelete ? (
+    <Modal
+      title="Delete action"
+      onClose={() => setPendingDelete(null)}
+      size="sm"
+      testId="delete-action-confirm"
+    >
+      <p className="settings-help">
+        Delete custom action “{pendingDelete.action.name}”? Keys bound to it in any profile will be cleared or become
+        unavailable.
+      </p>
+      <div className="dialog-actions right">
+        <button type="button" className="ghost-button" onClick={() => setPendingDelete(null)} disabled={busy}>
+          Cancel
+        </button>
+        <button
+          type="button"
+          className="primary-button"
+          onClick={() => void confirmPendingDelete()}
+          disabled={busy}
+        >
+          Delete action
+        </button>
+      </div>
+    </Modal>
+  ) : null;
+
+  const discardConfirmation = pendingDiscard ? (
+    <Modal
+      title="Discard unsaved changes?"
+      onClose={() => setPendingDiscard(false)}
+      size="sm"
+      testId="discard-changes-confirm"
+    >
+      <p className="settings-help">
+        This page has unsaved edits. If you discard them, the page will stay as it was saved on the PC.
+      </p>
+      <div className="dialog-actions right">
+        <button type="button" className="ghost-button" onClick={() => setPendingDiscard(false)}>
+          Keep editing
+        </button>
+        <button
+          type="button"
+          className="primary-button"
+          onClick={() => {
+            setPendingDiscard(false);
+            onClose();
+          }}
+        >
+          Discard changes
+        </button>
+      </div>
+    </Modal>
+  ) : null;
+
   /** Focus mode: unbind this key only, leaving the action intact. */
   async function removeKeyAndClose(slot: number) {
     if (!profile || busy) return;
@@ -844,8 +910,9 @@ export function ProfileEditor({
       setDirty(true);
     };
     return (
-      <Modal
-        title={effectiveMode === "chooser" ? "New key" : "Edit key"}
+      <>
+        <Modal
+          title={effectiveMode === "chooser" ? "New key" : "Edit key"}
         subtitle={`Slot ${slot + 1}`}
         onClose={onClose}
         size="lg"
@@ -1061,7 +1128,9 @@ export function ProfileEditor({
             </button>
           ) : null}
         </div>
-      </Modal>
+        </Modal>
+        {deleteConfirmation}
+      </>
     );
   }
 
@@ -1069,10 +1138,10 @@ export function ProfileEditor({
     <>
       <Modal
         title={`Edit profile${dirty ? " · unsaved changes" : ""}`}
-      onClose={onClose}
-      size="xl"
-      testId="profile-editor"
-    >
+        onClose={requestClose}
+        size="xl"
+        testId="profile-editor"
+      >
       {error ? <Banner kind="error">{error}</Banner> : null}
       {note ? <Banner kind="info">{note}</Banner> : null}
 
@@ -1376,7 +1445,7 @@ export function ProfileEditor({
       </div>
 
       <div className="dialog-actions editor-footer">
-        <button type="button" className="ghost-button" onClick={onClose} disabled={busy}>
+        <button type="button" className="ghost-button" onClick={requestClose} disabled={busy}>
           Cancel
         </button>
         <button type="button" className="primary-button" onClick={() => void save()} disabled={busy}>
@@ -1384,37 +1453,8 @@ export function ProfileEditor({
         </button>
       </div>
       </Modal>
-      {pendingDelete ? (
-        <Modal
-          title="Delete action"
-          onClose={() => setPendingDelete(null)}
-          size="sm"
-          testId="delete-action-confirm"
-        >
-          <p className="settings-help">
-            Delete custom action “{pendingDelete.action.name}”? Keys bound to it in any profile will be cleared or become
-            unavailable.
-          </p>
-          <div className="dialog-actions right">
-            <button
-              type="button"
-              className="ghost-button"
-              onClick={() => setPendingDelete(null)}
-              disabled={busy}
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              className="primary-button"
-              onClick={() => void confirmPendingDelete()}
-              disabled={busy}
-            >
-              Delete action
-            </button>
-          </div>
-        </Modal>
-      ) : null}
+      {deleteConfirmation}
+      {discardConfirmation}
     </>
   );
 }
