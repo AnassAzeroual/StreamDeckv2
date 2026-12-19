@@ -40,8 +40,8 @@ StreamDeckv2/
 │  │  ├─ src/                       # CLI, config, data, pairing, sessions, runtime, exec, logging
 │  │  └─ tests/                     # QUIC loopback + console e2e; fixtures/demo holds test-only demo scripts/actions
 │  └─ client/                       # Android/desktop Tauri app
-│     ├─ package.json, package-lock.json, vite.config.ts, tsconfig*.json, index.html
-│     ├─ src/                       # React + TypeScript UI, generated bindings.ts
+│     ├─ package.json, package-lock.json, angular.json, tsconfig*.json
+│     ├─ src/                       # Angular 22 UI (app/core, app/features), generated bindings.ts
 │     └─ src-tauri/                 # Tauri shell: Cargo.toml, tauri.conf.json, capabilities, icons, src/
 │        ├─ android-overlay/        # Source-of-truth Manifest + MainActivity (permissions/MulticastLock)
 │        └─ gen/android/            # Generated Tauri Android project (targetSdk 37); keep in version control
@@ -79,7 +79,7 @@ flowchart TD
     CC[streamdeck-client-core]
     SRV[apps/server<br/>streamdeck-server]
     CLI[apps/client/src-tauri<br/>streamdeck-client]
-    UI[apps/client/src<br/>React + TS]
+    UI[apps/client/src<br/>Angular 22 + TS]
 
     D --> P
     T --> P
@@ -130,7 +130,7 @@ Rules:
 | `streamdeck-client-core` | lib | Discovery cache/merge, connection supervisor + pairing/token store, shared-profile cache/apply/bootstrap + export, snapshot/delta projection | protocol, discovery, transport, tokio, serde, directories |
 | `apps/server` (`streamdeck-server`) | bin | CLI, server.toml, identity/data files, pairing + token auth, QUIC accept/sessions/RPC, logging, wiring, shutdown | all server-side crates, clap, toml, tracing, crypto |
 | `apps/client/src-tauri` (`streamdeck-client`) | cdylib/rlib + bin | Tauri shell, typed commands/events, DTOs, Android overlay, file dialogs, app lifecycle | tauri, tauri-specta, plugins, client-core |
-| `apps/client/src` | TS/React | Server picker, pairing modal, responsive deck grid, profile editor, import/export, feedback animations | React 19, Vite 8, TypeScript 7, @tauri-apps/api + dialog/fs |
+| `apps/client/src` | TS/Angular 22 | Server picker, pairing, deck + folders, settings, profiles/import/export, profile/key editor, ActionBuilder, app picker, hotkey recorder | Angular 22 (standalone, zoneless, signals, typed reactive forms, lazy router), TypeScript 6, @tauri-apps/api + dialog/fs |
 
 ---
 
@@ -254,19 +254,20 @@ specta-typescript = "=0.0.16"
 
 | Package | Version | Why |
 |---|---|---|
-| `react`, `react-dom` | 19.3.1 | Component UI; concurrent rendering; no paid UI kit |
-| `vite` | 8.4.4 | Fast dev server/build; Tauri's standard frontend bundler |
-| `@vitejs/plugin-react` | 6.3.1 | React JSX/Fast Refresh |
-| `typescript` | ~6.0.3 | Strict typing; conservative pin matching create-tauri-app (TS 7.0.2 is npm latest and also works; 6.0.x chosen for tooling stability) |
+| `@angular/core`, `common`, `compiler`, `forms`, `platform-browser`, `router` | ^22.3.0 | Standalone components, signals, typed reactive forms, lazy router, zoneless change detection; no paid UI kit |
+| `rxjs` | ~7.8.0 | Angular forms/router observables (typed reactive forms, route params) |
+| `@angular/build`, `@angular/cli`, `@angular/compiler-cli` | ^22.3.2 / ^22.3.0 | Angular 22 build/test toolchain (Vitest) |
+| `vitest`, `jsdom` | ^5.0.0 / ^31.0.0 | Unit/component tests (Angular CLI default runner) |
+| `typescript` | ~6.0.2 | Strict typing; Angular compiler-cli 22.3 requires >=6.0 <6.1 |
+| `@tauri-apps/cli` | 2.13.1 | `tauri dev/build/android` commands |
 | `@tauri-apps/api` | 2.13.0 | IPC/event runtime matching Tauri 2.13 |
 | `@tauri-apps/plugin-dialog` | 2.9.0 | Native open/save dialogs |
 | `@tauri-apps/plugin-fs` | 2.8.0 | Read/write picked JSON, including Android content URIs |
 | `@tauri-apps/cli` | 2.13.1 | `tauri dev/build/android` commands |
-| `lucide-react` | ^1.94.0 | Open-source icon set (ISC); maps the typed `IconName` enum to crisp SVG icons; no UI framework needed |
-| `@types/react`, `@types/react-dom` | 19.3.x | Type definitions |
+| Lucide icon data (vendored) | 1.94.0 | Open-source icon set (ISC); 64 icons vendored in `tools/icon-source.json`, mapped by the Angular `Icon` component to the protocol `IconName` vocabulary; no icon runtime dependency |
 
 No component/UI framework is required: the deck uses CSS Grid + custom properties;
-lucide-react supplies the open-source icons, keeping the APK lean and the design
+Vendored Lucide icon data supplies the open-source icons, keeping the APK lean and the design
 fully controlled. If the icon package is unwanted, the small mapping in
 `src/icons.tsx` can be replaced with inline SVGs without touching the rest of the
 UI.
@@ -277,7 +278,7 @@ UI.
 |---|---|---|
 | Rust (dev pinned) | 1.98.1 | `rust-toolchain.toml`; Cargo.lock resolves |
 | Workspace MSRV | 1.95 | Tauri 2.13 MSRV 1.92; specta 2 RC 1.95; rcgen 1.88; process-wrap 1.88 |
-| Node | >= 22.12 | Vite 8; local Node 25.9.0 works; prefer 24/26 LTS |
+| Node | ^24.15.0 \|\| >=26.0.0 | Angular CLI 22.3; `.nvmrc` pins 26.10.0. Node 25 is not officially supported (warning only) |
 | npm | 11.x | pnpm is optional; local environment uses npm |
 | Tauri CLI / API / crates | 2.13.1 / 2.13.0 / 2.13.1 | Keep 2.x minors aligned |
 | tauri-specta / specta / exporter | 2.0.0-rc.30 / 2.0.0-rc.29 / 0.0.16 | Pin exact |
@@ -312,9 +313,10 @@ cargo run -p streamdeck-server -- --config config/server.example.toml
 cargo build -p streamdeck-server --release      # target/release/streamdeck-server.exe
 cd apps/client
 npm install
-npm run build          # tsc + vite build
-npm run tauri build -- --no-bundle              # target/release/streamdeck-client.exe
-npm run tauri dev      # desktop shell during development
+npm run build          # Angular 22 production build -> dist/streamdeck-angular/browser
+npm run test:ci        # 63 Vitest tests
+npm run tauri build -- --bundles nsis           # target/release/streamdeck-client.exe + installer
+npm run tauri dev      # desktop shell (starts Angular dev server on :4200)
 
 # Android (after installing Android targets/toolchain, see android-setup.md)
 npm run tauri android init     # once; commits gen/android
@@ -373,7 +375,7 @@ npm run tauri android build -- --apk --target aarch64
   IDs as strings, plain enums, view models for servers/actions/keys/profiles/
   connection/pairing. Conversion from protocol/client-core types happens in Rust.
 - `tauri-specta` collects command signatures and events, and exports
-  `src/bindings.ts` (committed). `tsc` runs without Rust, and CI should regenerate
+  `src/app/core/api/bindings.ts` (committed). `ng build`/tests run without Rust, and CI should regenerate
   and diff the bindings to prevent drift.
 - Commands return typed results (`Result<T, ClientError>`); events (servers
   changed, connection changed, state/feedback, pairing, profiles) are typed via
@@ -474,11 +476,12 @@ npm run tauri android build -- --apk --target aarch64
   `<data>/custom_scripts/`; offline maintenance CLI: `--import-profiles`,
   `--list-paired`, `--unpair`.
 - `apps/client/src-tauri`: 23 typed commands, 7 typed events, narrow DTOs
-  (including custom actions/steps), generated `src/bindings.ts`, Android overlay
-  + `gen/android`.
-- `apps/client/src`: React UI (server picker, pairing, deck grid, profile
-  manager/editor, Stream Deck-style Action list + action builder, inline script
-  editor, import/export); `npm run build` green.
+  (including custom actions/steps), generated `src/app/core/api/bindings.ts`,
+  Android overlay + `gen/android`.
+- `apps/client/src`: Angular 22 UI (server picker, pairing, deck + folders,
+  settings, profiles/import/export, profile/key editor, ActionBuilder, app
+  picker, hotkey recorder); `npm run build` + `npm run test:ci` green; React UI
+  removed (migration record: `docs/angular-migration-audit.md`).
 
 The architecture and protocol documents define the invariants these APIs
 implement. Counts are from the final verification run on the Windows dev host

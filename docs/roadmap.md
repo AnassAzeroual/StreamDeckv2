@@ -9,6 +9,13 @@ in [architecture.md](./architecture.md); wire/profile contracts in
 Status legend: `[x]` done in this repository, `[~]` in progress/scaffold,
 `[ ]` planned.
 
+> **UI update (2026-12-19):** the frontend was migrated from React 19 + Vite to
+> **Angular 22.3.4** in `apps/client/src` (Tauri shell, Rust core, server and
+> protocol unchanged). Historical phase notes below that mention React/Vite
+> describe the pre-migration implementation. See
+> [angular-migration-audit.md](./angular-migration-audit.md) for the updated
+> architecture, parity checklist and validation log.
+
 ---
 
 ## Phase 0 — Architecture and workspace foundation (this deliverable)

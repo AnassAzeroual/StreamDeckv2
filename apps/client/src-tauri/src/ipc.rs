@@ -1,7 +1,7 @@
 //! tauri-specta builder: typed commands + events, `Result` error mode, and
 //! TypeScript binding export.
 //!
-//! The exported `src/bindings.ts` is committed so the frontend type-checks
+//! The exported `src/app/core/api/bindings.ts` is committed so the frontend type-checks
 //! without a Rust build. Regenerate with:
 //!
 //! ```sh

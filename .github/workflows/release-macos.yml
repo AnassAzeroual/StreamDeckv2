@@ -1,10 +1,10 @@
-name: Build macOS app
+﻿name: Build macOS app
 
 # Builds a universal (Apple Silicon + Intel) macOS DMG on a macOS runner and
 # attaches it to an existing GitHub Release. Tauri cannot cross-build a macOS
 # .app/.dmg from Windows/Linux, so this workflow is the supported macOS path.
 #
-# Trigger it manually (Actions → Build macOS app → Run workflow) with the tag of
+# Trigger it manually (Actions â†’ Build macOS app â†’ Run workflow) with the tag of
 # an existing release, or from the API/CLI:
 #   gh workflow run release-macos.yml -f tag=v0.1.0
 on:
@@ -34,9 +34,10 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "24"
+          node-version-file: apps/client/.nvmrc
           cache: npm
           cache-dependency-path: apps/client/package-lock.json
+
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
@@ -96,3 +97,4 @@ jobs:
           gh release upload "$TAG" release-artifacts/*.dmg --clobber
           gh release upload "$TAG" release-artifacts/*.sha256 --clobber
           echo "Attached macOS DMG to $TAG"
+

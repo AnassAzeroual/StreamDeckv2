@@ -1,8 +1,10 @@
 # Angular migration audit and plan
 
-Status: **Phase 2 (connection, deck, settings) complete and validated on
-Windows + Android** — 2026-12-19. The React UI remains the working app until the
-Angular app reaches feature parity and is switched over in Tauri.
+Status: **Complete** — Angular 22.3.4 is now the only client UI in
+`apps/client/src`; React and Vite were removed on 2026-12-19. Validated on
+Windows (dev + production exe/NSIS) and Android S25 (production APK). Syncing
+git/releases/checksums remains intentionally untouched until the user says
+**sync**.
 
 > **Implementation notes:**
 > - Angular 22 defaults to zoneless, but the app declares
@@ -433,9 +435,66 @@ Delivered:
   chooser; step select and Add-step select verified after the fix. Full-profile
   editor flows covered by component tests.
 
-Remaining: live full-editor + Android validation of editor subviews, parity
-sign-off, Tauri config cutover, React removal, final cross-platform builds
-(untouched until cutover; no sync until the user says **sync**).
+### Phase 4 — Parity validation + Tauri cutover (complete, 2026-12-19)
+
+Cutover:
+- Moved the Angular workspace from `apps/client-angular` into `apps/client`
+  (`src/`, `angular.json`, `tsconfig*`, `tools/`, `package*.json`, `.nvmrc`);
+  removed the React source, Vite config, React dependencies and
+  `apps/client-angular`.
+- `tauri.conf.json`: `devUrl: http://localhost:4200`,
+  `beforeDevCommand: npm run start`, `frontendDist: ../dist/streamdeck-angular/browser`,
+  `beforeBuildCommand: npm run build`, and
+  `dangerousDisableAssetCspModification: ["style-src"]` so Angular's runtime
+  component styles work under the strict CSP. Script CSP unchanged.
+- `@tauri-apps/cli` + Angular deps merged in `apps/client/package.json`;
+  Tauri/Android scripts preserved. macOS workflow reads Node from
+  `apps/client/.nvmrc` and `npm ci` from the Angular lockfile.
+- Bindings exporter now writes `src/app/core/api/bindings.ts`; generated file and
+  Tauri commands/events unchanged.
+- Icon generator made self-contained: Lucide icon data vendored in
+  `tools/icon-source.json`; no React/lucide runtime or build dependency.
+- Docs refreshed (root README, `apps/client/README.md`, `docs/workspace.md`,
+  `docs/android-setup.md`, `docs/architecture.md`, ADR-0001 supersession note,
+  roadmap note).
+- Added touch polish: `button { user-select: none }` so key long-press does not
+  start text selection.
+
+Live validation (Windows + Android):
+- **Windows dev (final Tauri config):** Angular dev server auto-started on 4200;
+  component styles confirmed (`brand-mark` 52px, picker padding), HMR connected.
+- **Windows production:** `tauri build --bundles nsis` green (NSIS installer
+  3.79 MiB); production `target/release/streamdeck-client.exe` launched via
+  `tauri.localhost`, component styles applied under CSP, connected to the live
+  `anass PC` server and rendered the 40-slot deck.
+- **Angular app flows via CDP (real server):** server picker → connect → deck →
+  Settings → Profiles; full editor loaded (40 cells, ActionBuilder, bound action
+  selected correctly, names/fields); dirty change → Cancel → discard
+  confirmation → Keep editing → Cancel → Discard changes → `/profiles`; export
+  page built real bundle (3941 chars, includes `streamdeck.profiles`); import
+  page rendered; no-op profile save succeeded with toast and returned to
+  Profiles; key editor opened from right-click with real custom action,
+  ActionBuilder, Change action → chooser; delete-action confirmation opens via
+  query and Cancel returns to the key editor; folder page opened from deck with
+  Back/Home and URL folder state; Android hardware back returns Settings → deck
+  and key editor → deck.
+- **Android final APK:** built with final Tauri config, signed to
+  `target/release-assets/StreamDeck-0.1.0-android-angular.apk` (existing release
+  artifacts left untouched), installed on S25; server discovery, connect, deck,
+  long-press key editor, step-type select, hardware back, Settings, keep-screen
+  On/Off, folder open/back and root back-to-launcher verified; keep-screen pref
+  restored to On. React APK no longer installed.
+- **Tests:** 63 passed / 17 files; Angular production initial 305.82 kB
+  (83.67 kB transfer); lazy editor 91.24 kB.
+- Bugs found during live validation and fixed: absent query inputs (`slot`)
+  crashing the full editor; dirty-guard discard being blocked by its own
+  `allowLeave` state; dynamic select initial values; stale `ActionBuilder`
+  selection; touch text-selection on key long-press.
+
+Not done (per instruction): no git push, no GitHub release asset/checksum
+changes, no cross-platform sync. macOS build not run locally (workflow updated;
+sync/build when the user says **sync**). Server/protocol/Tauri commands/events/
+Android native bridge were not modified.
 
 ## 7. Goal
 

@@ -1,5 +1,5 @@
-// AUTO-GENERATED from lucide-react 1.94.0 icon data (Lucide, ISC License).
-// Do not edit by hand; regenerate with target/generate-angular-icons.mjs.
+// AUTO-GENERATED from tools/icon-source.json (Lucide, ISC License).
+// Do not edit by hand; regenerate with npm run icons:generate.
 // Only icons referenced by the UI are included.
 
 export type SvgNode = readonly [tag: string, attrs: Readonly<Record<string, string | number>>, children?: ReadonlyArray<SvgNode>];

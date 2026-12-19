@@ -38,6 +38,10 @@ textarea {
 
 button {
   cursor: pointer;
+  /* Touch-first app: long-pressing keys/buttons must not start text selection. */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 button:disabled {

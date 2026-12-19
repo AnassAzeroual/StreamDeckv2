@@ -1,0 +1,109 @@
+# StreamDeck client (Tauri v2 + Angular 22)
+
+Android (and desktop) StreamDeck client. The Rust core (`streamdeck-client-core`)
+handles discovery, QUIC supervision, pairing, profiles and state projection; the
+Tauri shell exposes typed IPC; the UI is an **Angular 22** application.
+
+The frontend was migrated from React 19 to Angular 22 on 2026-12-19. See
+[`docs/angular-migration-audit.md`](../../docs/angular-migration-audit.md) for the
+audit, architecture, parity checklist and validation record. The Rust server,
+protocol, Tauri commands/events and Android native bridge are unchanged.
+
+## Toolchain
+
+- Angular **22.3.4** / CLI **22.3.2**, TypeScript **6.0.x**, Vitest.
+- Node **26.10.0** (`.nvmrc`; run `nvm use`) or a supported Node ≥24.15.
+  Angular 22 does not officially support Node 25; use 24.15+ or 26+.
+- Tauri **2.13.1**, `@tauri-apps/api` 2.13.0, dialog 2.9.0, fs 2.8.0.
+- Icons: static Lucide icon data vendored in `tools/icon-source.json` (ISC);
+  `npm run icons:generate` regenerates `src/app/core/ui/icon-nodes.generated.ts`.
+  No `lucide-react` / `lucide-angular` runtime dependency.
+
+## Commands
+
+```powershell
+nvm use
+npm install
+npm start              # Angular dev server on http://localhost:4200
+npm run test:ci        # Vitest unit/component tests
+npm run build          # Angular production build -> dist/streamdeck-angular/browser
+npm run tauri dev      # desktop shell (starts Angular dev server automatically)
+npm run tauri build    # Windows desktop bundles (NSIS/MSI)
+npm run android:apk    # signed release APK (aarch64; requires Android env, see docs/android-setup.md)
+npm run icons:generate # regenerate static Lucide icon data
+```
+
+Android fast iteration (local): set `CARGO_PROFILE_RELEASE_LTO=false`,
+`CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`, `CARGO_INCREMENTAL=1`, then
+`npm run android:apk` (~30 s warm on this machine). Normal release profile stays
+`opt-level=3`, `lto="thin"`, `codegen-units=1`, `strip=true`.
+
+## Architecture
+
+```
+src/
+  main.ts, index.html
+  styles/tokens.css, styles/base.css     # design tokens + shared controls
+  app/
+    app.ts/html/css, app.config.ts       # shell, boot/UI-error screens, route sync
+    app.routes.ts                        # lazy routes + connection/dirty guards
+    core/
+      api/       bindings.ts (generated), client-api, event-bridge, api-error
+      state/     client-store (signals + coalesced refresh), navigation, folders
+      guards/    connection-guards
+      platform/  native-bridge (Android keep-screen / StreamDeckNative)
+      ui/        PageFrame, StatusScreen, Banner, Spinner, Toast, Icon, AppErrorHandler
+    features/
+      connection/  server picker, pairing, connecting
+      deck/        deck page + pure deck-view helpers
+      settings/    settings page
+      profiles/    profiles, import/export/delete, profile editor, key chooser,
+                   ActionBuilder + action model, app picker, hotkey recorder
+```
+
+Key practices:
+
+- Standalone bootstrap + `provideZonelessChangeDetection()` (no zone.js),
+  signals (`signal`/`computed`/`effect`/`input`/`output`), `inject()`, new control
+  flow (`@if`/`@for`/`@switch`/`@let`), typed reactive forms (PIN, rename, create
+  profile, import mode), lazy `loadComponent` routes with functional guards.
+- One canonical Tauri snapshot event + feedback; event bursts debounce to one
+  `getAppSnapshot()` call and a request-sequence guard drops stale responses.
+- Full-page routed UI (no popups): connection pages, deck, settings, profiles,
+  import/export, delete confirmation, editor, focus key editor via query
+  `?slot=N&mode=edit|chooser`; Android hardware back follows WebView history
+  (Settings → deck, folder → parent, root deck → exit). State-driven redirects
+  use `replaceUrl` so transient states never pollute history.
+- Folder navigation is URL query (`/deck?folder=a&folder=b`).
+- Editor dirty state is protected by a `CanDeactivate` guard + full-page discard
+  confirmation; delete action uses a back-dismissable `?confirm=delete-action`
+  query.
+- Component-scoped styles plus shared tokens/base controls; responsive mobile
+  header, safe areas, landscape C×R→R×C deck reflow, keep-screen bridge.
+
+## Tauri/WebView gotchas
+
+- **CSP:** Angular injects component styles at runtime. `tauri.conf.json` keeps
+  `style-src 'self' 'unsafe-inline'` and sets
+  `app.security.dangerousDisableAssetCspModification: ["style-src"]` so Tauri's
+  nonce injection does not suppress `'unsafe-inline'` (which would block
+  component styles). Script CSP stays strict (`'self'`).
+- Angular production output lives in `dist/streamdeck-angular/browser/`;
+  `frontendDist` points there. Dev server port is 4200.
+- Android keep-screen is persisted in `MainActivity` SharedPreferences and read
+  through `window.StreamDeckNative`; `NativeBridge` degrades gracefully in
+  browser previews/desktop.
+
+## Tests and validation
+
+- **63 tests / 17 files** (`npm run test:ci`): store coalescing/stale responses,
+  navigation state, app shell, deck view/interactions/folder URL, server-picker
+  helpers, pairing, native bridge, profiles create/activate/edit/delete,
+  application picker, hotkey capture/recorder, action model/ActionBuilder,
+  profile editor load/save/dirty guard/key editor.
+- Production build: ~306 kB initial (83.7 kB transfer), lazy editor ~91 kB.
+- Validated on Windows (Tauri dev + production exe/NSIS) and Android S25
+  (Angular APK): discovery/connect, deck + folders, Settings + keep-screen,
+  profiles/import/export, key editor, ActionBuilder, dirty guard, delete-action
+  confirmation, hardware back, and external action execution. See the migration
+  audit for the detailed log.

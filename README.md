@@ -8,8 +8,8 @@ that run keyboard/mouse macros or external Python/Shell/PowerShell scripts.
 
 > **What this repository is:** the complete architecture/blueprint (the requested
 > deliverable) plus a working reference implementation: engine, PC server (mDNS,
-> QUIC, pairing, scripts/macros, state sync), client core, typed Tauri/React UI,
-> and an Android app validated on a Samsung S25 Ultra running Android 17.
+> QUIC, pairing, scripts/macros, state sync), client core, typed Tauri/Angular 22
+> UI, and an Android app validated on a Samsung S25 Ultra running Android 17.
 > Hardening, packaging, and remaining device checks are tracked in
 > [docs/roadmap.md](docs/roadmap.md) and
 > [docs/device-validation.md](docs/device-validation.md). Start with
@@ -55,7 +55,7 @@ flowchart LR
     end
 
     subgraph CLIENTS["Clients (Windows desktop + Android)"]
-        UI["React UI<br/>picker · pairing · grid · profiles"]
+        UI["Angular 22 UI<br/>picker · pairing · grid · profiles"]
         TAURI["Tauri shell<br/>typed IPC · file dialogs · overlay"]
         CORE["streamdeck-client-core<br/>mDNS cache · supervisor · state"]
     end
@@ -190,10 +190,12 @@ flowchart LR
   state; versioned JSON bundle; 15 (3×5), 32 (4×8), 40 (5×8), custom up to 8×8;
   one-file export/import restores runnable actions; offline migration via
   `--import-profiles`.
-- **Client:** Tauri v2 + React 19 + TypeScript strict + typed IPC; mDNS browser
-  with Android `MulticastLock` and API 37 `ACCESS_LOCAL_NETWORK`; Android
-  keep-screen-on while the deck is visible; responsive CSS grid; live
-  active/running/success/error feedback.
+- **Client:** Tauri v2 + **Angular 22** (standalone, zoneless, signals, typed
+  reactive forms, lazy router + guards) + TypeScript strict + typed IPC; mDNS
+  browser with Android `MulticastLock` and API 37 `ACCESS_LOCAL_NETWORK`;
+  Android keep-screen-on while the deck is visible; responsive CSS grid; live
+  active/running/success/error feedback. The React UI was migrated to Angular in
+  `docs/angular-migration-audit.md` (Rust server/protocol unchanged).
 
 Full details: [docs/architecture.md](docs/architecture.md) ·
 [docs/protocol.md](docs/protocol.md) · [docs/configuration.md](docs/configuration.md).
@@ -209,7 +211,8 @@ Full details: [docs/architecture.md](docs/architecture.md) ·
 │  ├─ server/              # streamdeck-server binary (config, mDNS, QUIC, auth, sessions, engine wiring)
 │  │  ├─ src/
 │  │  └─ tests/            # QUIC loopback + console-approval end-to-end tests
-│  └─ client/              # Tauri v2 app: React/TS UI + src-tauri shell
+│  └─ client/              # Tauri v2 app: Angular 22 UI (src/) + src-tauri shell
+│     ├─ src/              # standalone Angular app (core/state, core/ui, features/*)
 │     └─ src-tauri/
 │        ├─ src/           # typed commands/events/DTOs, native lifecycle glue
 │        ├─ android-overlay/  # source-of-truth Manifest + MainActivity (permissions, MulticastLock, keep-awake)
@@ -253,7 +256,7 @@ acceptance criteria.
 | `streamdeck-engine` | **Implemented** | 47 tests: steps/delays, fail-fast, toggle, concurrency, dedupe, cancellation, state ordering |
 | `streamdeck-server` | **Implemented (PC server)** | 48 unit + 9 QUIC loopback + 1 console-approval e2e tests; `--check`, mDNS, QUIC, pairing/token, fixed/no-PIN modes, remove/re-pair, `--unpair`, shared deck state (profiles + custom actions), live catalog recompile/broadcast, inline script execution, `--import-profiles`, execute, state, logs, shutdown |
 | `streamdeck-client-core` | **Implemented** | 37 tests: shared deck cache/apply/bootstrap, online mutation gating, custom action export/import, storage/pairing, discovery cache, state projection, supervisor |
-| Tauri shell + React UI + typed IPC | **Implemented; phone and Windows UI validated** | 23 commands, 7 events, generated bindings; `npm run build` green; Windows release exe built/launched (`target\release\streamdeck-client.exe`); action builder, inline script editor, export/import and sync flows validated on S25 Ultra + Windows |
+| Tauri shell + Angular 22 UI + typed IPC | **Implemented; phone and Windows UI validated** | 23 commands, 7 events, generated bindings; `npm run build` + 63 Vitest tests green; Windows release exe/NSIS built and launched (`target\release\streamdeck-client.exe`); server picker, deck/folders, settings, profiles/import/export, key editor, ActionBuilder, app picker/hotkey recorder, dirty guard and delete confirmation validated on S25 Ultra + Windows. React UI removed; see [Angular migration audit](docs/angular-migration-audit.md). |
 | Android `gen/android` + overlay + release APK | **Built and validated on S25 Ultra (Android 17)** | targetSdk 37, API 37 `ACCESS_LOCAL_NETWORK` prompt/denial verified, MulticastLock lifecycle, 16 KB-aligned native lib; minimal header, **keep-screen-on**, and landscape deck reflow (header unchanged, keys 8×5 for a 5×8 profile) validated on device (screenshots 66–67; [keep-screen-on](docs/device-validation.md#android-keep-screen-on-2026-12-19), [landscape](docs/device-validation.md#header-and-android-landscape-2026-12-19)) |
 | Full live phone ↔ PC session | **Validated** | Discover → pair → execute → live state/feedback → profiles export/import → multi-PC switch → reconnect, over Wi-Fi/QUIC; see [device-validation](docs/device-validation.md) |
 | Real-time profile sync (Windows ↔ Android) | **Implemented and validated** | Protocol v2 shared profiles: Windows-added key migrated to Android; Android key appeared live on Windows; Windows key appeared live on Android; shared active profile switched both ways; server restart persistence; per-server set in `shared_profiles.json`; see [profile-sync validation](docs/device-validation.md#follow-up-profile-sync-2026-12-17) |
@@ -381,8 +384,9 @@ for details.
 ```powershell
 cd apps/client
 npm install
-npm run build          # TypeScript strict + Vite production build
-npm run tauri dev      # desktop shell (use the server from the previous step)
+npm run build          # Angular 22 production build (dist/streamdeck-angular/browser)
+npm run test:ci        # Vitest unit/component tests
+npm run tauri dev      # desktop shell (starts Angular dev server on :4200)
 ```
 
 ### Where are the Windows executables?
@@ -390,7 +394,7 @@ npm run tauri dev      # desktop shell (use the server from the previous step)
 | Executable | What it is | How it was built |
 |---|---|---|
 | `target\release\streamdeck-server.exe` (7 MB) | **PC server** — the Windows app/backend that advertises mDNS, accepts QUIC, pairs the phone, and runs actions/scripts | `cargo build -p streamdeck-server --release` |
-| `target\release\streamdeck-client.exe` (14.7 MB) | **Optional Windows desktop deck UI** — the same React/Tauri client used on Android, running natively on Windows | `cd apps/client; npm run tauri build -- --no-bundle` |
+| `target\release\streamdeck-client.exe` | **Optional Windows desktop deck UI** — the same Angular 22/Tauri client used on Android, running natively on Windows | `cd apps/client; npm run tauri build -- --bundles nsis` (or `npm run tauri build`) |
 | `target\debug\streamdeck-server.exe` | Debug server used by the tests and by the currently running test instances | `cargo build -p streamdeck-server` |
 | `apps\client\src-tauri\gen\android\app\build\outputs\apk\universal\debug\app-universal-debug.apk` | Android debug APK installed on the S25 Ultra | `cd apps/client; npm run android:apk:debug` |
 
@@ -538,7 +542,7 @@ and key changes do not.
 | External script runner (Python/Shell/PowerShell) + config path/args/preflight + stdout/stderr logs + status | `streamdeck-script`; [configuration §4](docs/configuration.md); server run logs |
 | Multi-action chaining with ms delays | `ActionStep` sequences (`script`/`macro`/`wait`, `delay_ms`); [configuration §3.2](docs/configuration.md); engine sequential execution |
 | Real-time state sync / illumination / feedback | `ActionState`, `StateSnapshot`, `ActionStateChanged`, `ExecutionFinished`; [protocol §5](docs/protocol.md); UI state projection/flash |
-| Android UI: Iced or Tauri v2 | Tauri v2 + React/TypeScript chosen; [ADR-0001](docs/adr/0001-tauri-v2-client.md) |
+| Android UI: Iced or Tauri v2 | Tauri v2 chosen; UI migrated from React to **Angular 22** (2026-12-19); [ADR-0001](docs/adr/0001-tauri-v2-client.md), [Angular migration audit](docs/angular-migration-audit.md) |
 | Auto mDNS discovery + one-tap connect/switch | Client discovery/cache + connection supervisor; UI server picker; `CancellationToken`/reconnect semantics in [architecture §5.3](docs/architecture.md) |
 | Dynamic grid 15/32/40/custom | `GridLayout` presets and validation; CSS grid UI; starter bundle; editor presets |
 | Live PC state visual on buttons (active/inactive, success/error flash) | Event protocol + UI state precedence; [architecture §5.4](docs/architecture.md) |
@@ -718,5 +722,6 @@ Full threat model and residual risks: [architecture §8](docs/architecture.md) a
 
 Workspace source is dual-licensed under **MIT OR Apache-2.0**; see
 [LICENSE-MIT](LICENSE-MIT) and [LICENSE-APACHE](LICENSE-APACHE). Review third-party
-licenses with `cargo deny`/`cargo about` before distribution. Tauri, React, Vite,
-and all listed crates are open source; no paid plugins are used.
+licenses with `cargo deny`/`cargo about` before distribution. Tauri, Angular,
+RxJS, Lucide icons (ISC), and all listed crates are open source; no paid plugins
+are used.

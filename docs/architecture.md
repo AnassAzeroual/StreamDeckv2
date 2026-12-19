@@ -26,7 +26,7 @@ collected under [research/](./research/).
 | G5 | External scripts (Python/Shell/PowerShell) | Server-owned script registry with preflight checks, process-tree-safe timeout/cancellation, bounded stdout/stderr capture and logging |
 | G6 | Multi-action chaining | A flat, validated `steps` sequence per action (script / macro / wait) with per-step `delay_ms`, sequential execution, cancellation |
 | G7 | Live state feedback | Revisioned server state keyed by action + `ExecutionFinished` events; client renders active/running/success/error states |
-| G8 | Android UI with dynamic grid | Tauri v2 + React/TypeScript; CSS grid driven by validated profile geometry (15/32/40/custom up to 8×8) |
+| G8 | Android UI with dynamic grid | Tauri v2 + Angular 22/TypeScript; CSS grid driven by validated profile geometry (15/32/40/custom up to 8×8) |
 | G9 | Portable JSON profiles | Versioned `ProfileBundle` JSON for local persistence, export, import and sync; strict validation on import |
 | G10 | Strong typing and modularity | Workspace crates with one-way dependencies; validated newtypes/enums; protocol types shared by server and client; typed IPC bindings |
 | G11 | No paid plugins | 100% open-source Rust crates and open-source frontend libraries |
@@ -72,7 +72,7 @@ collected under [research/](./research/).
 
 | Area | Decision | Why | ADR |
 |---|---|---|---|
-| Client framework | **Tauri v2 + React/TypeScript + Rust core** | Official Android packaging; mature WebView UI for a dynamic grid; networking/mDNS/TLS stay in Rust; Iced has no first-class Android story | [0001](./adr/0001-tauri-v2-client.md) |
+| Client framework | **Tauri v2 + Angular 22/TypeScript + Rust core** | Official Android packaging; signals + zoneless change detection for a dynamic grid; networking/mDNS/TLS stay in Rust; Iced has no first-class Android story. UI migrated from React to Angular on 2026-12-19 | [0001](./adr/0001-tauri-v2-client.md), [Angular audit](./angular-migration-audit.md) |
 | Transport | **QUIC v1 over UDP** via `quinn` + `rustls` (ring) + `rcgen` | Raw UDP would require reinventing reliability, ordering, congestion, MTU, and TLS. QUIC is UDP, has built-in TLS 1.3, streams, loss recovery, keepalive and migration, and runs on Tokio | [0002](./adr/0002-quic-over-udp.md) |
 | Discovery | **`mdns-sd` 0.23**, `_streamdeck._udp.local.` | Pure Rust, no OS daemon dependency, works with Android + MulticastLock; supports address auto-update and active verify | [0002](./adr/0002-quic-over-udp.md) |
 | Server identity | Persisted random UUID `ServerId` + configurable `DisplayName` | Renaming a PC does not break pairings; multiple PCs are distinguishable even with equal names; clients key on ID | §4.2 |
@@ -132,7 +132,7 @@ flowchart LR
     end
 
     subgraph AND["Android client — Tauri v2"]
-        UI[React UI<br/>server picker + deck grid + editor]
+        UI[Angular 22 UI<br/>server picker + deck grid + editor]
         TS[Tauri commands/events<br/>typed bindings]
         CORE[streamdeck-client-core<br/>discovery cache + supervisor + profiles]
         CQUIC[QUIC client + event/control streams]
@@ -448,7 +448,7 @@ API details and probe results.
 
 Tauri v2 ships first-class Android build tooling, permissions/capabilities, file
 dialogs and WebView packaging; UI iteration for a responsive grid, themes, and
-profile editing is far faster in React/CSS. All security-sensitive and real-time
+profile editing is fast in Angular/CSS. All security-sensitive and real-time
 logic (mDNS, QUIC, certificate pinning, token storage, profile validation, state
 machine) remains Rust in `streamdeck-client-core`. The UI is a typed view over that
 core, not the source of truth. This also leaves a clean path to a future desktop
@@ -456,9 +456,11 @@ Iced client or CLI that reuses the core.
 
 ### 5.2 Layers
 
-1. **React UI (`apps/client/src`)**
-   - Server picker (auto-updating from discovery), pairing modal, deck screen,
-     profile switcher/editor, import/export, connection/status banner.
+1. **Angular 22 UI (`apps/client/src`)**
+   - Server picker, pairing, deck + folder pages, settings, profiles,
+     import/export, profile/key editor, ActionBuilder, app picker and hotkey
+     recorder — routed full-page views (standalone components, signals, lazy
+     router, typed reactive forms).
    - Presents optimistic "pressed/running" feedback; clears it on
      `ExecutionFinished` or snapshot/reconnect.
    - Pure presentation: no sockets, no direct file paths except through granted
@@ -798,7 +800,7 @@ remains discovered, and stops hammering on explicit removal.
 
 | Leg | Expected | Notes |
 |---|---|---|
-| Touch → UI optimistic state | < 16 ms | Local React state update |
+| Touch → UI optimistic state | < 16 ms | Local Angular signal update |
 | Execute frame → server admission | ~1 LAN RTT + < 1 ms frame handling | QUIC stream, no app-level ack |
 | Macro step | OS call + per-op `delay_ms` + queue wait | enigo; Windows SendInput fast; X11 default 12 ms per raw event |
 | Script step | Interpreter startup + script runtime | PowerShell startup ~100–200 ms; Python lower; unavoidable |
@@ -977,7 +979,7 @@ and profiles are never included in profile exports.
 | Engine | Fake input/script executors: step ordering/delays, fail-fast, toggle-only-on-success, cancellation, concurrency policies, dedupe, state revision/event ordering, reconnect snapshot, countdown start/end and snapshot remaining (47 tests) |
 | Server | Config validation fixtures (`--check`), pairing PIN/token tests with clock injection, shared-deck store/import/delete/activate tests, two-client bootstrap/broadcast loopback test, custom-action inline-script/launch/import/switch-profile/restart loopback tests, malformed frame/rate-limit tests, graceful shutdown (48 unit + 9 loopback + 1 console e2e; mDNS ignored), plus live-rename config/broadcast/Hello coverage. Loopback and console-e2e tests use the dedicated demo fixture under apps/server/tests/fixtures/demo/; the shipped config and starter profiles contain no demo actions/keys. |
 | Client core | Discovery merge/removal/duplicate-ID/fingerprint-change, supervisor reconnect/backoff/switch, shared-deck cache/apply/bootstrap logic, offline mutation refusal, state projection precedence (37 tests) |
-| Frontend | TypeScript strict build; component/store tests for grid sizing, state precedence, import validation errors (Vitest roadmap); Tauri mock IPC via tauri-specta mocks |
+| Frontend | Angular 22 strict build + **63 Vitest tests** (17 files): store coalescing/stale-response, navigation/routing, app shell, deck view/interactions/folders, server picker, pairing, native bridge, profiles/import-export, app picker, hotkey capture/recorder, action model/ActionBuilder, profile editor save/dirty guard/key editor. Windows + Android cutover validation in [angular-migration-audit.md](./angular-migration-audit.md) |
 | End-to-end | **Validated on S25 Ultra (Android 17) + Windows client + two servers**: discover/pair, script + macro execution, toggle state/feedback, profile export/import, multi-server switch, reconnect after server loss, background/resume, permission denial, fixed PIN, no-PIN open access, Remove pairing/re-pair, server-side unpair/token rejection; **real-time profile sync** both ways + restart persistence; **v3 action builder**: inline Python script created in Windows editor, run from Windows and Android, exported with source, imported into another server and run immediately, multi-action (script+wait+script) built and executed, live catalog sync; **v4 on-key countdown** (5,4,3,2,1 in place of the icon during waits on Windows and Android); **v5 folders** (folder key opens an empty folder page with only Back; click empty key adds keys; delete cleans up); **v6 live PC rename** (Switch PC → Rename PC persists config, updates mDNS and syncs all clients); still pending: two physical PCs, DHCP change, Wi-Fi drop/roam, AP isolation fallback, macOS/Linux runtime, **config** action hot reload |
 | Android | `aarch64` debug APK built and **run on S25 Ultra / Android 17**: ring/quinn/mdns-sd NDK compile, 16 KB (`0x4000`) LOAD alignment (device page size is 4 KB), API 37 `ACCESS_LOCAL_NETWORK` prompt/grant/denial, MulticastLock lifecycle, visual UX verified; long soak/Doze and release signing pending |
 
@@ -1040,7 +1042,7 @@ Implementation order, acceptance criteria and current status are tracked in
 [roadmap.md](./roadmap.md). As of this deliverable, the workspace, protocol,
 input/script/discovery/transport libraries, engine, PC server (config/`--check`,
 mDNS, QUIC, pairing/token auth, execute/state, logs, shutdown), client core, and
-Tauri/React client are implemented with tests/builds green on the Windows dev
+Tauri/Angular client are implemented with tests/builds green on the Windows dev
 host. Android `gen/android` (targetSdk 37), the permission/MulticastLock overlay,
 and an `aarch64` debug APK were validated on a Galaxy S25 Ultra running Android
 17: discovery, pairing/token, scripts, live state/feedback, 15/32/40 grids,

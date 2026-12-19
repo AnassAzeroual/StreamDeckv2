@@ -1,17 +1,16 @@
 {
   "name": "streamdeck-client",
-  "private": true,
   "version": "0.1.0",
-  "type": "module",
-  "description": "StreamDeck v2 Android/desktop client (Tauri v2 + React)",
-  "packageManager": "npm@11.20.0",
-  "engines": {
-    "node": ">=22.12"
-  },
+  "private": true,
+  "description": "StreamDeck v2 Android/desktop client (Tauri v2 + Angular 22)",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc && vite build",
-    "preview": "vite preview",
+    "ng": "ng",
+    "start": "ng serve",
+    "build": "ng build",
+    "watch": "ng build --watch --configuration development",
+    "test": "ng test",
+    "test:ci": "ng test --watch=false",
+    "icons:generate": "node tools/generate-icons.mjs",
     "tauri": "tauri",
     "android:init": "tauri android init",
     "android:dev": "tauri android dev",
@@ -19,20 +18,31 @@
     "android:apk": "tauri android build --apk --target aarch64",
     "android:aab": "tauri android build --aab --target aarch64"
   },
+  "engines": {
+    "node": "^24.15.0 || >=26.0.0"
+  },
+  "packageManager": "npm@11.20.0",
   "dependencies": {
-    "@tauri-apps/api": "2.13.0",
-    "@tauri-apps/plugin-dialog": "2.9.0",
-    "@tauri-apps/plugin-fs": "2.8.0",
-    "lucide-react": "^1.94.0",
-    "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "@angular/common": "^22.3.0",
+    "@angular/compiler": "^22.3.0",
+    "@angular/core": "^22.3.0",
+    "@angular/forms": "^22.3.0",
+    "@angular/platform-browser": "^22.3.0",
+    "@angular/router": "^22.3.0",
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-dialog": "^2.9.0",
+    "@tauri-apps/plugin-fs": "^2.8.0",
+    "rxjs": "~7.8.0",
+    "tslib": "^2.3.0"
   },
   "devDependencies": {
+    "@angular/build": "^22.3.2",
+    "@angular/cli": "^22.3.2",
+    "@angular/compiler-cli": "^22.3.0",
     "@tauri-apps/cli": "2.13.1",
-    "@types/react": "19.3.4",
-    "@types/react-dom": "19.3.0",
-    "@vitejs/plugin-react": "6.3.1",
-    "typescript": "~6.0.3",
-    "vite": "8.4.4"
+    "jsdom": "^31.0.0",
+    "prettier": "^3.8.1",
+    "typescript": "~6.0.2",
+    "vitest": "^5.0.0"
   }
 }

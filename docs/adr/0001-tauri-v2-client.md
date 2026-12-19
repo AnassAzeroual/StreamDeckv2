@@ -1,7 +1,11 @@
 # ADR-0001: Tauri v2 + React/TypeScript for the Android client
 
-- Status: Accepted
-- Date: 2026-12-17
+- Status: **Superseded (UI framework only)** — Tauri v2 + type-safe typed IPC stays;
+  the React 19 frontend was replaced by **Angular 22** (standalone, zoneless,
+  signals, typed reactive forms, lazy router) on 2026-12-19. See
+  [ADR-0001 UI supersession note](#ui-supersession-2026-12-19) and
+  [the Angular migration audit](../angular-migration-audit.md).
+- Date: 2026-12-17 (UI framework superseded 2026-12-19)
 
 ## Context
 
@@ -18,6 +22,16 @@ backend. Business logic lives in a UI-agnostic `streamdeck-client-core` crate;
 the Tauri shell contains only typed IPC, platform glue, and Android integration.
 Discovery, QUIC transport, pairing/token storage, profile validation, and state
 projection are Rust.
+
+## UI supersession (2026-12-19)
+
+The Tauri shell, typed commands/events (`bindings.ts`), Rust `client-core`,
+Android overlay and protocol are unchanged. The React 19 + Vite UI was replaced
+by Angular 22.3.4 in `apps/client/src` (standalone components, zoneless change
+detection + signals, typed reactive forms, lazy router with guards,
+component-scoped styles; Vitest tests). Rationale and audit:
+[`docs/angular-migration-audit.md`](../angular-migration-audit.md). The original
+React decision record below is retained for history.
 
 ## Consequences
 

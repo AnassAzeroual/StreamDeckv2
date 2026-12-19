@@ -25,7 +25,7 @@ This guide covers building and running the Android client in `apps/client` on a 
   inline script action and displayed it live). Details, screenshots, and remaining untested items:
   [device-validation.md](./device-validation.md) and [Verification](#verification).
 - The Windows desktop client exe was built, launched, screenshot-verified, and driven via CDP for the sync and
-  action-builder passes; the phone app runs the same React UI and client core.
+  action-builder passes; the phone app runs the same Angular 22 UI and client core.
 - `targetSdk` remains **37** (Tauri 2.13.1 default): Android 17 local-network protection is implemented with
   `ACCESS_LOCAL_NETWORK` + a runtime request and a foreground `WifiManager.MulticastLock`.
 
@@ -64,7 +64,8 @@ Notes:
   warning under JDK 25 (`generateReleaseRFile`); if release resource generation misbehaves, install JDK 21 and
   point `JAVA_HOME` at it.
 - On Windows, allow Node through Windows Firewall the first time `tauri android dev` runs (the physical device
-  loads Vite from the machine's LAN address).
+  loads the Angular dev server from the machine's LAN address; Tauri sets `TAURI_DEV_HOST`/host binding for the
+  Android dev flow).
 - The local platform directory is `android-37.0`; Tauri CLI's auto-install string is `platforms;android-37`.
   AGP 9.5/compileSdk 37 resolves the installed platform; if a first build complains, install the matching SDK
   package or adjust `compileSdk` (not needed for the current tree).
@@ -73,8 +74,9 @@ Notes:
 
 ```
 apps/client/
-├─ package.json, package-lock.json, vite.config.ts, tsconfig*.json, index.html
-├─ src/                      # React 19 UI + generated bindings.ts
+├─ package.json, package-lock.json, angular.json, tsconfig*.json
+├─ src/                      # Angular 22 UI + generated app/core/api/bindings.ts
+├─ tools/                    # self-contained Lucide icon source/generator
 └─ src-tauri/
    ├─ Cargo.toml, build.rs, tauri.conf.json, capabilities/default.json
    ├─ icons/                 # generated from ../../assets/icon.png by `tauri icon`
@@ -234,10 +236,11 @@ From `apps/client` (use the env block above first):
 
 ```powershell
 npm install                    # already done; node_modules is git-ignored
-npm run build                  # tsc + vite (also produces ../dist for Tauri)
+npm run build                  # ng build -> dist/streamdeck-angular/browser (Tauri frontendDist)
+npm run test:ci                # Vitest unit/component tests
 npm run android:init           # one-time; already run — regenerates only missing files
 npx tauri icon ../../assets/icon.png   # only if icons/ changed or after re-running init
-npm run android:dev            # USB-debugged S25 Ultra; Tauri dev server + hot reload
+npm run android:dev            # USB-debugged S25 Ultra; Angular dev server (:4200) + hot reload
 ```
 
 `android:dev` details:
@@ -245,8 +248,8 @@ npm run android:dev            # USB-debugged S25 Ultra; Tauri dev server + hot 
 - Enable Developer options → USB debugging on the phone and accept the RSA prompt. If multiple devices are
   attached, pass a device name: `npx tauri android dev --device "<name>"`; `--open` launches Android Studio
   instead of installing directly.
-- On a physical device Tauri serves Vite from the machine's LAN address (`TAURI_DEV_HOST` is handled in
-  `vite.config.ts`, HMR on 1421). Allow Node through Windows Firewall and keep PC + phone on the same Wi-Fi.
+- On a physical device Tauri serves the Angular dev server from the machine's LAN address; allow Node through
+  Windows Firewall and keep PC + phone on the same Wi-Fi.
 - Tauri grants `ACCESS_LOCAL_NETWORK` for debug installs via `adb`; the debug manifest already declares it.
 - No server is required to see the server picker; the deck/pairing flow needs the PC server running.
 
@@ -282,9 +285,10 @@ Debug vs release differences:
 The repository root has no `.git` metadata in this workspace snapshot, so "commit" here means **keep and
 version**:
 
-- `apps/client/` sources: `package.json`, `package-lock.json`, `vite.config.ts`, `tsconfig*.json`,
-  `index.html`, `src/**` (including generated `src/bindings.ts`), `src-tauri/{Cargo.toml,build.rs,tauri.conf.json}`,
-  `src-tauri/capabilities/`, `src-tauri/icons/`, `src-tauri/src/**`, `src-tauri/examples/export_bindings.rs`.
+- `apps/client/` sources: `package.json`, `package-lock.json`, `angular.json`, `tsconfig*.json`,
+  `src/**` (including generated `src/app/core/api/bindings.ts`), `tools/**`,
+  `src-tauri/{Cargo.toml,build.rs,tauri.conf.json}`, `src-tauri/capabilities/`, `src-tauri/icons/`,
+  `src-tauri/src/**`, `src-tauri/examples/export_bindings.rs`.
 - `apps/client/src-tauri/gen/android/**` (whole generated project minus its ignored build outputs) —
   it carries the manifest/MainActivity overlay and Gradle targetSdk 37.
 - `apps/client/src-tauri/android-overlay/**` — source-of-truth copies for regenerating `gen/android`.
@@ -331,7 +335,7 @@ Regenerating `gen/android`:
 | Need to re-pair / change PIN | Tap **Switch PC → Remove pairing**, then tap the PC again and enter the current PIN. On the PC, set `pairing_pin`/`--pairing-pin` for a fixed PIN or `pairing = "disabled"`/`--pairing disabled` for open access; use `--unpair` to revoke tokens server-side. |
 | Pairing waits forever | Check the PC console for the approval prompt; the phone waits up to 65 s for a reply, then reports failure. Cancel and retry. A pairing-disabled server skips the prompt. |
 | `adb devices` empty | Install/point at platform-tools (on PATH); enable USB debugging; accept the RSA prompt; try another cable/port. |
-| `npx tauri android dev` can't reach Vite | Allow Node through Windows Firewall; PC and phone on the same subnet; try `--force-ip-prompt` / `--host`. |
+| `npx tauri android dev` can't reach the Angular dev server | Allow Node through Windows Firewall; PC and phone on the same subnet; try `--force-ip-prompt` / `--host`. |
 | Gradle/JDK failure | Ensure `JAVA_HOME` points at Android Studio's JBR (or JDK 21). AGP 9.5 + JDK 25 has a known warning; fall back to JDK 21 if release resources fail. |
 | Gradle cannot resolve `services.gradle.org`/`plugins-artifacts.gradle.org` from the JVM, but curl/PowerShell can | Set `JAVA_TOOL_OPTIONS=-Djava.net.preferIPv4Stack=true` and `GRADLE_OPTS=-Djava.net.preferIPv4Stack=true` and retry; on restricted networks pre-fetch `gradle-9.9.2-bin.zip` into `~/.gradle/wrapper/dists/gradle-9.9.2-bin/<hash>/`. |
 | `ring` / NDK build failure | Confirm `NDK_HOME` is the r28c (or r29) directory, not the `ndk` parent; Tauri passes `TARGET_CC`/`TARGET_AR` to the NDK toolchain. A stale `gen/android/local.properties` or spaces in paths can also break Gradle. |
@@ -340,15 +344,16 @@ Regenerating `gen/android`:
 
 ## Verification
 
-Commands run on 2026-12-17 in this workspace (Windows, Node 25.9.0, Rust 1.98.1):
+Commands run in this workspace (Windows; setup baseline 2026-12-17, refreshed for the Angular 22 cutover on 2026-12-19; Node 26.10.0, Rust 1.98.1):
 
 | Command | Result |
 |---|---|
-| `cargo test -p streamdeck-client-core` | **35 passed, 0 failed** (profile store/import/atomicity, pairing storage, discovery cache/trust/grace, state projection, supervisor basics) |
-| `cargo check -p streamdeck-client` | **Finished** (no errors; the two unused-assignment warnings were cleaned up) |
-| `cargo run -p streamdeck-client --example export_bindings` | exported `apps/client/src/bindings.ts` (~35 KB; typed commands + 7 events) |
-| `npm install` | 30 packages (added `lucide-react` 1.94.0 for the open-source icon set) |
-| `npm run build` | **tsc strict + Vite 8 build green**; `dist/index.html` + CSS/JS emitted |
+| `cargo test -p streamdeck-client-core` | **37 passed, 0 failed** (profile store/import/atomicity, pairing storage, discovery cache/trust/grace, state projection, supervisor basics) |
+| `cargo check -p streamdeck-client` | **Finished** (no errors) |
+| `cargo run -p streamdeck-client --example export_bindings` | exported `apps/client/src/app/core/api/bindings.ts` (typed commands + 7 events) |
+| `npm install` | Angular 22 + Tauri 2.13 dependencies; Lucide icon data vendored in `tools/icon-source.json` (no React/lucide runtime) |
+| `npm run test:ci` | **63 passed / 17 files** (Vitest) |
+| `npm run build` | **Angular 22 production build green**; `dist/streamdeck-angular/browser/` emitted (~306 kB initial) |
 | `npx tauri android init --ci` | **Project generated successfully**; `gen/android` created; four Android Rust targets installed; NDK r28c selected |
 | `npx tauri icon ../../assets/icon.png` | Tauri icons + Android mipmaps regenerated from `assets/icon.png` |
 | `cargo check -p streamdeck-client` after `android init` | compiled with the real `dist` |
