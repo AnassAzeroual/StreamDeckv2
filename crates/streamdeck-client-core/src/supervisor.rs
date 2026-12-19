@@ -30,7 +30,7 @@ use streamdeck_protocol::{
     ErrorCode, InstalledApplication, PROTOCOL_VERSION, PairingMode, PairingPin, Profile,
     ProfileBundle, ProfileId, ProfileImportMode, ProfilesState, ReplyFrame, RequestFrame,
     RequestId, RpcError, ServerEvent, ServerId, ServerInfo, ServerReply, SystemActionDescriptor,
-    wire::validate_catalog,
+    UserAccountDescriptor, wire::validate_catalog,
 };
 use streamdeck_transport::{
     ClientEndpoint, accept_event_stream, open_control_stream,
@@ -155,6 +155,8 @@ pub struct SupervisorView {
     pub applications: Vec<InstalledApplication>,
     /// OS-level actions offered by the connected PC (shutdown, sleep, ...).
     pub system_actions: Vec<SystemActionDescriptor>,
+    /// Local OS user accounts advertised by the connected PC (switch keys).
+    pub user_accounts: Vec<UserAccountDescriptor>,
 }
 
 /// One shared-profile mutation requested by the UI/shell.
@@ -191,6 +193,11 @@ enum SessionCommand {
     RenameServer {
         name: DisplayName,
         reply: oneshot::Sender<Result<ServerInfo, CoreError>>,
+    },
+    SetUserCredential {
+        username: String,
+        password: String,
+        reply: oneshot::Sender<Result<(), CoreError>>,
     },
     Profile {
         request: ProfileRequest,
@@ -252,6 +259,7 @@ enum HelloOutcome {
         profiles: ProfilesState,
         applications: Vec<InstalledApplication>,
         system_actions: Vec<SystemActionDescriptor>,
+        user_accounts: Vec<UserAccountDescriptor>,
     },
     PairingRequired {
         server: ServerInfo,
@@ -604,6 +612,44 @@ impl ConnectionSupervisor {
         timeout(RPC_TIMEOUT + Duration::from_secs(1), reply_rx)
             .await
             .map_err(|_| CoreError::Internal("rename timed out".to_owned()))?
+            .map_err(|_| CoreError::NotConnected)?
+    }
+
+    /// Store (or clear, with an empty password) a local account's switch
+    /// credential through the server's Windows helper. The password is never
+    /// persisted by the client, snapshots, or profiles.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`CoreError::NotConnected`] or a server validation error (for
+    /// example a missing switch helper, unknown account, or timeout).
+    pub async fn set_user_credential(
+        &self,
+        username: String,
+        password: String,
+    ) -> Result<(), CoreError> {
+        let (tx, (reply_tx, reply_rx)) = {
+            let shared = self.lock();
+            if shared.view.phase != ConnectionPhase::Connected {
+                return Err(CoreError::NotConnected);
+            }
+            let tx = shared.session_tx.clone().ok_or(CoreError::NotConnected)?;
+            (tx, oneshot::channel())
+        };
+        if tx
+            .send(SessionCommand::SetUserCredential {
+                username,
+                password,
+                reply: reply_tx,
+            })
+            .await
+            .is_err()
+        {
+            return Err(CoreError::NotConnected);
+        }
+        timeout(RPC_TIMEOUT + Duration::from_secs(3), reply_rx)
+            .await
+            .map_err(|_| CoreError::Internal("credential save timed out".to_owned()))?
             .map_err(|_| CoreError::NotConnected)?
     }
 
@@ -1114,6 +1160,7 @@ async fn run_session(
             ProfilesState,
             Vec<InstalledApplication>,
             Vec<SystemActionDescriptor>,
+            Vec<UserAccountDescriptor>,
         )> = None;
         loop {
             let token = ctx
@@ -1137,12 +1184,14 @@ async fn run_session(
                         profiles,
                         applications,
                         system_actions,
+                        user_accounts,
                     } => HelloOutcome::Accepted {
                         server,
                         catalog,
                         profiles,
                         applications,
                         system_actions,
+                        user_accounts,
                     },
                     ServerReply::AuthRequired { server, pairing } => {
                         if token.is_some() {
@@ -1173,8 +1222,16 @@ async fn run_session(
                     profiles,
                     applications,
                     system_actions,
+                    user_accounts,
                 } => {
-                    authenticated = Some((server, catalog, profiles, applications, system_actions));
+                    authenticated = Some((
+                        server,
+                        catalog,
+                        profiles,
+                        applications,
+                        system_actions,
+                        user_accounts,
+                    ));
                     break;
                 }
                 HelloOutcome::Fatal(message) => {
@@ -1212,6 +1269,9 @@ async fn run_session(
                                     let _ = reply.send(Err(CoreError::NotConnected));
                                 }
                                 Some(SessionCommand::Profile { reply, .. }) => {
+                                    let _ = reply.send(Err(CoreError::NotConnected));
+                                }
+                                Some(SessionCommand::SetUserCredential { reply, .. }) => {
                                     let _ = reply.send(Err(CoreError::NotConnected));
                                 }
                             }
@@ -1305,6 +1365,7 @@ async fn run_session(
                                         profiles,
                                         applications,
                                         system_actions,
+                                        user_accounts,
                                     } => {
                                         authenticated = Some((
                                             accepted_server,
@@ -1312,6 +1373,7 @@ async fn run_session(
                                             profiles,
                                             applications,
                                             system_actions,
+                                            user_accounts,
                                         ));
                                         break;
                                     }
@@ -1382,8 +1444,14 @@ async fn run_session(
             }
         }
 
-        let Some((server_info, catalog, initial_profiles, applications, system_actions)) =
-            authenticated
+        let Some((
+            server_info,
+            catalog,
+            initial_profiles,
+            applications,
+            system_actions,
+            user_accounts,
+        )) = authenticated
         else {
             return;
         };
@@ -1416,6 +1484,7 @@ async fn run_session(
             shared.view.reconnect_in_ms = None;
             shared.view.applications = applications;
             shared.view.system_actions = system_actions;
+            shared.view.user_accounts = user_accounts;
             shared.view.projection.reset();
             shared.view.projection.set_catalog(catalog.clone());
         }
@@ -1824,6 +1893,48 @@ async fn run_session(
                                     _ => {
                                         let _ = reply.send(Err(CoreError::Internal(
                                             "unexpected reply to rename request".to_owned(),
+                                        )));
+                                    }
+                                },
+                                Err(failure) => {
+                                    let message = failure.to_string();
+                                    let _ = reply.send(Err(CoreError::Internal(message)));
+                                    if matches!(
+                                        failure,
+                                        RpcFailure::Transport(_) | RpcFailure::Closed
+                                    ) {
+                                        connection_lost = true;
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                        SessionCommand::SetUserCredential {
+                            username,
+                            password,
+                            reply,
+                        } => {
+                            let frame = RequestFrame {
+                                id: RequestId::new(),
+                                request: ClientRequest::SetUserCredential {
+                                    username,
+                                    password,
+                                },
+                            };
+                            match rpc_frame(&mut send, &mut recv, &frame, RPC_TIMEOUT).await {
+                                Ok(reply_frame) => match reply_frame.reply {
+                                    ServerReply::UserCredentialAccepted {} => {
+                                        let _ = reply.send(Ok(()));
+                                    }
+                                    ServerReply::Error { error } => {
+                                        let _ = reply.send(Err(CoreError::Rejected(format!(
+                                            "{}: {}",
+                                            error.code, error.message
+                                        ))));
+                                    }
+                                    _ => {
+                                        let _ = reply.send(Err(CoreError::Internal(
+                                            "unexpected reply to credential request".to_owned(),
                                         )));
                                     }
                                 },

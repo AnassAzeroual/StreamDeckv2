@@ -390,6 +390,7 @@ async fn run_handshake(
             ClientRequest::Execute { .. }
             | ClientRequest::Ping { .. }
             | ClientRequest::RenameServer { .. }
+            | ClientRequest::SetUserCredential { .. }
             | ClientRequest::ProfileSave { .. }
             | ClientRequest::ProfileDelete { .. }
             | ClientRequest::ProfileActivate { .. }
@@ -677,6 +678,9 @@ async fn run_authenticated(
     // connected until the new one is actually ready to receive HelloAccepted.
     let applications = crate::apps::installed_applications_async().await;
     let system_actions = crate::system_actions::system_actions();
+    let user_accounts = tokio::task::spawn_blocking(crate::sessions::user_accounts)
+        .await
+        .unwrap_or_default();
 
     // Subscribe and take the snapshot in one engine step so the snapshot
     // precedes every event delivered on `events` and includes every mutation
@@ -729,6 +733,7 @@ async fn run_authenticated(
             profiles: profile_state,
             applications,
             system_actions,
+            user_accounts,
         },
     };
     if let Err(error) = write_frame(send, &hello_reply).await {
@@ -906,6 +911,27 @@ async fn control_loop(
                 nonce,
                 server_time_ms: TimestampMs::now(),
             },
+            ClientRequest::SetUserCredential { username, password } => {
+                let outcome = tokio::task::spawn_blocking(move || {
+                    crate::sessions::store_credential(&username, &password)
+                })
+                .await;
+                match outcome {
+                    Ok(Ok(())) => ServerReply::UserCredentialAccepted {},
+                    Ok(Err(message)) => ServerReply::Error {
+                        error: RpcError::new(ErrorCode::InvalidRequest, message),
+                    },
+                    Err(error) => {
+                        tracing::warn!(%error, "credential storage task failed");
+                        ServerReply::Error {
+                            error: RpcError::new(
+                                ErrorCode::Internal,
+                                "credential storage task failed",
+                            ),
+                        }
+                    }
+                }
+            }
             ClientRequest::RenameServer { name } => {
                 let before = ctx.identity.info().name;
                 match ctx.identity.rename_async(name).await {

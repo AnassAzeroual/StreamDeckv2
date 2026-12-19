@@ -81,7 +81,7 @@ fn clean(actions: Vec<SystemActionDescriptor>) -> Vec<SystemActionDescriptor> {
 
 #[cfg(windows)]
 fn platform_actions() -> Vec<SystemActionDescriptor> {
-    let mut actions = vec![
+    let actions = vec![
         action(
             "os.lock",
             "Lock",
@@ -131,9 +131,6 @@ fn platform_actions() -> Vec<SystemActionDescriptor> {
             &["/s", "/t", "0"],
         ),
     ];
-    // Signed-in user sessions become "Switch to <user>" actions when the
-    // privileged switch helper is installed.
-    actions.extend(crate::sessions::session_switch_actions());
     actions
 }
 

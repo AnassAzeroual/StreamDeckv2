@@ -24,6 +24,7 @@ import type {
   ProfileDto_Serialize as ProfileDto,
   ProfileKeyDto_Serialize as ProfileKey,
   SystemActionDto,
+  UserAccountDto,
 } from '../../core/api/bindings';
 import { ClientApi } from '../../core/api/client-api';
 import { errorMessage } from '../../core/api/api-error';
@@ -44,6 +45,7 @@ import {
   createApplicationTemplate,
   createSystemActionTemplate,
   createTemplate,
+  createUserActionTemplate,
   emptyKey,
   type CreateKind,
 } from './action-model';
@@ -177,6 +179,9 @@ export class ProfileEditorPage {
   protected readonly profiles = this.store.profiles;
   protected readonly applications = this.store.applications;
   protected readonly systemActions = this.store.systemActions;
+  protected readonly userAccounts = this.store.userAccounts;
+  /** Per-account password inputs in the chooser; never stored in the profile. */
+  protected readonly accountPasswords = signal<Record<string, string>>({});
 
   protected readonly isFolderPage = computed(() =>
     folderProfileIds(this.store.customActions()).has(this.profileId()),
@@ -439,9 +444,12 @@ export class ProfileEditorPage {
       if (wanted !== this.selectedSlot()) this.selectedSlot.set(wanted);
     });
 
-    // A fresh chooser starts with the full app list, not a stale search.
+    // A fresh chooser starts with the full app list and no leftover passwords.
     effect(() => {
-      if (this.effectiveKeyMode() !== 'chooser') this.appSearch.set('');
+      if (this.effectiveKeyMode() !== 'chooser') {
+        this.appSearch.set('');
+        if (Object.keys(this.accountPasswords()).length > 0) this.accountPasswords.set({});
+      }
     });
   }
 
@@ -636,6 +644,51 @@ export class ProfileEditorPage {
     });
     this.setKeyEditorMode('edit');
     this.error.set(null);
+  }
+
+  protected onAccountPassword(name: string, event: Event): void {
+    const value = (event.target as HTMLInputElement).value;
+    this.accountPasswords.update((current) => ({ ...current, [name]: value }));
+  }
+
+  /**
+   * Create a switch key for a local account. If a password was entered (or the
+   * account is offline), save it through the helper first; signed-in accounts
+   * with an empty password use the password-less session switch.
+   */
+  protected async useUserAccount(account: UserAccountDto): Promise<void> {
+    if (this.busy() || !this.catalog()) {
+      if (!this.catalog()) this.error.set('Connect to a PC to create account actions.');
+      return;
+    }
+    const password = this.accountPasswords()[account.name] ?? '';
+    this.busy.set(true);
+    this.error.set(null);
+    try {
+      if (!account.signedIn || password.length > 0) {
+        await this.api.setUserCredential(account.name, password);
+      }
+      const slot = this.effectiveFocusSlot();
+      const template = createUserActionTemplate(account);
+      this.addDraftAction(template);
+      this.putKey(slot, {
+        slot,
+        actionId: template.id,
+        label: null,
+        icon: null,
+        color: null,
+      });
+      this.accountPasswords.update((current) => {
+        const next = { ...current };
+        delete next[account.name];
+        return next;
+      });
+      this.setKeyEditorMode('edit');
+    } catch (error) {
+      this.error.set(errorMessage(error));
+    } finally {
+      this.busy.set(false);
+    }
   }
 
   /** Create a Launch action from an OS-level descriptor sent by the server. */

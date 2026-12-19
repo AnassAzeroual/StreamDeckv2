@@ -12,6 +12,7 @@ import type {
   ProfileSummaryDto,
   ScriptLanguageDto,
   SystemActionDto,
+  UserAccountDto,
 } from '../../core/api/bindings';
 
 export const PRESETS = [
@@ -237,6 +238,52 @@ export function createSystemActionTemplate(action: SystemActionDto): CustomActio
         type: 'launch',
         target: action.target,
         args: [...action.args],
+        delayMs: 0,
+      },
+    ],
+  };
+}
+
+/** PowerShell helper request script installed on the Windows server. */
+export const USER_SWITCH_HELPER = 'C:\\ProgramData\\StreamDeckSwitch\\request.ps1';
+
+/**
+ * Build a switch key for a local Windows account. Signed-in accounts use the
+ * password-less session switch; offline accounts use auto-login with the
+ * password saved separately on the server (never in the action/profile).
+ */
+export function createUserActionTemplate(account: UserAccountDto): CustomAction {
+  const mode = account.signedIn ? 'switch_session' : 'auto_login';
+  const name = account.name.trim().slice(0, 48) || 'User';
+  return {
+    id: newCustomActionId(),
+    name: `${account.signedIn ? 'Switch to' : 'Sign in as'} ${name}`.slice(0, 48),
+    description: account.signedIn
+      ? `Switch to ${name}'s signed-in session without signing out`
+      : `Sign in as ${name} (signs out the current session)`,
+    icon: 'unlock',
+    color: null,
+    feedback: 'momentary',
+    initialActive: false,
+    concurrency: 'drop',
+    steps: [
+      {
+        type: 'launch',
+        target: 'powershell.exe',
+        args: [
+          '-NoProfile',
+          '-NonInteractive',
+          '-WindowStyle',
+          'Hidden',
+          '-ExecutionPolicy',
+          'Bypass',
+          '-File',
+          USER_SWITCH_HELPER,
+          '-Action',
+          mode,
+          '-User',
+          name,
+        ],
         delayMs: 0,
       },
     ],

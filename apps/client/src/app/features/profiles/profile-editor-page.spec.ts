@@ -47,6 +47,21 @@ const installedApps = [
   { name: 'Notepad', path: 'C:\\Windows\\notepad.exe', args: [] },
 ];
 
+const userAccounts = [
+  {
+    name: 'devtips',
+    signedIn: true,
+    sessionId: 1,
+    sessionState: 'Active',
+  },
+  {
+    name: 'KOCO',
+    signedIn: false,
+    sessionId: null,
+    sessionState: null,
+  },
+];
+
 const systemActions = [
   {
     id: 'os.lock',
@@ -81,6 +96,7 @@ describe('ProfileEditorPage', () => {
     saveCustomAction: ReturnType<typeof vi.fn>;
     deleteCustomAction: ReturnType<typeof vi.fn>;
     deleteProfile: ReturnType<typeof vi.fn>;
+    setUserCredential: ReturnType<typeof vi.fn>;
   };
   let refresh: ReturnType<typeof vi.fn>;
   let applicationIcons: ReturnType<typeof signal<ReadonlyMap<string, string>>>;
@@ -93,6 +109,7 @@ describe('ProfileEditorPage', () => {
       saveCustomAction: vi.fn().mockImplementation(async (next: CustomAction) => next),
       deleteCustomAction: vi.fn().mockResolvedValue(undefined),
       deleteProfile: vi.fn().mockResolvedValue(undefined),
+      setUserCredential: vi.fn().mockResolvedValue(undefined),
     };
     refresh = vi.fn().mockResolvedValue(undefined);
     applicationIcons = signal<ReadonlyMap<string, string>>(new Map());
@@ -121,6 +138,7 @@ describe('ProfileEditorPage', () => {
             applications: signal(installedApps),
             applicationIcons,
             systemActions: signal(systemActions),
+            userAccounts: signal(userAccounts),
             customActions: signal([action]),
             refresh,
           },
@@ -251,6 +269,71 @@ describe('ProfileEditorPage', () => {
     expect(navigate).toHaveBeenCalledWith(['/deck'], expect.objectContaining({ replaceUrl: true }));
   });
 
+  it('lists user accounts with password inputs and creates switch / sign-in keys', async () => {
+    const fixture = await create({ slot: '1', mode: 'chooser', depth: '0' });
+    const router = TestBed.inject(Router);
+    const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    const root = fixture.nativeElement as HTMLElement;
+
+    const section = root.querySelector('[data-testid="chooser-section-users"]');
+    expect(section?.textContent).toContain('User accounts');
+    expect(section?.textContent).toContain('devtips');
+    expect(section?.textContent).toContain('KOCO');
+    expect(section?.textContent).toContain('Signed in');
+    expect(section?.textContent).toContain('Not signed in');
+    expect(root.querySelector('[data-testid="user-password-devtips"]')).not.toBeNull();
+    expect(root.querySelector('[data-testid="user-password-KOCO"]')).not.toBeNull();
+    // User accounts is the first chooser category.
+    expect(root.querySelector('.action-chooser-toggle')?.getAttribute('data-testid')).toBe(
+      'chooser-toggle-users',
+    );
+
+    // Signed-in account with empty password: no credential RPC, session switch.
+    root.querySelector<HTMLButtonElement>('[data-testid="use-user-account-devtips"]')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(api.setUserCredential).not.toHaveBeenCalled();
+    expect(navigate).toHaveBeenCalledWith([], expect.objectContaining({ queryParams: { mode: 'edit' } }));
+    fixture.componentRef.setInput('mode', 'edit');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(root.querySelector<HTMLInputElement>('[data-testid="action-name"]')?.value).toBe(
+      'Switch to devtips',
+    );
+    expect(root.querySelector<HTMLInputElement>('[data-testid="step-0-target"]')?.value).toBe(
+      'powershell.exe',
+    );
+    expect(root.querySelector<HTMLInputElement>('[data-testid="step-0-args"]')?.value).toContain(
+      'switch_session, -User, devtips',
+    );
+
+    // Offline account with a password: credential saved, auto-login action.
+    fixture.componentRef.setInput('mode', 'chooser');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const password = root.querySelector<HTMLInputElement>('[data-testid="user-password-KOCO"]')!;
+    password.value = 'koco-secret';
+    password.dispatchEvent(new Event('input', { bubbles: true }));
+    fixture.detectChanges();
+    root.querySelector<HTMLButtonElement>('[data-testid="use-user-account-KOCO"]')!.click();
+    await fixture.whenStable();
+    await Promise.resolve();
+    fixture.detectChanges();
+    expect(api.setUserCredential).toHaveBeenCalledWith('KOCO', 'koco-secret');
+    fixture.componentRef.setInput('mode', 'edit');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(root.querySelector<HTMLInputElement>('[data-testid="action-name"]')?.value).toBe(
+      'Sign in as KOCO',
+    );
+    expect(root.querySelector<HTMLInputElement>('[data-testid="step-0-args"]')?.value).toContain(
+      'auto_login, -User, KOCO',
+    );
+  });
+
   it('lists OS actions sent by the server and creates a bound Launch action', async () => {
     const fixture = await create({ slot: '1', mode: 'chooser', depth: '0' });
     const router = TestBed.inject(Router);
@@ -263,9 +346,9 @@ describe('ProfileEditorPage', () => {
     expect(section?.textContent).toContain('Sleep');
     expect(section?.textContent).toContain('Shut down');
     expect(section?.textContent).toContain('3');
-    // OS actions are the first chooser category.
-    const firstToggle = root.querySelector('.action-chooser-toggle');
-    expect(firstToggle?.getAttribute('data-testid')).toBe('chooser-toggle-os');
+    expect(root.querySelector('.action-chooser-toggle')?.getAttribute('data-testid')).toBe(
+      'chooser-toggle-users',
+    );
 
     root.querySelector<HTMLButtonElement>('[data-testid="use-system-action-os.shutdown"]')!.click();
     await fixture.whenStable();

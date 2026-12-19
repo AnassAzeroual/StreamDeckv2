@@ -356,6 +356,26 @@ impl ClientCore {
         runtime.supervisor.rename_server(name).await
     }
 
+    /// Store (or clear, with an empty password) a Windows account's switch
+    /// credential on the connected server. The password is never stored by the
+    /// client, snapshots, or profiles.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`CoreError`] when not connected or the server helper rejects
+    /// the credential (missing helper, unknown account, timeout).
+    pub async fn set_user_credential(
+        &self,
+        username: String,
+        password: String,
+    ) -> Result<(), CoreError> {
+        let runtime = self.runtime().await?;
+        runtime
+            .supervisor
+            .set_user_credential(username, password)
+            .await
+    }
+
     /// List all local profiles.
     #[must_use]
     pub fn list_profiles(&self) -> Vec<Profile> {

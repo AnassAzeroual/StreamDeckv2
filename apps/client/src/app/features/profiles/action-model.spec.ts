@@ -6,6 +6,7 @@ import {
   createApplicationTemplate,
   createSystemActionTemplate,
   createTemplate,
+  createUserActionTemplate,
   defaultStep,
   emptyKey,
   parseNumber,
@@ -140,6 +141,35 @@ describe('action model', () => {
         delayMs: 0,
       },
     ]);
+  });
+
+  it('builds session-switch and auto-login keys for local accounts', () => {
+    const signedIn = createUserActionTemplate({
+      name: 'devtips',
+      signedIn: true,
+      sessionId: 1,
+      sessionState: 'Active',
+    });
+    expect(signedIn.name).toBe('Switch to devtips');
+    expect(signedIn.icon).toBe('unlock');
+    expect(signedIn.steps[0]).toMatchObject({
+      type: 'launch',
+      target: 'powershell.exe',
+    });
+    const sessionArgs = signedIn.steps[0]?.type === 'launch' ? signedIn.steps[0].args : [];
+    expect(sessionArgs.slice(-4)).toEqual(['-Action', 'switch_session', '-User', 'devtips']);
+
+    const offline = createUserActionTemplate({
+      name: 'KOCO',
+      signedIn: false,
+      sessionId: null,
+      sessionState: null,
+    });
+    expect(offline.name).toBe('Sign in as KOCO');
+    const loginArgs = offline.steps[0]?.type === 'launch' ? offline.steps[0].args : [];
+    expect(loginArgs.slice(-4)).toEqual(['-Action', 'auto_login', '-User', 'KOCO']);
+    // Passwords never appear in the action itself.
+    expect(loginArgs.join(' ')).not.toContain('password');
   });
 
   it('parses numeric step fields safely', () => {

@@ -199,6 +199,18 @@ pub enum ClientRequest {
         /// Opaque client nonce echoed back in `pong`.
         nonce: u64,
     },
+    /// Store (or clear) the password used for a local user's switch key.
+    ///
+    /// Only valid on an authenticated session. The password is stored by the
+    /// server-side Windows helper in an admin-only location and is never echoed
+    /// back by snapshots, profiles, or exports. An empty password clears the
+    /// stored credential. Servers without the switcher helper reject this.
+    SetUserCredential {
+        /// Local account name (must match an advertised `UserAccountDescriptor`).
+        username: String,
+        /// Account password; empty clears the stored credential.
+        password: String,
+    },
     /// Rename this PC (the server identity display name) live.
     ///
     /// The server validates the name, rewrites `[identity] name` in its config
@@ -430,6 +442,10 @@ pub enum ServerReply {
         /// older servers omit it and older clients ignore it.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         system_actions: Vec<SystemActionDescriptor>,
+        /// Local OS user accounts (and whether each is signed in). Additive
+        /// and optional; passwords are never included.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        user_accounts: Vec<crate::UserAccountDescriptor>,
     },
     /// A shared profile operation was accepted. `state` is the authoritative
     /// state after the operation; `added`/`replaced` are non-zero only for
@@ -466,6 +482,9 @@ pub enum ServerReply {
         /// and protocol version are unchanged.
         server: ServerInfo,
     },
+    /// Response to [`ClientRequest::SetUserCredential`]: the stored credential
+    /// was updated (or cleared). The password is never echoed.
+    UserCredentialAccepted {},
     /// The request failed. Protocol and action-validation failures use this
     /// variant; an execution that was admitted and later failed is reported via
     /// [`ServerEvent::ExecutionFinished`] instead.
@@ -855,6 +874,12 @@ mod tests {
                     icon: crate::IconName::Power,
                     target: "shutdown.exe".to_owned(),
                     args: vec!["/s".to_owned(), "/t".to_owned(), "0".to_owned()],
+                }],
+                user_accounts: vec![crate::UserAccountDescriptor {
+                    name: "devtips".to_owned(),
+                    signed_in: true,
+                    session_id: Some(1),
+                    session_state: Some("Active".to_owned()),
                 }],
             },
         };

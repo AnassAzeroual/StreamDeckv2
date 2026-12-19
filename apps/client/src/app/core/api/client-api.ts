@@ -35,6 +35,11 @@ export class ClientApi {
     return this.call(commands.getApplicationIcons());
   }
 
+  /** Store (or clear, with an empty password) a Windows account switch credential. */
+  setUserCredential(username: string, password: string): Promise<void> {
+    return this.callVoid(commands.setUserCredential(username, password));
+  }
+
   selectServer(serverId: string): Promise<void> {
     return this.callVoid(commands.selectServer(serverId));
   }

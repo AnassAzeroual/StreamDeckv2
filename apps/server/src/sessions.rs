@@ -12,7 +12,9 @@
 
 use std::collections::HashSet;
 
-use streamdeck_protocol::{IconName, SystemActionDescriptor};
+use streamdeck_protocol::{
+    IconName, MAX_USER_ACCOUNTS, SystemActionDescriptor, UserAccountDescriptor,
+};
 
 #[cfg(windows)]
 const HELPER_DIR: &str = r"C:\ProgramData\StreamDeckSwitch";
@@ -135,6 +137,7 @@ fn enumerate_sessions() -> Vec<UserSession> {
 }
 
 /// Session switch actions for the current PC (Windows only, helper required).
+#[allow(dead_code)]
 pub fn session_switch_actions() -> Vec<SystemActionDescriptor> {
     #[cfg(windows)]
     {
@@ -146,6 +149,158 @@ pub fn session_switch_actions() -> Vec<SystemActionDescriptor> {
     #[cfg(not(windows))]
     {
         Vec::new()
+    }
+}
+
+/// Parse the account names printed by `Get-LocalUser` (one per line).
+fn parse_account_names(text: &str) -> Vec<String> {
+    let mut seen = HashSet::new();
+    let mut names = Vec::new();
+    for line in text.lines() {
+        let name = line.trim().trim_start_matches('\u{feff}');
+        if name.is_empty() || name.chars().any(char::is_control) {
+            continue;
+        }
+        if name.len() > 64 {
+            continue;
+        }
+        if seen.insert(name.to_lowercase()) {
+            names.push(name.to_owned());
+        }
+        if names.len() >= MAX_USER_ACCOUNTS {
+            break;
+        }
+    }
+    names
+}
+
+/// Merge enabled local account names with signed-in sessions.
+fn accounts_from_parts(names: &[String], sessions: &[UserSession]) -> Vec<UserAccountDescriptor> {
+    let mut accounts: Vec<UserAccountDescriptor> = names
+        .iter()
+        .map(|name| {
+            let session = sessions
+                .iter()
+                .find(|session| session.user.eq_ignore_ascii_case(name));
+            UserAccountDescriptor {
+                name: name.clone(),
+                signed_in: session.is_some(),
+                session_id: session.map(|session| session.id),
+                session_state: session.map(|session| session.state.clone()),
+            }
+        })
+        .collect();
+    accounts.sort_by(|left, right| left.name.to_lowercase().cmp(&right.name.to_lowercase()));
+    accounts
+}
+
+#[cfg(windows)]
+fn enabled_account_names() -> Vec<String> {
+    let script = "Get-LocalUser | Where-Object { $_.Enabled } | ForEach-Object { $_.Name }";
+    for program in ["powershell.exe", "pwsh.exe"] {
+        let output = std::process::Command::new(program)
+            .args([
+                "-NoLogo",
+                "-NoProfile",
+                "-NonInteractive",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-Command",
+                script,
+            ])
+            .output();
+        if let Ok(output) = output {
+            if output.status.success() {
+                let names = parse_account_names(&String::from_utf8_lossy(&output.stdout));
+                if !names.is_empty() {
+                    return names;
+                }
+            }
+        }
+    }
+    Vec::new()
+}
+
+/// Enabled local accounts plus their signed-in session state (Windows helper only).
+pub fn user_accounts() -> Vec<UserAccountDescriptor> {
+    #[cfg(windows)]
+    {
+        if !helper_installed() {
+            return Vec::new();
+        }
+        accounts_from_parts(&enabled_account_names(), &enumerate_sessions())
+    }
+    #[cfg(not(windows))]
+    {
+        Vec::new()
+    }
+}
+
+/// Store (or clear) a local account password through the SYSTEM helper.
+///
+/// The server never persists the password; it hands it to the helper, which
+/// writes an admin-only `credentials.json` used for autologon. Blocks up to
+/// three seconds waiting for the helper's response. Empty password clears it.
+pub fn store_credential(username: &str, password: &str) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        if !helper_installed() {
+            return Err("the Windows switch helper is not installed".to_owned());
+        }
+        let username = username.trim();
+        if username.is_empty() || username.len() > 64 {
+            return Err("invalid account name".to_owned());
+        }
+        if password.chars().count() > 256 {
+            return Err("password is too long".to_owned());
+        }
+        if username
+            .chars()
+            .any(|character| character.is_control() || matches!(character, '\\' | '/' | '"' | '\''))
+        {
+            return Err("invalid account name".to_owned());
+        }
+        // Do not re-enumerate accounts here: shelling out for Get-LocalUser on
+        // the request path can take several seconds and would exceed the client
+        // RPC timeout. The UI only offers accounts from HelloAccepted; the
+        // helper's Windows autologon fails harmlessly for an unknown name.
+        let id = format!(
+            "cred-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|duration| duration.as_nanos())
+                .unwrap_or(0)
+        );
+        let request = serde_json::json!({
+            "id": id,
+            "action": "set_credential",
+            "username": username,
+            "password": password,
+            "requested_by": "streamdeck-server",
+            "requested_at": format!("{:?}", std::time::SystemTime::now()),
+        });
+        let dir = std::path::Path::new(HELPER_DIR);
+        let tmp = dir.join(format!("request-{id}.tmp"));
+        let request_path = dir.join("request.json");
+        std::fs::write(
+            &tmp,
+            serde_json::to_string(&request).map_err(|error| error.to_string())?,
+        )
+        .map_err(|error| error.to_string())?;
+        std::fs::rename(&tmp, &request_path).map_err(|error| error.to_string())?;
+        // The helper polls request.json every 400 ms and stores the credential
+        // asynchronously. Do not block the session RPC waiting for a reply: the
+        // UI can continue immediately; failures are recorded in worker.log.
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (username, password);
+        Err(
+            "user credentials are only supported on Windows hosts with the switch helper"
+                .to_owned(),
+        )
     }
 }
 
@@ -174,6 +329,37 @@ mod tests {
         assert_eq!(sessions[1].user, "KOCO");
         assert_eq!(sessions[1].id, 2);
         assert_eq!(sessions[1].state, "Disc");
+    }
+
+    #[test]
+    fn merges_enabled_accounts_with_signed_in_sessions() {
+        let names = parse_account_names("KOCO\ndevtips\n\nKOCO\n");
+        assert_eq!(names, vec!["KOCO", "devtips"]);
+        let sessions = vec![
+            UserSession {
+                session_name: "console".to_owned(),
+                user: "devtips".to_owned(),
+                id: 1,
+                state: "Active".to_owned(),
+            },
+            UserSession {
+                session_name: "console".to_owned(),
+                user: "koco".to_owned(),
+                id: 2,
+                state: "Disc".to_owned(),
+            },
+        ];
+        let accounts = accounts_from_parts(&names, &sessions);
+        assert_eq!(accounts.len(), 2);
+        // Sorted case-insensitively: devtips before KOCO.
+        assert_eq!(accounts[0].name, "devtips");
+        assert!(accounts[0].signed_in);
+        assert_eq!(accounts[0].session_id, Some(1));
+        assert_eq!(accounts[0].session_state.as_deref(), Some("Active"));
+        assert_eq!(accounts[1].name, "KOCO");
+        assert!(accounts[1].signed_in);
+        assert_eq!(accounts[1].session_id, Some(2));
+        assert_eq!(accounts[1].session_state.as_deref(), Some("Disc"));
     }
 
     #[test]

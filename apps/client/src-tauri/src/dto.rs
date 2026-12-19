@@ -722,6 +722,20 @@ pub struct SystemActionDto {
     pub args: Vec<String>,
 }
 
+/// One local OS user account advertised by the connected PC (switch keys).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct UserAccountDto {
+    /// Account name.
+    pub name: String,
+    /// Whether the account has a signed-in session.
+    pub signed_in: bool,
+    /// Session ID when signed in.
+    pub session_id: Option<u32>,
+    /// Session state when signed in.
+    pub session_state: Option<String>,
+}
+
 /// Full app snapshot (the single source of truth for the UI on mount/refresh).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -744,6 +758,8 @@ pub struct AppSnapshotDto {
     pub applications: Vec<ApplicationDto>,
     /// OS-level actions advertised by the connected PC (shutdown, sleep, ...).
     pub system_actions: Vec<SystemActionDto>,
+    /// Local user accounts advertised by the connected PC (switch keys).
+    pub user_accounts: Vec<UserAccountDto>,
     /// Profile summaries.
     pub profiles: Vec<ProfileSummaryDto>,
     /// App-authored actions (inline scripts and typed steps).
@@ -1564,6 +1580,17 @@ pub fn app_snapshot_dto(snapshot: &CoreSnapshot) -> AppSnapshotDto {
                 icon: icon_name(action.icon),
                 target: action.target.clone(),
                 args: action.args.clone(),
+            })
+            .collect(),
+        user_accounts: snapshot
+            .supervisor
+            .user_accounts
+            .iter()
+            .map(|account| UserAccountDto {
+                name: account.name.clone(),
+                signed_in: account.signed_in,
+                session_id: account.session_id,
+                session_state: account.session_state.clone(),
             })
             .collect(),
         profiles,

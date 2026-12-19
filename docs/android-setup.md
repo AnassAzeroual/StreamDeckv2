@@ -352,7 +352,7 @@ Commands run in this workspace (Windows; setup baseline 2026-12-17, refreshed fo
 | `cargo check -p streamdeck-client` | **Finished** (no errors) |
 | `cargo run -p streamdeck-client --example export_bindings` | exported `apps/client/src/app/core/api/bindings.ts` (typed commands + 7 events) |
 | `npm install` | Angular 22 + Tauri 2.13 dependencies; Lucide icon data vendored in `tools/icon-source.json` (no React/lucide runtime) |
-| `npm run test:ci` | **73 passed / 17 files** (Vitest) |
+| `npm run test:ci` | **75 passed / 17 files** (Vitest) |
 | `npm run build` | **Angular 22 production build green**; `dist/streamdeck-angular/browser/` emitted (~306 kB initial) |
 | `npx tauri android init --ci` | **Project generated successfully**; `gen/android` created; four Android Rust targets installed; NDK r28c selected |
 | `npx tauri icon ../../assets/icon.png` | Tauri icons + Android mipmaps regenerated from `assets/icon.png` |
@@ -438,6 +438,7 @@ Not run / not verified in this session:
 - `starter_profiles.json` is a copy of the root `config/profiles/starter.json` (embedded so first launch works
   offline); it now contains empty 15/32/40 layout presets with no demo keys. If the root starter bundle changes,
   update the copy to keep first-launch decks in sync.
+
 
 
 

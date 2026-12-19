@@ -622,6 +622,88 @@
   line-height: 1.45;
 }
 
+/* ------------------------------------------------ user accounts (switch keys) */
+
+.user-account-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.user-account-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.55);
+}
+
+.user-account-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 110px;
+  flex: 1 1 140px;
+}
+
+.user-account-name {
+  font-size: 0.9rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.user-account-status {
+  color: var(--faint);
+  font-size: 0.72rem;
+}
+
+.user-account-status-in {
+  color: #86efac;
+}
+
+.user-account-password {
+  flex: 1 1 190px;
+  min-width: 0;
+  height: 40px;
+  padding: 0 11px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-elevated);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.86rem;
+}
+
+.user-account-password:focus {
+  outline: none;
+  border-color: rgba(56, 189, 248, 0.7);
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.12);
+}
+
+.user-account-password::placeholder {
+  color: var(--faint);
+}
+
+.user-account-use {
+  flex: 0 0 auto;
+  min-width: 88px;
+  min-height: 40px;
+}
+
+.user-account-note {
+  margin-top: 10px;
+  line-height: 1.5;
+}
+
+@media (max-width: 560px) {
+  .user-account-use {
+    flex: 1 1 100%;
+  }
+}
+
 .system-action-card .action-card-icon {
   background: rgba(148, 163, 184, 0.12);
 }

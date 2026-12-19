@@ -19,6 +19,74 @@ function Write-WorkerLog([string]$message) {
   } catch {}
 }
 
+# Windows 11 25H2 can reset the sign-in account-chooser switches; keep them on
+# while the helper runs so the Switch user key opens the account picker.
+function Enable-UserSwitch {
+  try {
+    $userSwitch = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Authentication\LogonUI\UserSwitch'
+    $faceLogon = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Authentication\LogonUI\FaceLogon'
+    if (-not (Test-Path $userSwitch)) { New-Item -Path $userSwitch -Force | Out-Null }
+    if (-not (Test-Path $faceLogon)) { New-Item -Path $faceLogon -Force | Out-Null }
+    New-ItemProperty -Path $userSwitch -Name Enabled -PropertyType DWord -Value 1 -Force | Out-Null
+    New-ItemProperty -Path $faceLogon -Name UserSwitchEnabled -PropertyType DWord -Value 1 -Force | Out-Null
+  } catch {
+    Write-WorkerLog ('enable user switch failed: ' + $_.Exception.Message)
+  }
+}
+
+function Get-Credentials {
+  $path = Join-Path $dir 'credentials.json'
+  if (-not (Test-Path -LiteralPath $path)) { return @{} }
+  try {
+    $stored = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json
+    $map = @{}
+    foreach ($property in $stored.PSObject.Properties) {
+      $map[$property.Name] = [string]$property.Value
+    }
+    return $map
+  } catch {
+    return @{}
+  }
+}
+
+function Set-Credential([string]$user, [string]$password) {
+  $map = Get-Credentials
+  if ($password) { $map[$user] = $password } else { $map.Remove($user) }
+  $path = Join-Path $dir 'credentials.json'
+  $map | ConvertTo-Json | Set-Content -LiteralPath $path -Encoding UTF8
+  # Admin/SYSTEM only; the user-facing request directory stays writable.
+  & icacls.exe $path /inheritance:r /grant:r '*S-1-5-18:F' '*S-1-5-32-544:F' | Out-Null
+}
+
+function Get-ConsoleSession {
+  return (Get-UserSessions | Where-Object { $_.Name -ieq 'console' -and $_.State -eq 'Active' } | Select-Object -First 1)
+}
+
+# Sign out the current console user, then let Windows autologon the target.
+# Used only when the target has no signed-in session; closes the current apps.
+function Invoke-AutoLogin([string]$target) {
+  $credentials = Get-Credentials
+  $password = ''
+  if ($credentials.ContainsKey($target)) { $password = [string]$credentials[$target] }
+  $winlogon = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
+  Set-ItemProperty -Path $winlogon -Name AutoAdminLogon -Value '1' -Force
+  Set-ItemProperty -Path $winlogon -Name DefaultUserName -Value $target -Force
+  Set-ItemProperty -Path $winlogon -Name DefaultDomainName -Value $env:COMPUTERNAME -Force
+  Set-ItemProperty -Path $winlogon -Name DefaultPassword -Value $password -Force
+  Set-ItemProperty -Path $winlogon -Name ForceAutoLogon -Value '1' -Force
+  $active = Get-ConsoleSession
+  if ($active) {
+    $output = & "$env:WINDIR\System32\logoff.exe" ([string]$active.Id) 2>&1
+    $code = $LASTEXITCODE
+    if ($code -ne 0) { throw "logoff exited $code : " + ($output -join ' ') }
+  } else {
+    $output = & "$env:WINDIR\System32\shutdown.exe" '/l' 2>&1
+    $code = $LASTEXITCODE
+    if ($code -ne 0) { throw "shutdown /l exited $code : " + ($output -join ' ') }
+  }
+  return "Signing out the current session; Windows will sign in as $target."
+}
+
 function Get-UserSessions {
   $rows = @()
   $out = & "$env:WINDIR\System32\qwinsta.exe" 2>$null
@@ -47,9 +115,15 @@ function Get-UserSessions {
   return $rows
 }
 
+Enable-UserSwitch
 Write-WorkerLog 'worker started'
+$lastSwitchFix = Get-Date
 while ($true) {
   try {
+    if (((Get-Date) - $lastSwitchFix).TotalSeconds -ge 10) {
+      Enable-UserSwitch
+      $lastSwitchFix = Get-Date
+    }
     $requestPath = Join-Path $dir 'request.json'
     if (Test-Path -LiteralPath $requestPath) {
       $processing = Join-Path $dir 'request.processing'
@@ -76,27 +150,66 @@ while ($true) {
             $response.ok = $true
             $response.message = (($sessions | ForEach-Object { "$($_.User):$($_.Id):$($_.State)" }) -join '; ')
           }
+          'set_credential' {
+            $target = [string]$request.username
+            if (-not $target) { throw 'No user supplied.' }
+            Set-Credential $target ([string]$request.password)
+            $response.ok = $true
+            $response.message = "Stored credential for $target."
+          }
           'switch_session' {
             $target = [string]$request.username
             if (-not $target) { throw 'No target user supplied.' }
             $sessions = @(Get-UserSessions)
             $match = $sessions | Where-Object { $_.User -ieq $target } | Select-Object -First 1
             if (-not $match) {
-              throw "No signed-in session for $target. Sign in to $target once, then switch without a password."
-            }
-            $active = $sessions | Where-Object { $_.Name -ieq 'console' -and $_.State -eq 'Active' } | Select-Object -First 1
-            if ($active -and $active.User -ieq $target) {
-              $response.ok = $true
-              $response.message = "$target is already the active console session."
-            } else {
-              $output = & "$env:WINDIR\System32\tscon.exe" ([string]$match.Id) '/dest:console' 2>&1
-              $code = $LASTEXITCODE
-              if ($code -eq 0) {
+              $credentials = Get-Credentials
+              if ($credentials.ContainsKey($target)) {
+                $response.message = Invoke-AutoLogin $target
                 $response.ok = $true
-                $response.message = "Switched console to $target (session $($match.Id)). " + ($output -join ' ')
               } else {
-                throw "tscon exited $code : " + ($output -join ' ')
+                throw "No signed-in session for $target and no saved password. Sign in once, or save a password for the account."
               }
+            } else {
+              $active = $sessions | Where-Object { $_.Name -ieq 'console' -and $_.State -eq 'Active' } | Select-Object -First 1
+              if ($active -and $active.User -ieq $target) {
+                $response.ok = $true
+                $response.message = "$target is already the active console session."
+              } else {
+                $output = & "$env:WINDIR\System32\tscon.exe" ([string]$match.Id) '/dest:console' 2>&1
+                $code = $LASTEXITCODE
+                if ($code -eq 0) {
+                  $response.ok = $true
+                  $response.message = "Switched console to $target (session $($match.Id)). " + ($output -join ' ')
+                } else {
+                  throw "tscon exited $code : " + ($output -join ' ')
+                }
+              }
+            }
+          }
+          'auto_login' {
+            $target = [string]$request.username
+            if (-not $target) { throw 'No target user supplied.' }
+            $sessions = @(Get-UserSessions)
+            $match = $sessions | Where-Object { $_.User -ieq $target } | Select-Object -First 1
+            if ($match) {
+              $active = $sessions | Where-Object { $_.Name -ieq 'console' -and $_.State -eq 'Active' } | Select-Object -First 1
+              if ($active -and $active.User -ieq $target) {
+                $response.ok = $true
+                $response.message = "$target is already the active console session."
+              } else {
+                $output = & "$env:WINDIR\System32\tscon.exe" ([string]$match.Id) '/dest:console' 2>&1
+                $code = $LASTEXITCODE
+                if ($code -eq 0) {
+                  $response.ok = $true
+                  $response.message = "Switched console to $target (session $($match.Id)). " + ($output -join ' ')
+                } else {
+                  throw "tscon exited $code : " + ($output -join ' ')
+                }
+              }
+            } else {
+              $response.message = Invoke-AutoLogin $target
+              $response.ok = $true
             }
           }
           default {

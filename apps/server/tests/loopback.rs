@@ -344,6 +344,7 @@ async fn pair_and_authenticate(
             profiles: profiles_state,
             applications: _,
             system_actions: _,
+            user_accounts: _,
         } => {
             assert_eq!(info.server_id, server.server_id());
             assert_eq!(

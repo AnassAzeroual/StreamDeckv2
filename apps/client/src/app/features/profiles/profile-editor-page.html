@@ -74,6 +74,76 @@
 
       @if (effectiveKeyMode() === 'chooser') {
         <div class="action-chooser" data-testid="action-chooser">
+          @if (userAccounts().length > 0) {
+            <section class="action-chooser-section" data-testid="chooser-section-users">
+              <button
+                type="button"
+                class="action-chooser-toggle"
+                data-testid="chooser-toggle-users"
+                aria-controls="chooser-users"
+                [attr.aria-expanded]="!isCollapsed('users')"
+                (click)="toggleSection('users')"
+              >
+                <app-icon
+                  [name]="isCollapsed('users') ? 'chevron-right' : 'chevron-down'"
+                  [size]="15"
+                />
+                <span class="action-chooser-title">User accounts</span>
+                <span class="action-chooser-count">{{ userAccounts().length }}</span>
+              </button>
+              @if (!isCollapsed('users')) {
+                <div class="action-chooser-section-body" id="chooser-users">
+                  <div class="user-account-list">
+                    @for (account of userAccounts(); track account.name) {
+                      <div class="user-account-row" [attr.data-testid]="'user-account-' + account.name">
+                        <div class="user-account-info">
+                          <span class="user-account-name">{{ account.name }}</span>
+                          <span
+                            class="user-account-status"
+                            [class.user-account-status-in]="account.signedIn"
+                          >
+                            {{
+                              account.signedIn
+                                ? 'Signed in' + (account.sessionState ? ' · ' + account.sessionState : '')
+                                : 'Not signed in'
+                            }}
+                          </span>
+                        </div>
+                        <input
+                          class="user-account-password"
+                          type="password"
+                          autocomplete="new-password"
+                          placeholder="Password (empty = none)"
+                          [attr.aria-label]="'Password for ' + account.name"
+                          [attr.data-testid]="'user-password-' + account.name"
+                          [value]="accountPasswords()[account.name] ?? ''"
+                          (input)="onAccountPassword(account.name, $event)"
+                          (keydown.enter)="useUserAccount(account)"
+                        />
+                        <button
+                          type="button"
+                          class="primary-button user-account-use"
+                          [attr.data-testid]="'use-user-account-' + account.name"
+                          [disabled]="busy() || !catalog()"
+                          (click)="useUserAccount(account)"
+                        >
+                          {{ account.signedIn ? 'Switch' : 'Sign in' }}
+                        </button>
+                      </div>
+                    }
+                  </div>
+                  <p class="action-chooser-note user-account-note">
+                    <strong>Signed in</strong> accounts switch instantly without a password.
+                    <strong>Not signed in</strong> accounts use Windows auto-login with the saved
+                    password and sign out of the current session. Leave the password empty for
+                    accounts without one. Passwords are stored only on the PC's protected helper —
+                    never in profiles or exports.
+                  </p>
+                </div>
+              }
+            </section>
+          }
+
           @if (systemActions().length > 0) {
             <section class="action-chooser-section" data-testid="chooser-section-os">
               <button
