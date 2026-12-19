@@ -290,6 +290,7 @@
 /* ------------------------------------------------------------- key chooser */
 
 .action-chooser {
+  --chooser-header-height: 44px;
   display: flex;
   flex-direction: column;
   gap: 0;
@@ -300,23 +301,26 @@
   flex-direction: column;
 }
 
-/* Category headers stay pinned to the top of the scrolling page body; each
-   header opens/closes its category (state persisted in localStorage). */
+/* Category headers stay pinned to the very top of the scrolling page body;
+   each header opens/closes its category (state persisted in localStorage).
+   The page body has top padding, so offset the sticky inset by that padding —
+   otherwise content peeks through above the pinned header. */
 .action-chooser-toggle {
   position: sticky;
-  top: 0;
-  z-index: 4;
+  top: calc(-1 * var(--page-body-pad-top));
+  z-index: 5;
   display: flex;
   align-items: center;
   gap: 7px;
   width: 100%;
-  min-height: 42px;
-  padding: 9px 4px;
+  height: var(--chooser-header-height);
+  padding: 0 4px;
   margin: 0;
   border: 0;
   border-bottom: 1px solid var(--border);
   border-radius: 0;
   background: var(--bg);
+  box-shadow: 0 10px 18px -16px rgba(0, 0, 0, 0.95);
   color: var(--muted);
   font: inherit;
   font-size: 0.7rem;
@@ -373,22 +377,124 @@
   gap: 8px;
 }
 
-/* Installed apps: compact rows with name + path, 3 columns on desktop. */
+/* Installed apps: searchable launcher grid with monogram tiles (the protocol
+   carries name/path/args only, not per-app icon bitmaps). */
+.apps-section-body {
+  padding: 0 2px 16px;
+}
+
+.apps-search-sticky {
+  position: sticky;
+  top: calc(var(--chooser-header-height) - var(--page-body-pad-top));
+  z-index: 4;
+  margin: 0 -2px;
+  padding: 10px 2px 8px;
+  background: var(--bg);
+}
+
+.apps-search-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 42px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--bg-elevated);
+  transition:
+    border-color 130ms ease,
+    box-shadow 130ms ease;
+}
+
+.apps-search-row:focus-within {
+  border-color: rgba(56, 189, 248, 0.7);
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.12);
+}
+
+.apps-search-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  color: var(--faint);
+}
+
+.apps-search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.88rem;
+}
+
+.apps-search-input::placeholder {
+  color: var(--faint);
+}
+
+.apps-search-input::-webkit-search-cancel-button,
+.apps-search-input::-webkit-search-decoration {
+  display: none;
+  -webkit-appearance: none;
+}
+
+.apps-search-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(148, 163, 184, 0.16);
+  color: var(--muted);
+}
+
+.apps-search-clear:hover {
+  background: rgba(148, 163, 184, 0.26);
+  color: var(--text);
+}
+
+.apps-result-count {
+  margin: 7px 2px 8px;
+  color: var(--muted);
+  font-size: 0.74rem;
+}
+
+.apps-no-results {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 14px 4px;
+  color: var(--muted);
+  font-size: 0.84rem;
+}
+
+.apps-no-results p {
+  margin: 0;
+}
+
 .apps-chooser-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
+  padding-top: 2px;
 }
 
 .app-choice {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 10px;
   min-width: 0;
-  min-height: 56px;
+  min-height: 58px;
   padding: 8px 10px;
   border: 1px solid rgba(148, 163, 184, 0.16);
-  border-radius: 11px;
+  border-radius: 12px;
   background: rgba(15, 23, 42, 0.55);
   color: var(--text);
   text-align: left;
@@ -410,42 +516,32 @@
   cursor: default;
 }
 
-.app-choice-icon {
+.app-choice-tile {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex: 0 0 auto;
-  width: 32px;
-  height: 32px;
-  border-radius: 9px;
-  background: rgba(56, 189, 248, 0.12);
-  color: var(--accent);
-}
-
-.app-choice-text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  flex: 1;
+  width: 36px;
+  height: 36px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  font-size: 0.76rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
 }
 
 .app-choice-name {
-  max-width: 100%;
+  display: -webkit-box;
+  flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   font-size: 0.84rem;
   font-weight: 600;
-}
-
-.app-choice-path {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--faint);
-  font-size: 0.68rem;
+  line-height: 1.22;
+  overflow-wrap: anywhere;
 }
 
 .action-card {

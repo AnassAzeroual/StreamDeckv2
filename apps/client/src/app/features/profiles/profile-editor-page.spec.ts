@@ -230,6 +230,44 @@ describe('ProfileEditorPage', () => {
     );
   });
 
+  it('filters installed apps with the chooser search and shows monogram tiles', async () => {
+    const fixture = await create({ slot: '1', mode: 'chooser', depth: '0' });
+    const root = fixture.nativeElement as HTMLElement;
+    const tiles = () =>
+      [...root.querySelectorAll('.app-choice-tile')].map((el) => el.textContent?.trim());
+
+    expect(tiles()).toEqual(['CA', 'NO']);
+    expect(root.querySelectorAll('[data-testid^="use-app-"]').length).toBe(2);
+
+    const search = root.querySelector<HTMLInputElement>('[data-testid="apps-search"]')!;
+    search.value = 'note';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    fixture.detectChanges();
+
+    expect(root.querySelectorAll('[data-testid^="use-app-"]').length).toBe(1);
+    expect(root.textContent).toContain('Notepad');
+    expect(root.textContent).toContain('Showing 1 of 2 apps');
+    expect(tiles()).toEqual(['NO']);
+
+    // Matches the launch target too, not only the display name.
+    search.value = 'explorer.exe';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    fixture.detectChanges();
+    expect(root.querySelectorAll('[data-testid^="use-app-"]').length).toBe(1);
+    expect(root.textContent).toContain('Calculator');
+
+    search.value = 'no-such-app';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    fixture.detectChanges();
+    expect(root.querySelectorAll('[data-testid^="use-app-"]').length).toBe(0);
+    expect(root.textContent).toContain('No installed apps match');
+
+    root.querySelector<HTMLButtonElement>('[data-testid="apps-search-clear"]')!.click();
+    fixture.detectChanges();
+    expect(root.querySelectorAll('[data-testid^="use-app-"]').length).toBe(2);
+    expect(search.value).toBe('');
+  });
+
   it('collapses and expands chooser categories and remembers the state', async () => {
     const fixture = await create({ slot: '1', mode: 'chooser', depth: '0' });
     const root = fixture.nativeElement as HTMLElement;

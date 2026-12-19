@@ -91,7 +91,7 @@
               <span class="action-chooser-count">{{ applications().length }}</span>
             </button>
             @if (!isCollapsed('apps')) {
-              <div class="action-chooser-section-body" id="chooser-apps">
+              <div class="action-chooser-section-body apps-section-body" id="chooser-apps">
                 @if (applications().length === 0) {
                   <p class="action-chooser-empty">
                     The PC did not report installed applications. Reconnect to refresh the scan, or
@@ -99,38 +99,73 @@
                     path manually.
                   </p>
                 } @else {
-                  <div class="apps-chooser-grid">
-                    @for (
-                      application of applications();
-                      track application.path + '|' + application.args.join('|') + '|' + $index
-                    ) {
-                      <button
-                        type="button"
-                        class="app-choice"
-                        [attr.data-testid]="'use-app-' + $index"
-                        [title]="
-                          application.path +
-                          (application.args.length > 0 ? ' ' + application.args.join(' ') : '')
-                        "
-                        [disabled]="busy()"
-                        (click)="chooseApplication(application)"
-                      >
-                        <span class="app-choice-icon" aria-hidden="true">
-                          <app-icon name="app-window" [size]="18" />
-                        </span>
-                        <span class="app-choice-text">
-                          <span class="app-choice-name">{{ application.name }}</span>
-                          <span class="app-choice-path">
-                            {{
-                              application.args.length > 0
-                                ? application.args.join(' ')
-                                : application.path
-                            }}
-                          </span>
-                        </span>
-                      </button>
-                    }
+                  <div class="apps-search-sticky">
+                    <div class="apps-search-row">
+                      <span class="apps-search-icon" aria-hidden="true">
+                        <app-icon name="search" [size]="16" />
+                      </span>
+                      <input
+                        class="apps-search-input"
+                        type="search"
+                        autocomplete="off"
+                        spellcheck="false"
+                        placeholder="Search apps…"
+                        aria-label="Search installed apps"
+                        data-testid="apps-search"
+                        [value]="appSearch()"
+                        (input)="onAppSearch($event)"
+                      />
+                      @if (appSearch()) {
+                        <button
+                          type="button"
+                          class="apps-search-clear"
+                          aria-label="Clear app search"
+                          data-testid="apps-search-clear"
+                          (click)="clearAppSearch()"
+                        >
+                          <app-icon name="x" [size]="14" />
+                        </button>
+                      }
+                    </div>
                   </div>
+                  @if (appSearch()) {
+                    <p class="apps-result-count" aria-live="polite">
+                      Showing {{ visibleApplications().length }} of {{ applications().length }} apps
+                    </p>
+                  }
+                  @if (visibleApplications().length === 0) {
+                    <div class="apps-no-results">
+                      <p>No installed apps match “{{ appSearch() }}”.</p>
+                      <button type="button" class="link-button" (click)="clearAppSearch()">
+                        Clear search
+                      </button>
+                    </div>
+                  } @else {
+                    <div class="apps-chooser-grid">
+                      @for (entry of visibleApplications(); track entry.trackKey) {
+                        <button
+                          type="button"
+                          class="app-choice"
+                          [attr.data-testid]="'use-app-' + $index"
+                          [attr.aria-label]="entry.application.name"
+                          [title]="entry.title"
+                          [disabled]="busy()"
+                          (click)="chooseApplication(entry.application)"
+                        >
+                          <span
+                            class="app-choice-tile"
+                            aria-hidden="true"
+                            [style.background]="'hsl(' + entry.hue + ' 58% 22%)'"
+                            [style.color]="'hsl(' + entry.hue + ' 90% 82%)'"
+                            [style.borderColor]="'hsl(' + entry.hue + ' 60% 45% / 0.45)'"
+                          >
+                            {{ entry.initials }}
+                          </span>
+                          <span class="app-choice-name">{{ entry.application.name }}</span>
+                        </button>
+                      }
+                    </div>
+                  }
                 }
               </div>
             }

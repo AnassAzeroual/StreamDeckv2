@@ -86,8 +86,8 @@ import { Icon } from './icon';
       flex: 1 1 auto;
       min-height: 0;
       overflow-y: auto;
-      padding: 18px calc(20px + var(--safe-right)) calc(24px + var(--safe-bottom))
-        calc(20px + var(--safe-left));
+      padding: var(--page-body-pad-top) calc(20px + var(--safe-right))
+        calc(24px + var(--safe-bottom)) calc(20px + var(--safe-left));
       -webkit-overflow-scrolling: touch;
     }
 

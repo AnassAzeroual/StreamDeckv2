@@ -68,7 +68,32 @@ interface EditorCellView {
   readonly aria: string;
 }
 
+interface AppChoiceView {
+  readonly application: ApplicationDto;
+  readonly trackKey: string;
+  readonly initials: string;
+  readonly hue: number;
+  readonly title: string;
+}
+
 const DELETE_CONFIRM = 'delete-action';
+
+function applicationInitials(name: string): string {
+  const words = name.trim().split(/[\s\-_./|]+/).filter(Boolean);
+  if (words.length === 0) return '?';
+  if (words.length === 1) return Array.from(words[0] ?? '').slice(0, 2).join('').toUpperCase();
+  const first = Array.from(words[0] ?? '')[0] ?? '';
+  const second = Array.from(words[1] ?? '')[0] ?? '';
+  return (first + second).toUpperCase();
+}
+
+function applicationHue(value: string): number {
+  let hash = 0;
+  for (const char of value) {
+    hash = (hash * 31 + (char.codePointAt(0) ?? 0)) >>> 0;
+  }
+  return hash % 360;
+}
 
 @Component({
   selector: 'app-profile-editor-page',
@@ -114,7 +139,31 @@ export class ProfileEditorPage {
   protected readonly dirty = signal(false);
   protected readonly pendingDiscard = signal(false);
   protected readonly collapsedSections = signal<ReadonlySet<string>>(new Set());
+  protected readonly appSearch = signal('');
   private readonly collapsedStorageKey = 'streamdeck.keyChooser.collapsedSections';
+
+  /** Installed apps filtered by the chooser search, with monogram + tone data. */
+  protected readonly visibleApplications = computed<AppChoiceView[]>(() => {
+    const query = this.appSearch().trim().toLowerCase();
+    return this.applications()
+      .filter((application) => {
+        if (!query) return true;
+        const haystack =
+          `${application.name} ${application.path} ${application.args.join(' ')}`.toLowerCase();
+        return haystack.includes(query);
+      })
+      .map((application, index) => ({
+        application,
+        trackKey: `${application.path}|${application.args.join('|')}|${index}`,
+        initials: applicationInitials(application.name),
+        hue: applicationHue(
+          `${application.name}|${application.path}|${application.args.join(' ')}`,
+        ),
+        title: [application.name, application.path, ...application.args]
+          .filter(Boolean)
+          .join(' — '),
+      }));
+  });
 
   protected readonly catalog = computed<Catalog | null>(
     () => this.store.snapshot()?.catalog ?? null,
@@ -380,6 +429,11 @@ export class ProfileEditorPage {
       }
       if (wanted !== this.selectedSlot()) this.selectedSlot.set(wanted);
     });
+
+    // A fresh chooser starts with the full app list, not a stale search.
+    effect(() => {
+      if (this.effectiveKeyMode() !== 'chooser') this.appSearch.set('');
+    });
   }
 
   private async load(id: string): Promise<void> {
@@ -573,6 +627,14 @@ export class ProfileEditorPage {
     });
     this.setKeyEditorMode('edit');
     this.error.set(null);
+  }
+
+  protected onAppSearch(event: Event): void {
+    this.appSearch.set((event.target as HTMLInputElement).value);
+  }
+
+  protected clearAppSearch(): void {
+    this.appSearch.set('');
   }
 
   protected isCollapsed(sectionId: string): boolean {
