@@ -32,14 +32,14 @@ export function ApplicationPicker({
 
   return (
     <div
-      className="modal-backdrop app-picker-backdrop"
+      className="modal-backdrop modal-backdrop-full app-picker-backdrop"
       role="presentation"
       data-testid="app-picker"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className="modal modal-md app-picker" role="dialog" aria-modal="true" aria-label="Choose an application">
+      <div className="modal modal-md modal-full app-picker" role="dialog" aria-modal="true" aria-label="Choose an application">
         <header className="modal-header">
           <div>
             <h2>Choose an application</h2>

@@ -22,6 +22,7 @@ import { folderTargetForAction } from "./folders";
 import { ProfileEditor } from "./components/ProfileEditor";
 import { ProfileManager } from "./components/ProfileManager";
 import { ServerPicker } from "./components/ServerPicker";
+import { SettingsPage } from "./components/SettingsPage";
 import { Banner, Modal, Spinner, Toast, type ToastMessage } from "./components/ui";
 
 export default function App() {
@@ -31,6 +32,7 @@ export default function App() {
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [serverSheet, setServerSheet] = useState(false);
   const [profilesOpen, setProfilesOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [editorId, setEditorId] = useState<string | null>(null);
   const [editorFocus, setEditorFocus] = useState<{ slot: number; mode: "chooser" | "edit" } | null>(null);
   // Folder navigation is client-local; the shared active profile stays the
@@ -161,6 +163,7 @@ export default function App() {
   const disconnectAction = useCallback(async () => {
     setServerSheet(false);
     setProfilesOpen(false);
+    setSettingsOpen(false);
     setEditorId(null);
     setEditorFocus(null);
     setFolderPath([]);
@@ -301,8 +304,8 @@ export default function App() {
           onBack={() => setFolderPath((prev) => prev.slice(0, -1))}
           onHome={() => setFolderPath([])}
           onExecute={handleKeyExecute}
-          onOpenServers={() => setServerSheet(true)}
           onOpenProfiles={() => setProfilesOpen(true)}
+          onOpenSettings={() => setSettingsOpen(true)}
           onNewKey={(slot) => {
             const target = folderPath[folderPath.length - 1] ?? snapshot.activeProfileId;
             if (target) {
@@ -374,6 +377,22 @@ export default function App() {
             onRefresh={() => void refresh(true)}
           />
         </Modal>
+      ) : null}
+
+      {snapshot && settingsOpen ? (
+        <SettingsPage
+          snapshot={snapshot}
+          onClose={() => setSettingsOpen(false)}
+          onRename={renameServerAction}
+          onOpenServers={() => {
+            setSettingsOpen(false);
+            setServerSheet(true);
+          }}
+          onOpenProfiles={() => {
+            setSettingsOpen(false);
+            setProfilesOpen(true);
+          }}
+        />
       ) : null}
 
       {snapshot && profilesOpen ? (

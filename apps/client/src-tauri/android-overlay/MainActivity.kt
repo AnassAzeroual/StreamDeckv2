@@ -10,6 +10,8 @@ import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import android.view.WindowManager
+import android.webkit.JavascriptInterface
+import android.webkit.WebView
 import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -32,13 +34,32 @@ import androidx.core.content.ContextCompat
  * 3. Screen awake: `FLAG_KEEP_SCREEN_ON` is set on the activity window in `onResume` and cleared
  *    in `onPause`. The display therefore stays on while the deck is in use (no screen timeout,
  *    no permission needed) and returns to the normal timeout when the user leaves or exits the
- *    app. It does not override a manual power-button press.
+ *    app. It does not override a manual power-button press. The Settings page can toggle it
+ *    On/Off through the `StreamDeckNative` JavaScript bridge; the choice is persisted in
+ *    SharedPreferences (default On) and applied immediately.
  *
  * Denial is surfaced with a Toast and logged; discovery/connection failures in the UI repeat the
  * "allow Nearby devices" guidance. We do not crash or loop the prompt.
  */
 class MainActivity : TauriActivity() {
     private var multicastLock: WifiManager.MulticastLock? = null
+    private val prefs by lazy { getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }
+    @Volatile
+    private var keepScreenOnEnabled = true
+
+    private inner class KeepScreenBridge {
+        @JavascriptInterface
+        fun getKeepScreenOn(): Boolean = keepScreenOnEnabled
+
+        @JavascriptInterface
+        fun setKeepScreenOn(enabled: Boolean) {
+            runOnUiThread {
+                keepScreenOnEnabled = enabled
+                prefs.edit().putBoolean(KEY_KEEP_SCREEN_ON, enabled).apply()
+                applyKeepScreenOn()
+            }
+        }
+    }
 
     private val localNetworkPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -57,6 +78,7 @@ class MainActivity : TauriActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        keepScreenOnEnabled = prefs.getBoolean(KEY_KEEP_SCREEN_ON, true)
         if (Build.VERSION.SDK_INT >= 37 &&
             ContextCompat.checkSelfPermission(this, LOCAL_NETWORK_PERMISSION) !=
                 PackageManager.PERMISSION_GRANTED
@@ -65,11 +87,17 @@ class MainActivity : TauriActivity() {
         }
     }
 
+    override fun onWebViewCreate(webView: WebView) {
+        super.onWebViewCreate(webView)
+        webView.addJavascriptInterface(KeepScreenBridge(), "StreamDeckNative")
+    }
+
     override fun onResume() {
         super.onResume()
-        // Keep the deck visible while it is in use; cleared in onPause so the normal
+        // Respect the Settings toggle (default On); cleared in onPause so the normal
         // screen timeout resumes as soon as the user leaves or exits the app.
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        keepScreenOnEnabled = prefs.getBoolean(KEY_KEEP_SCREEN_ON, true)
+        applyKeepScreenOn()
         acquireMulticastLock()
     }
 
@@ -77,6 +105,14 @@ class MainActivity : TauriActivity() {
         releaseMulticastLock()
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         super.onPause()
+    }
+
+    private fun applyKeepScreenOn() {
+        if (keepScreenOnEnabled) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
     }
 
     private fun acquireMulticastLock() {
@@ -111,5 +147,7 @@ class MainActivity : TauriActivity() {
     companion object {
         private const val TAG = "streamdeck-mdns"
         private const val LOCAL_NETWORK_PERMISSION = "android.permission.ACCESS_LOCAL_NETWORK"
+        private const val PREFS_NAME = "streamdeck"
+        private const val KEY_KEEP_SCREEN_ON = "keep_screen_on"
     }
 }

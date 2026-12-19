@@ -309,7 +309,7 @@ export function HotkeyRecorder({
 
   return (
     <div
-      className="modal-backdrop hotkey-recorder-backdrop"
+      className="modal-backdrop modal-backdrop-full hotkey-recorder-backdrop"
       role="presentation"
       data-testid="hotkey-recorder"
       onMouseDown={(event) => {
@@ -317,7 +317,7 @@ export function HotkeyRecorder({
       }}
     >
       <div
-        className="modal modal-md hotkey-recorder"
+        className="modal modal-md modal-full hotkey-recorder"
         role="dialog"
         aria-modal="true"
         aria-label="Record hotkey"

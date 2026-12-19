@@ -48,6 +48,7 @@ export function Modal({
   children,
   size = "md",
   testId,
+  fullPage = true,
 }: {
   title: string;
   subtitle?: string;
@@ -55,6 +56,7 @@ export function Modal({
   children: ReactNode;
   size?: "sm" | "md" | "lg" | "xl";
   testId?: string;
+  fullPage?: boolean;
 }) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -68,7 +70,7 @@ export function Modal({
 
   return (
     <div
-      className="modal-backdrop"
+      className={`modal-backdrop${fullPage ? " modal-backdrop-full" : ""}`}
       role="presentation"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) {
@@ -77,7 +79,7 @@ export function Modal({
       }}
     >
       <div
-        className={`modal modal-${size}`}
+        className={`modal modal-${size}${fullPage ? " modal-full" : ""}`}
         role="dialog"
         aria-modal="true"
         aria-label={title}

@@ -6,8 +6,8 @@ import {
   CircleAlert,
   Home,
   LayoutGrid,
-  MonitorSmartphone,
   PowerOff,
+  Settings,
   Signal,
   Zap,
 } from "lucide-react";
@@ -311,8 +311,8 @@ export interface DeckScreenProps {
   onBack: () => void;
   onHome: () => void;
   onExecute: (actionId: string) => void;
-  onOpenServers: () => void;
   onOpenProfiles: () => void;
+  onOpenSettings: () => void;
   onNewKey: (slot: number) => void;
   onEditKey: (slot: number) => void;
   onPing: () => void;
@@ -325,8 +325,8 @@ export function DeckScreen({
   onBack,
   onHome,
   onExecute,
-  onOpenServers,
   onOpenProfiles,
+  onOpenSettings,
   onNewKey,
   onEditKey,
   onPing,
@@ -397,20 +397,11 @@ export function DeckScreen({
           <button
             type="button"
             className="icon-button"
-            onClick={onOpenServers}
-            title="Switch PC"
-            aria-label="Switch PC"
+            onClick={onOpenSettings}
+            title="Settings"
+            aria-label="Settings"
           >
-            <MonitorSmartphone size={18} />
-          </button>
-          <button
-            type="button"
-            className="icon-button"
-            onClick={onOpenProfiles}
-            title="Profiles and import/export"
-            aria-label="Profiles and import/export"
-          >
-            <LayoutGrid size={18} />
+            <Settings size={18} />
           </button>
           <button
             type="button"

@@ -272,6 +272,7 @@ export function ProfileEditor({
   } | null>(null);
   const suppressClickRef = useRef(false);
   const [drag, setDrag] = useState<{ from: number; over: number | null } | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<{ action: CustomAction; closeAfter: boolean } | null>(null);
   // Folder pages reserve display slot 1 for the fixed Back key. Stored folder
   // keys are shifted one cell for display; this keeps legacy folder pages
   // (including a key in the first cell) working without a data migration.
@@ -507,14 +508,7 @@ export function ProfileEditor({
     setError(null);
   }
 
-  async function removeAction(action: CustomAction): Promise<boolean> {
-    if (
-      !window.confirm(
-        `Delete custom action “${action.name}”? Keys bound to it in any profile will be cleared or become unavailable.`,
-      )
-    ) {
-      return false;
-    }
+  async function performRemoveAction(action: CustomAction): Promise<boolean> {
     if (!profile || busy) return false;
     const folderStep = action.steps.find((step) => step.type === "folder");
     const folderTarget = folderStep?.type === "folder" ? folderStep.profileId : null;
@@ -565,10 +559,17 @@ export function ProfileEditor({
     }
   }
 
-  /** Focus mode: delete the action (and its keys) then close the key editor. */
-  async function deleteActionAndClose(action: CustomAction) {
-    const deleted = await removeAction(action);
-    if (deleted) onClose();
+  /** Focus mode: confirm, then delete the action (and its keys) and close. */
+  function deleteActionAndClose(action: CustomAction) {
+    setPendingDelete({ action, closeAfter: true });
+  }
+
+  async function confirmPendingDelete() {
+    const pending = pendingDelete;
+    if (!pending) return;
+    setPendingDelete(null);
+    const deleted = await performRemoveAction(pending.action);
+    if (deleted && pending.closeAfter) onClose();
   }
 
   /** Focus mode: unbind this key only, leaving the action intact. */
@@ -1065,8 +1066,9 @@ export function ProfileEditor({
   }
 
   return (
-    <Modal
-      title={`Edit profile${dirty ? " · unsaved changes" : ""}`}
+    <>
+      <Modal
+        title={`Edit profile${dirty ? " · unsaved changes" : ""}`}
       onClose={onClose}
       size="xl"
       testId="profile-editor"
@@ -1276,7 +1278,7 @@ export function ProfileEditor({
               profiles={profiles}
               applications={applications}
               onChange={updateDraftAction}
-              onDelete={() => void removeAction(selectedCustomAction)}
+              onDelete={() => setPendingDelete({ action: selectedCustomAction, closeAfter: false })}
               onPickApplication={(next) => {
                 updateDraftAction(next);
                 // The chosen app name is the key name: drop any per-key label
@@ -1381,6 +1383,38 @@ export function ProfileEditor({
           {busy ? <Spinner size={15} /> : <Save size={16} />} Save profile
         </button>
       </div>
-    </Modal>
+      </Modal>
+      {pendingDelete ? (
+        <Modal
+          title="Delete action"
+          onClose={() => setPendingDelete(null)}
+          size="sm"
+          testId="delete-action-confirm"
+        >
+          <p className="settings-help">
+            Delete custom action “{pendingDelete.action.name}”? Keys bound to it in any profile will be cleared or become
+            unavailable.
+          </p>
+          <div className="dialog-actions right">
+            <button
+              type="button"
+              className="ghost-button"
+              onClick={() => setPendingDelete(null)}
+              disabled={busy}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="primary-button"
+              onClick={() => void confirmPendingDelete()}
+              disabled={busy}
+            >
+              Delete action
+            </button>
+          </div>
+        </Modal>
+      ) : null}
+    </>
   );
 }
