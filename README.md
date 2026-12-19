@@ -27,7 +27,7 @@ Prebuilt downloads are attached to the latest GitHub Release:
 |---|---|---|
 | **Windows x64** | `StreamDeck-<version>-windows-x64-client.exe` and `StreamDeck-Server-<version>-windows-x64.exe` | Unsigned builds: SmartScreen may ask for **More info → Run anyway**. Install the server once with `StreamDeck-Server-<version>-windows-x64.exe --install` (or double-click `Install-StreamDeck-Server.cmd`): it installs to `%LOCALAPPDATA%\StreamDeck`, adds Start Menu/Desktop/Startup shortcuts, and starts minimized. Then launch the client. See [Windows server install & auto-start](#windows-server-install--auto-start). |
 | **Windows installer helper** | `Install-StreamDeck-Server.cmd` | Double-click helper that finds the server exe next to it, runs `--install`, and starts the server. |
-| **Android** | `StreamDeck-<version>-android.apk` | arm64-v8a release-optimized APK (~12 MB), signed with the Android debug key for sideloading; allow install from unknown sources. On Android 17+ allow **Nearby devices** for discovery. |
+| **Android** | `StreamDeck-<version>-android.apk` | arm64-v8a release-optimized APK (~12 MB), signed with the Android debug key for sideloading; allow install from unknown sources. On Android 17+ allow **Nearby devices** for discovery. Keeps the screen on while the deck is in the foreground; rotating the phone reflows only the keys while the header stays unchanged. |
 | **macOS** | `StreamDeck-<version>-macos-universal.dmg` | Universal (Apple Silicon + Intel), attached by the `release-macos.yml` GitHub Actions workflow and checksummed by a matching `.dmg.sha256`. Unsigned/ad-hoc — right-click → **Open** (or `xattr -dr com.apple.quarantine /Applications/StreamDeck.app`) and grant **Accessibility** to the app. Runtime not device-validated on macOS. |
 | **Linux** | build from source | See [docs/configuration.md](docs/configuration.md) and the quickstart below. |
 
@@ -95,11 +95,15 @@ flowchart LR
   `ServerRenamed` to every connected client. Headers, the Switch PC list, and
   stored pairing names update immediately on all clients; pairings, server ID and
   running actions are unchanged.
-- **Header:** a single clean row on desktop — brand, PC name + latency, active
-  profile + key count, and deck controls — all vertically centred; on phones and
-  narrow windows it switches to a compact two-row layout: PC row with the action
-  controls in the top-right corner, then a full-width profile selector + key
-  count (the whole `Name · C×R` label stays visible).
+- **Minimal header:** connection dot + PC name + latency and the four deck
+  controls, plus the brand mark on desktop — one centred row. The
+  active-profile selector and key-count chip were removed from the header on all
+  platforms; switch profiles from the **Profiles** dialog (grid icon). Folder
+  pages still show their folder name below the PC row. On phones the header is
+  just PC name + controls.
+- **Phone landscape:** rotating the phone 90° keeps the header exactly as it is
+  and reflows only the deck content — a C×R profile becomes R columns × C rows
+  so the keys fill the wide screen; icons and labels stay upright.
 - **Android screen stays on:** while the Android app is in the foreground the
   display stays awake (`FLAG_KEEP_SCREEN_ON`, no permission needed); leaving or
   exiting the app clears the flag and restores the normal screen timeout. A
@@ -133,9 +137,9 @@ flowchart LR
   key chooser; right-click/long-press a folder key to edit it. Folder pages are
   shared profiles, sync live, and are included in export/import. Folder pages
   stay out of the root profile picker; deleting a folder action removes its page.
-- **Key count:** the deck header always shows configured keys versus grid slots
-  (`5 / 40 keys`), both on the root deck and inside folders (folder count excludes
-  the fixed Back key).
+- **Key count:** the header key-count chip was removed in the minimal header;
+  configured keys still occupy the grid slots, and folder pages keep Back/Home
+  reserved (folder key counts exclude fixed navigation keys).
 - **Drag & drop keys:** open **Profiles → Edit** for the full profile editor;
   hold a key and drag it to another cell. Dropping on an empty cell moves it;
   dropping on another key swaps the two. Works with mouse and touch; the source
@@ -250,13 +254,13 @@ acceptance criteria.
 | `streamdeck-server` | **Implemented (PC server)** | 48 unit + 9 QUIC loopback + 1 console-approval e2e tests; `--check`, mDNS, QUIC, pairing/token, fixed/no-PIN modes, remove/re-pair, `--unpair`, shared deck state (profiles + custom actions), live catalog recompile/broadcast, inline script execution, `--import-profiles`, execute, state, logs, shutdown |
 | `streamdeck-client-core` | **Implemented** | 37 tests: shared deck cache/apply/bootstrap, online mutation gating, custom action export/import, storage/pairing, discovery cache, state projection, supervisor |
 | Tauri shell + React UI + typed IPC | **Implemented; phone and Windows UI validated** | 23 commands, 7 events, generated bindings; `npm run build` green; Windows release exe built/launched (`target\release\streamdeck-client.exe`); action builder, inline script editor, export/import and sync flows validated on S25 Ultra + Windows |
-| Android `gen/android` + overlay + release APK | **Built and validated on S25 Ultra (Android 17)** | targetSdk 37, API 37 `ACCESS_LOCAL_NETWORK` prompt/denial verified, MulticastLock lifecycle, 16 KB-aligned native lib; aligned header and **keep-screen-on** validated on device (screenshots 65–66; [keep-screen-on](docs/device-validation.md#android-keep-screen-on-2026-12-19)) |
+| Android `gen/android` + overlay + release APK | **Built and validated on S25 Ultra (Android 17)** | targetSdk 37, API 37 `ACCESS_LOCAL_NETWORK` prompt/denial verified, MulticastLock lifecycle, 16 KB-aligned native lib; minimal header, **keep-screen-on**, and landscape deck reflow (header unchanged, keys 8×5 for a 5×8 profile) validated on device (screenshots 66–67; [keep-screen-on](docs/device-validation.md#android-keep-screen-on-2026-12-19), [landscape](docs/device-validation.md#header-and-android-landscape-2026-12-19)) |
 | Full live phone ↔ PC session | **Validated** | Discover → pair → execute → live state/feedback → profiles export/import → multi-PC switch → reconnect, over Wi-Fi/QUIC; see [device-validation](docs/device-validation.md) |
 | Real-time profile sync (Windows ↔ Android) | **Implemented and validated** | Protocol v2 shared profiles: Windows-added key migrated to Android; Android key appeared live on Windows; Windows key appeared live on Android; shared active profile switched both ways; server restart persistence; per-server set in `shared_profiles.json`; see [profile-sync validation](docs/device-validation.md#follow-up-profile-sync-2026-12-17) |
 | In-app action options, inline script editor, one-file export/import | **Implemented and validated** | Protocol v3 custom actions: created inline Python script key in Windows editor, saved, ran from Windows and Android; Android saw new action live; exported bundle contains custom action + source; imported into Streaming Rig and ran immediately; multi-action (script + wait + script) built and run; see [action-builder validation](docs/device-validation.md#follow-up-action-builder-and-inline-scripts-2026-12-17) |
 | Hotkey listening modal | **Implemented and validated in WebView2** | Click **Key chord** → **Record hotkey** modal listens for keys; modifier-only keeps Save disabled; Ctrl+Shift+F9 captured as `ctrl+shift+f9`; Save click/Enter not included; Esc cancels only the recorder; saved action compiled. See [hotkey-recorder validation](docs/device-validation.md#follow-up-hotkey-recorder-2026-12-17) |
 | Step wait-before delay (Mute 5 s) | **Fixed and validated** | A Hotkey step with delay_ms: 5000 now compiles to Wait 5000 **before** the hotkey step (previously the delay ran after Mute, so Mute sounded immediately). Loopback test with two timestamped script steps asserts the second runs >=500 ms after the first with delay_ms: 600; UI field renamed **Wait before (ms)**. See [delay fix validation](docs/device-validation.md#follow-up-wait-before-delay-fix-2026-12-17) |
-| Folder action + Back button + key count | **Implemented and validated** | Clicking a folder key opens the full grid with Back fixed as the first grid key (always present, even on empty folders); configured folder keys follow Back; root and folder headers show `keys / grid slots`; Edit folder reserves slot 1 for Back and adds keys that execute; deleting the folder action removes its page. See [folder grid validation](docs/device-validation.md#follow-up-folder-grid-back-key-and-key-count-2026-12-18). |
+| Folder action + Back button + key count | **Implemented and validated** | Clicking a folder key opens the full grid with Back fixed as the first grid key (always present, even on empty folders); configured folder keys follow Back; Edit folder reserves slot 1 for Back and adds keys that execute; deleting the folder action removes its page. The old header key-count chip was later removed (minimal header). See [folder grid validation](docs/device-validation.md#follow-up-folder-grid-back-key-and-key-count-2026-12-18). |
 | Key drag & drop + nested Home key | **Implemented and validated** | Editor: hold-drag moves a key to an empty cell and swaps onto an occupied cell (mouse/pointer and real Android touch); saved mapping verified. Nested folder (depth 2) shows **Home** next to **Back** and returns to root; Back pops one level; depth 1 has no Home. See [drag/Home validation](docs/device-validation.md#follow-up-key-drag-and-drop-and-home-key-2026-12-18). |
 | My Script Hello fix + script-language warning | **Fixed and validated** | Action was stored as `bash` with Python code on a PC whose bash is the WSL launcher with no installed distribution, so every press exited 1. Switched the action to Python (code unchanged); press now exits 0, prints Hello from StreamDeck, and shows DONE / “Action completed.” The script editor warns that sh/bash on Windows need Git Bash or WSL. See [script fix validation](docs/device-validation.md#follow-up-my-script-hello-failure-2026-12-18). |
 | Bash script + visible Git Bash console | **Implemented and validated** | Inline bash/sh now resolves Git for Windows' bash (instead of the WSL stub), passes Git-Bash-safe script paths, and opens a Git Bash console at run start that shows waiting, exit code, duration and stdout/stderr and stays open. `My Script Hello` (`echo "Hello, World!"`, sleep 3) exited 0 and its console showed `Hello, World!`. See [bash console validation](docs/device-validation.md#follow-up-bash-scripts-and-visible-console-2026-12-18). |
@@ -638,8 +642,8 @@ Full threat model and residual risks: [architecture §8](docs/architecture.md) a
   the fixed Home key. Configured folder keys are displayed after those fixed
   cells (one cell later at depth 1, two cells later at depth 2+); stored keys are
   not rewritten, so a folder page's keys shift visually with nesting depth. The
-  editor reserves the same slots (slot 1 Back; slot 2 Home when nested). The
-  header key count excludes fixed Back/Home keys; a folder holds at most
+  editor reserves the same slots (slot 1 Back; slot 2 Home when nested). Key
+  counts in the folder editor exclude fixed Back/Home keys; a folder holds at most
   `cells - 1` keys at depth 1 and `cells - 2` at depth 2+.
 - Drag & drop reorders keys only inside the open profile/folder editor (move to an
   empty cell, swap onto an occupied one); it does not move keys between profiles,

@@ -199,6 +199,35 @@ device was `Dozing` at the normal timeout. `screen_off_timeout` was restored to
 300000 and `svc power stayon` to false. Full evidence:
 [device-validation.md § Android keep-screen-on](./device-validation.md#android-keep-screen-on-2026-12-19).
 
+## Orientation and landscape
+
+Portrait is the primary layout. The header is minimal on every platform:
+connection status + PC name + latency and the four deck controls (plus the brand
+mark on desktop). The active-profile selector and key-count chip were removed;
+profiles are switched from the **Profiles** dialog (grid icon), and folder pages
+still show their folder name below the PC row.
+
+When the phone is rotated 90° to landscape:
+
+- the **header stays exactly as it is** (same PC name + controls, no brand, no
+  selector);
+- only the **deck content reflows**: a C×R profile is laid out as R columns ×
+  C rows (a 5×8 profile becomes 8 across × 5 down), filling the wide screen;
+- key icons and labels stay upright; folder Back/Home keys keep their reserved
+  slots in the reflowed grid.
+
+This is CSS-only for touch phones, in `styles.css`:
+`@media (orientation: landscape) and (max-height: 560px) and (pointer: coarse)`
+swaps `grid-template-columns`/`grid-template-rows` to `var(--rows)`/`var(--cols)`
+and keeps the mobile header rules. Desktop windows are unaffected.
+
+Validation (S25 Ultra, Android 17, 2026-12-19): with `user_rotation=1` and
+`accelerometer_rotation=0`, a 5×8 profile rendered as 8 columns × 5 rows, the
+header stayed PC name + controls, and the screenshot matched the desktop
+emulation at 832×384; rotation settings were restored to the user's original
+`accelerometer_rotation=0`, `user_rotation=0`. Screenshot 67; see
+[device-validation.md § Header and Android landscape](./device-validation.md#header-and-android-landscape-2026-12-19).
+
 ## Build and run
 
 From `apps/client` (use the env block above first):
@@ -329,6 +358,7 @@ Commands run on 2026-12-17 in this workspace (Windows, Node 25.9.0, Rust 1.98.1)
 | Android 17 `ACCESS_LOCAL_NETWORK` | System prompt shown at first launch; grant enables mDNS/QUIC; revoke + Back-dismissed prompt → denied state + native Toast + UI guidance; re-grant restores discovery. |
 | MulticastLock | `dumpsys wifi` shows `Multicaster{streamdeck-mdns uid=10030}` in foreground; absent while backgrounded; reacquired on resume. |
 | Keep screen on | `dumpsys window windows` shows `fl=81810180` (0x80 `FLAG_KEEP_SCREEN_ON`) while foreground; with a 15 s timeout the screen stayed `Awake` after 22 s untouched; after Home + 18 s it was `Dozing`; timeout restored to 300000. See [keep-screen-on](./device-validation.md#android-keep-screen-on-2026-12-19). |
+| Phone landscape | Forced `user_rotation=1`: header stayed PC name + controls (no brand/selector), profile 5×8 reflowed to 8 columns × 5 rows, labels upright; restored `user_rotation=0`, `accelerometer_rotation=0`. Screenshot 67. |
 | End-to-end on device | Two servers discovered over Wi-Fi; pairing/token reconnect; Python/PowerShell scripts; toggle/feedback; preflight + script failure; volume macros; 15/32/40 grids; profile export/import; two-server switch; reconnect after server kill; background/resume. See [device-validation.md](./device-validation.md). |
 | Pairing controls | Fixed PIN from config (246810) and CLI (`--pairing-pin 482913`); **Remove pairing** → confirm → re-pair; server `--list-paired`/`--unpair <uuid>` → restart → client token rejected → PIN screen; `--pairing disabled` → card shows **No PIN required**, connects with no PIN, switch/reconnect works. See [follow-up](./device-validation.md#follow-up-pairing-controls-2026-12-17). |
 | Real-time profile sync | Windows-added key migrated to Android (5×8, 16 keys); Android-added key appeared live on Windows; Windows-added “From Windows” key appeared live on Android; active profile switched both ways; server restart preserved the set; Chrome/CDP-driven Windows UI and PrintWindow screenshots. See [profile-sync follow-up](./device-validation.md#follow-up-profile-sync-2026-12-17). |

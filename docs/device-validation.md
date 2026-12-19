@@ -1287,20 +1287,23 @@ open the edit page for that key in the same new interface.
     `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\StreamDeckServer`
     with UninstallString `"…\streamdeck-server.exe" --uninstall`.
   - Latest reinstall at 15:51:25 ran from the repo while the installed server was running: the old PID 26152 was stopped, the new build was copied, and PID 27204 started with the same config/data (upgrade path verified).
-  - **Windows client** PID **23000** (`target\release\streamdeck-client.exe`,
-    final build: aligned desktop header, full-width mobile profile row, controls
-    in their own top row; launched clean — no CDP; connected to the installed
-    server at 17:22:00). Earlier sessions validated the picker, reconnect after
-    server restarts/upgrades and the pre-fix header; CDP is closed.
-  - Android: final v0.1.0 release APK (`SHA-256 8b51cced…22d3`) installed on the
+  - **Windows client** PID **6064** (`target\release\streamdeck-client.exe`,
+    final minimal-header build: brand + PC name + controls only, profile
+    selector/key count removed; launched clean — no CDP; connected to the
+    installed server at 17:31:41). Earlier sessions validated the picker,
+    reconnect after server restarts/upgrades and the pre-fix header; CDP is
+    closed.
+  - Android: final v0.1.0 release APK (`SHA-256 8b7880d4…be4d`) installed on the
     S25 Ultra, connected to **anass PC** (Android session authenticated
-    17:18:59); non-overlapping mobile header verified on device (screenshot 66)
-    and **keep-screen-on** validated (15 s timeout, awake after 22 s on the
-    keep-screen build; normal timeout resumed after Home). App left foreground
-    (Awake, `fl=81810180`); `screen_off_timeout` restored to 300000,
-    `svc power stayon` false, lock screen enabled. Wireless debugging at
-    `192.168.1.52:35465` at handoff (the phone moved IP during testing;
-    reconnected via adb mDNS).
+    17:28:13); minimal header verified in portrait (screenshot 66), and rotating
+    to landscape kept the header while reflowing the 5×8 deck to 8×5
+    (screenshot 67). **Keep-screen-on** verified (flag `fl=81810180`,
+    `mWakefulness=Awake`; 15 s timeout test stayed awake for 22 s and normal
+    timeout resumed after Home on the keep-screen build). App left foreground
+    in portrait; `screen_off_timeout` restored to 300000, `svc power stayon`
+    false, lock screen enabled, rotation restored to the user's original
+    `accelerometer_rotation=0`, `user_rotation=0`. Wireless debugging at
+    `192.168.1.52:35465` at handoff.
   - **Starting/stopping:** Start Menu search **StreamDeck Server**, or sign out
     and back in (Startup shortcut). Stop with `Stop-Process -Name
     streamdeck-server` (or close its console). Uninstall via **Installed apps →
@@ -1362,54 +1365,47 @@ Limitations / notes:
   server was running at handoff, so the immediate state after reboot remains to
   be observed at the next sign-in.
 
-## Header alignment (2026-12-19)
+## Header and Android landscape (2026-12-19)
 
-**Reported:** the desktop header looked misaligned — the PC name and profile
-selector were stacked in two rows, the profile dropdown started under the green
-status dot rather than lining up with the PC name, and the 42 px controls floated
-in a tall header with dead space (before: screenshot 63).
+This went through three rounds of user feedback:
 
-![Header before the alignment fix](assets/validation/63-header-before.png)
+1. **Misaligned desktop header** (before: screenshot 63): PC name and profile
+   selector stacked in two rows, dropdown starting under the status dot, 42 px
+   controls floating in a tall header.
+2. **Compact mobile header:** desktop became one centred row; phones got a
+   two-row layout. The first attempt put the action icons on top of the profile
+   selector; fixed by reserving the full top-row height (`min-height: 40/42px`).
+3. **Final minimal header (user request):** the **active-profile selector and
+   key-count chip were removed from the header on all platforms**. The header is
+   now: brand mark (desktop) + connection dot + PC name + latency + the four deck
+   controls. Profiles are switched from the **Profiles** dialog (grid icon;
+   switch buttons remain); folder pages still show the folder name below the PC
+   row.
+4. **Phone landscape:** rotating the phone 90° keeps the header exactly as it is
+   (no brand, no selector) and reflows only the deck content — a C×R profile is
+   laid out as R columns × C rows (5×8 → 8×5); key icons and labels stay upright.
 
-**Change (CSS only; `DeckScreen.tsx` DOM, controls, ARIA labels and state are
-unchanged):**
+**Final validation (2026-12-19):**
 
-- Desktop (>760px): `.deck-header-main` is one horizontal row — brand, status
-  dot + PC name + latency, active profile selector + key count, then the action
-  buttons at the right. Every item is centred on the same line (header 62 px at
-  960 px wide instead of two stacked rows).
-- The header `.profile-select` uses auto width (capped at 280 px),
-  `.deck-server-name` is capped at 220 px with ellipsis, the profile row gets an
-  8 px gap and the key chip never shrinks.
-- ≤760px: compact two-row header — the PC row reserves the full height of
-  the top-right action buttons, and a **full-width** profile selector + key count
-  sits below it; brand hidden at ≤560px. The full `Name · C×R` label is visible
-  instead of truncated, and the controls cannot overlap it. (`e53567f` fixed an
-  intermediate attempt where the absolutely-positioned icons overlapped the
-  selector; the top row now has `min-height: 40/42px`.)
-- All existing controls, aria-labels and state handling are untouched.
+| Check | Result |
+|---|---|
+| Desktop header (WebView2 960×720) | Header 62 px; no `.profile-select`, no `.chip-keys`; brand + dot + **anass PC** + four controls centred on one row. Screenshot 64. |
+| Mobile portrait (412×900 emulation) | Header 62 px; controls y6 155×40 at the top-right; PC row only, no selector/key row. Screenshot 65. |
+| Android portrait (S25 Ultra) | Final APK (`SHA-256 8b7880d4…be4d`) installed and connected to **anass PC** (Android session authenticated 17:28:13); header shows **anass PC** + four controls only; profile selector and key count gone; screenshot 66. |
+| Android landscape (S25 Ultra) | Forced `user_rotation=1` (`accelerometer_rotation=0`; user's original setting was auto-rotate off/portrait): header structure stayed identical (PC name + controls, no brand/selector) and the 5×8 deck reflowed to **8 columns × 5 rows**, keys upright and filling the width; screenshot 67. Settings restored to `user_rotation=0`, `accelerometer_rotation=0`. |
+| Windows client | Rebuilt and relaunched clean — PID **6064**, connected 17:31:41; CDP closed. Desktop header live-verified. |
+| Builds | `npm run build` (TypeScript strict + Vite) green; Windows Tauri release build and Android release APK build + debug-key signing green. |
 
-**Validation:**
+Screenshots: 63 before; **64** desktop final; **65** mobile portrait; **66**
+Android portrait; **67** Android landscape.
 
-- WebView2 at 960×720: header rect `0,0 960×62`; brand y13 h38, header-main y16
-  h32, actions y11 h42 — all centred at y=32. Server row x62; profile select
-  x153 (132 px wide); key chip x293; actions x765–948. After: screenshot 64.
-- Mobile emulation at 412×900: header **88 px**; PC row + actions at y6 (actions
-  x249 155×40, bottom 46), profile select y48 **313×32** (full label, 2 px clear of
-  the actions), key chip x327 77×23; brand hidden. After: screenshot 65.
-- Windows client rebuilt and relaunched clean (PID 23000, connected 17:22:00);
-  desktop header verified live against the installed **anass PC** server; no
-  functional/JS changes, frontend build and Tauri release build green.
-- Android release APK rebuilt from the same frontend, signed and installed over
-  the previous build on the S25 Ultra; connected to **anass PC** (session
-  authenticated 17:18:59); the full `Devtips PC · 5×8` profile label, key chip
-  and top-right controls render with clear spacing on device (screenshot 66).
+![Desktop header — final minimal header](assets/validation/64-header-after-desktop.png)
 
-![Header after the alignment fix — desktop](assets/validation/64-header-after-desktop.png)
+![Mobile header — portrait](assets/validation/65-header-after-mobile.png)
 
-![Header after the alignment fix — mobile emulation](assets/validation/65-header-after-mobile.png)
+![Android header — portrait](assets/validation/66-android-header-after.jpg)
 
-![Header after the alignment fix — Android device](assets/validation/66-android-header-after.jpg)
+![Android — landscape reflows only the deck](assets/validation/67-android-landscape-after.jpg)
 
 ## Android keep-screen-on (2026-12-19)
 
@@ -1433,12 +1429,12 @@ the generated copy):**
 
 | Check | Result |
 |---|---|
-| Installed APK | Final release APK (`SHA-256 8b51cced…22d3`) installed with `adb install -r`; app connected to **anass PC** (Android session authenticated 17:18:59). |
+| Installed APK | Final release APK (`SHA-256 8b7880d4…be4d`) installed with `adb install -r`; app connected to **anass PC** (Android session authenticated 17:28:13). |
 | Window flag | `dumpsys window windows` for `MainActivity`: `fl=81810180` — bit `0x80` = `FLAG_KEEP_SCREEN_ON` set. |
 | Screen stays on beyond timeout | Set `settings put system screen_off_timeout 15000` (15 s), `svc power stayon false` (no global stay-awake), app foreground, waited **22 s untouched**: `mWakefulness=Awake`, `mStayOn=false`, `mHoldingDisplaySuspendBlocker=true`; focus stayed `MainActivity` and screenshot captured the live deck. |
 | Flag scoped to the app | Pressed Home: launcher focused; waited 18 s with the same 15 s timeout → `mWakefulness=Dozing` (normal timeout resumed), confirming the flag is not left on after leaving the app. |
 | Restore | `screen_off_timeout` restored to **300000**; `svc power stayon false`; `locksettings get-disabled` = **false**; app relaunched foreground. |
-| Final build | Two further CSS-only mobile-header rebuilds were installed afterwards; on the final APK the flag was re-verified (`fl=81810180`), `mWakefulness=Awake`, `screen_off_timeout=300000`, lock screen enabled. |
+| Final build | After the minimal-header/landscape build was installed, the flag was re-verified on the final APK (`fl=81810180`), `mWakefulness=Awake`, `screen_off_timeout=300000`, lock screen enabled, portrait orientation restored. |
 
 ![Android header and live deck with keep-screen-on](assets/validation/66-android-header-after.jpg)
 
@@ -1450,13 +1446,13 @@ download).
 
 | Asset | Size | Notes |
 |---|---|---|
-| `StreamDeck-0.1.0-windows-x64-client.exe` | 15.5 MB | Windows desktop client (unsigned; SmartScreen → More info → Run anyway); **final 2026-12-19 build** with aligned header and non-overlapping mobile layout (`SHA-256 343df50a…d50b`). |
+| `StreamDeck-0.1.0-windows-x64-client.exe` | 15.5 MB | Windows desktop client (unsigned; SmartScreen → More info → Run anyway); **final 2026-12-19 build** with the minimal header and phone-landscape deck reflow (`SHA-256 4ebed906…622b`). |
 | `StreamDeck-Server-0.1.0-windows-x64.exe` | 8.2 MB | Windows PC server (unsigned), **refreshed 2026-12-19** with `--install`/`--uninstall` auto-start support. |
 | `Install-StreamDeck-Server.cmd` | 661 B | Double-click helper: finds the server exe next to it, runs `--install`, starts the server. |
-| `StreamDeck-0.1.0-android.apk` | 11.5 MB | arm64-v8a **release-optimized** APK built with `npm run android:apk`, zipaligned, signed with the Android debug key (v2+v3 signature) for sideloading; **final 2026-12-19 build** with aligned header, full-width mobile profile label, non-overlapping controls and **keep-screen-on** (`SHA-256 8b51cced…22d3`; installed and validated on the S25 Ultra). |
-| `StreamDeck-0.1.0-macos-universal.dmg` | 9.1 MB | Universal (Apple Silicon + Intel) DMG built by the `.github/workflows/release-macos.yml` workflow; final 2026-12-19 rebuild from `main` (aligned header + non-overlapping mobile layout) by run 50516224484. Unsigned/ad-hoc; runtime not device-validated. |
+| `StreamDeck-0.1.0-android.apk` | 11.5 MB | arm64-v8a **release-optimized** APK built with `npm run android:apk`, zipaligned, signed with the Android debug key (v2+v3 signature) for sideloading; **final 2026-12-19 build** with the minimal header, **keep-screen-on**, and landscape deck reflow (`SHA-256 8b7880d4…be4d`; installed and validated on the S25 Ultra). |
+| `StreamDeck-0.1.0-macos-universal.dmg` | 9.1 MB | Universal (Apple Silicon + Intel) DMG built by the `.github/workflows/release-macos.yml` workflow; final 2026-12-19 rebuild from `main` (minimal header + landscape deck layout) by run 50517775586. Unsigned/ad-hoc; runtime not device-validated. |
 | `SHA256SUMS.txt` | 407 B | SHA-256 for the Windows client/server, Android APK and install helper. |
-| `StreamDeck-0.1.0-macos-universal.dmg.sha256` | 91 B | SHA-256 for the macOS DMG (`74a96adc…ccbb`). |
+| `StreamDeck-0.1.0-macos-universal.dmg.sha256` | 91 B | SHA-256 for the macOS DMG (`8cbe998e…184c`). |
 
 Android APK verified:
 - `aapt2 dump badging`: `com.streamdeck.client`, versionName `0.1.0`, minSdk
@@ -1473,9 +1469,9 @@ Android APK verified:
 `SHA256SUMS.txt` contents:
 
 ```
-343df50a769f85eacd612793ca84c8dc15caba8bf162c48ea7d55dbf4e4dd50b  StreamDeck-0.1.0-windows-x64-client.exe
+4ebed906cb97f4cc9d98ad5af2191487b6b687f2316006635fe52037116d622b  StreamDeck-0.1.0-windows-x64-client.exe
 0d6462e1000841d5c34dc9b35fdd8efe99046328762012ef24a3c3d01316e68e  StreamDeck-Server-0.1.0-windows-x64.exe
-8b51cced21196add9d63637e05acedbb05ebbe13351e70ebe8cf7214b51622d3  StreamDeck-0.1.0-android.apk
+8b7880d4a5bc203f1341037482c975e575d4d7ffff08e9eee34cd25c5bd1be4d  StreamDeck-0.1.0-android.apk
 4ab38d19650344ecc4dfc9dc75bd6a60776d9aab81e4f4c360f3e52cabbdf1b6  Install-StreamDeck-Server.cmd
 ```
 
@@ -1483,14 +1479,14 @@ Android APK verified:
 macOS artifact is produced by the committed `release-macos.yml` GitHub Actions
 workflow (manual `workflow_dispatch` with the release tag; universal
 `aarch64` + `x86_64`, DMG, checksum, uploads to the release). It was rebuilt
-from `main` with the final non-overlapping header/mobile layout by run
-[50516224484](https://github.com/AnassAzeroual/StreamDeckv2/actions/runs/50516224484)
+from `main` with the final minimal header and landscape deck layout by run
+[50517775586](https://github.com/AnassAzeroual/StreamDeckv2/actions/runs/50517775586)
 (success), replacing the DMG and `.dmg.sha256`.
-Checksum: `74a96adc1aef0c69d886742ebc52de24f368978c2277751deb3a1be9ecd9ccbb`.
+Checksum: `8cbe998eea39db435c3e14d27824094c4de6b226d3be9649002906a0ce9b184c`.
 The DMG is unsigned/ad-hoc and was **not runtime-tested on a Mac**; Linux has no
 prebuilt artifact (build from source).
 
-**Release update 2026-12-19:** the server exe and new `Install-StreamDeck-Server.cmd` helper were replaced/added on v0.1.0 (the tag `v0.1.0` source predates `--install`; the install code is on `main`). The Windows client and Android APK were refreshed with the aligned header, non-overlapping full-width mobile profile row and Android keep-screen-on; the macOS DMG was rebuilt from `main` by run 50516224484. All assets remain protocol v6 compatible.
+**Release update 2026-12-19:** the server exe and new `Install-StreamDeck-Server.cmd` helper were replaced/added on v0.1.0 (the tag `v0.1.0` source predates `--install`; the install code is on `main`). The Windows client and Android APK were refreshed with the **minimal header** (profile selector and key count removed), Android keep-screen-on and phone-landscape deck reflow; the macOS DMG was rebuilt from `main` by run 50517775586. All assets remain protocol v6 compatible.
 
 **Release notes / limitations:** both Windows binaries are unsigned; the
 Android APK is debug-key signed and arm64-only; the macOS DMG is unsigned/ad-hoc
