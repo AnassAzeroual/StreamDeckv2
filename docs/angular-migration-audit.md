@@ -587,7 +587,10 @@ Changes:
   target, args[] }` (≤ `MAX_SYSTEM_ACTIONS` = 16). The server owns the list; older
   servers omit it, older clients ignore it.
 - **Server (`apps/server/src/system_actions.rs`):** Windows sends Lock
-  (`rundll32.exe user32.dll,LockWorkStation`), Sleep
+  (`rundll32.exe user32.dll,LockWorkStation`), **Switch user**
+  (`tsdiscon.exe`: Fast User Switching — disconnects the current session to the
+  account picker while the signed-in user's programs stay running; Windows still
+  requires the other account's PIN/password, which is not bypassed), Sleep
   (`rundll32.exe powrprof.dll,SetSuspendState 0,1,0`), Sign out (`shutdown.exe /l`),
   Restart (`shutdown.exe /r /t 0`) and Shut down (`shutdown.exe /s /t 0`); macOS
   sends Lock, Sleep (`pmset sleepnow`), Log out, Restart and Shut down via
@@ -617,6 +620,14 @@ Changes:
   `rundll32.exe` / `powrprof.dll,SetSuspendState, 0,1,0` in Edit key (not saved or
   executed). Android rebuilt/installed; verified OS actions category + icons. Key
   editor clean close works; dirty close prompt/discard verified after fix.
+- **Switch user (follow-up):** added Windows `os.switch_user` → `tsdiscon.exe`
+  (verified present at `C:\Windows\System32\tsdiscon.exe`). Client code needed no
+  changes (the category is data-driven); server rebuilt/restarted locally and the
+  already-installed Windows/Android clients reconnected and showed 6 OS actions.
+  The switch-user/lock/sleep actions were not executed during validation (they
+  would leave the desktop session); selecting Switch user was verified to prefill
+  `tsdiscon.exe` as a Launch action. macOS/Linux have no equivalent automatic
+  account-switch descriptor (desktop/GUI dependent).
 
 ## 7. Goal
 
