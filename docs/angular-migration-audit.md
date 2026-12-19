@@ -629,6 +629,42 @@ Changes:
   `tsdiscon.exe` as a Launch action. macOS/Linux have no equivalent automatic
   account-switch descriptor (desktop/GUI dependent).
 
+### Windows fast user switching: chooser fix + session-switch helper (2026-12-19)
+
+- **Why Switch user looked like Lock:** `tsdiscon.exe` did disconnect the
+  devtips session (TerminalServices event 40, reason 5 at 20:33:48), but two
+  Windows 11 25H2 sign-in switches were `0`:
+  `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Authentication\LogonUI\UserSwitch\Enabled`
+  and `...\LogonUI\FaceLogon\UserSwitchEnabled`, hiding the account chooser.
+  KOCO already had a password; the missing password was not the cause.
+- **One-time fix (admin; UAC prompt approved by the user):** both values set to
+  `1`, plus scheduled task `StreamDeck-EnableUserSwitch` (SYSTEM, at logon,
+  re-applies them because 25H2 may reset them). UAC was **not** bypassed.
+- **Session-switch helper (`apps/server/windows/`):** a SYSTEM scheduled task
+  (`StreamDeckSwitchHelper`) polls `C:\ProgramData\StreamDeckSwitch\request.json`
+  and runs `tscon <sessionId> /dest:console`; a user-mode `request.ps1` writes
+  requests with no elevation. Directory ACL: SYSTEM/Administrators full, the
+  installing user modify only. No password is stored; both sessions stay signed
+  in and keep their apps running.
+- **Server wiring (`apps/server/src/sessions.rs`):** when the helper marker is
+  present, parses `qwinsta` and appends `os.session.<user>` system actions
+  ("Switch to <user>") to `hello_accepted.system_actions`; session IDs are
+  resolved by username at switch time, so keys survive reboots/session
+  re-creation. Client code needed no change (data-driven OS actions category).
+  `apps/server/windows/README.md` documents install, usage, requirements and
+  limits.
+- **Live validation:** helper installed; `list_sessions` → `devtips:1:Active`;
+  self `switch_session devtips` → "already active"; server rebuilt/restarted;
+  Windows chooser showed 7 OS actions including **Switch to devtips**, and
+  selecting it prefilled `powershell.exe ... request.ps1 -Action switch_session
+  -User devtips`. Actual cross-account switch was not triggered during
+  validation (KOCO was not signed in; switching would leave this automated
+  session). Reconnect after KOCO signs in once to receive both switch actions.
+- **Not built yet:** saved-password auto-login (key settings account list +
+  password + sign-out/autologon). It closes the current user's apps and needs
+  Windows autologon plus credential storage; Fast User Switching itself cannot
+  accept an app-supplied password on the secure sign-in screen.
+
 ## 7. Goal
 
 A persisted session goal drives this migration: replace every React page and

@@ -101,7 +101,11 @@ Key practices:
   Lock, Sleep, Restart, Shut down). The chooser renders them first, collapsible and sticky
   like every other category; choosing one creates an editable Launch action from
   the server's target/args. Nothing executes until the bound key is pressed.
-  Older servers omit the list and the category is hidden.
+  Older servers omit the list and the category is hidden. On Windows, when the
+  optional switch helper is installed (`apps/server/windows/README.md`), the
+  server also adds **Switch to &lt;user&gt;** entries for every signed-in session;
+  these switch the console between logged-in accounts without passwords via the
+  helper, keeping both sessions' apps running. No client change is needed.
 - Editor dirty state is protected by a `CanDeactivate` guard + full-page discard
   confirmation; delete action uses a back-dismissable `?confirm=delete-action`
   query. Closing the key editor while dirty prompts first (no history pop);
