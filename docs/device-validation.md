@@ -1264,44 +1264,94 @@ open the edit page for that key in the same new interface.
 
 ## Current machine state at handoff
 
-- Test server still running (release build, **protocol v6** with live PC rename,
-  clean demo-free config, app-list discovery, Git Bash detection, visible bash
-  console, click-to-add / right-click key UX clients, countdowns, wait-before,
-  git-ignored local config):
-  - PID **50452** — **anass PC** (renamed live by the user; originally Editing
-    Station; `config/server2.local.toml` holds `name = "anass PC"`, mDNS
-    advertises `anass PC [81eddeed]._streamdeck._udp.local.`, pairing disabled /
-    auto approval, `.streamdeck-device2/`; shared state at **revision 100**, 3
-    profiles: **Devtips PC** (user-renamed root profile; **5 keys**: Open
-    website, Mute, Level 1, Android Studio, My Script Hello), **Level 1** folder
-    page (2 keys), **Folder 2** nested folder page (0 keys); custom actions:
-    `Open website`, `Mute`, `Level 1`, `Folder 2`, `My Script Hello` (bash),
-    `Android Studio`). Header count `5 / 40 keys`; catalog has **0** config
-    actions/scripts. Console `console/` transcripts/viewer and app-list cache are
-    runtime data under git-ignored dirs.
+- **The server is now installed for the current Windows user** (2026-12-19,
+  `streamdeck-server --install --config config/server2.local.toml --data-dir
+  .streamdeck-device2`): running from
+  `%LOCALAPPDATA%\StreamDeck\Server\streamdeck-server.exe` with
+  `--config %LOCALAPPDATA%\StreamDeck\Server\server.toml --data-dir
+  %LOCALAPPDATA%\StreamDeck\data`.
+  - PID **26152** (check `Get-Process streamdeck-server`), **anass PC**, mDNS
+    `anass PC [81eddeed]._streamdeck._udp.local.`, protocol **v6**, pairing
+    disabled (user's local config), QUIC UDP **41921**, shared state
+    **revision 100**, 3 profiles (**Devtips PC** with 5 keys, **Level 1** with 2
+    keys, **Folder 2** empty), 6 custom actions. Data was migrated from the
+    repo's `.streamdeck-device2`; identity `81eddeed…`, TLS key, the 1 paired
+    client and the shared profiles are preserved, so existing clients reconnect
+    without re-pairing. The repo `.streamdeck-device2` is the pre-install
+    snapshot; the installed `data\` is now live.
+  - Installed layout: `%LOCALAPPDATA%\StreamDeck\Server\{streamdeck-server.exe,server.toml}`,
+    `%LOCALAPPDATA%\StreamDeck\data\`, `%LOCALAPPDATA%\StreamDeck\scripts\`.
+  - Shortcuts: **Start Menu → StreamDeck Server** (style 1), **Desktop →
+    StreamDeck Server** (style 1), **Startup → StreamDeck Server** (style 7,
+    minimized at sign-in). Installed-apps registry entry
+    `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\StreamDeckServer`
+    with UninstallString `"…\streamdeck-server.exe" --uninstall`.
+  - **Windows client** PID **24620** (`target\release\streamdeck-client.exe`,
+    connected to the installed server; it reconnected automatically at
+    15:48:11 after the reinstall). It was launched fresh, showed the picker with
+    **anass PC** online/paired, connected on invocation, and auto-reconnected
+    after the startup-shortcut simulation; CDP is closed.
+  - Android: the v0.1.0 release APK remains installed on the S25 Ultra (not
+    launched in this pass; it should rediscover **anass PC** over mDNS).
+  - **Starting/stopping:** Start Menu search **StreamDeck Server**, or sign out
+    and back in (Startup shortcut). Stop with `Stop-Process -Name
+    streamdeck-server` (or close its console). Uninstall via **Installed apps →
+    StreamDeck Server** or `"%LOCALAPPDATA%\StreamDeck\Server\streamdeck-server.exe"
+    --uninstall`; data/scripts are kept unless `--purge-data`.
   - **Streaming Rig removed:** demo server stopped; config/data archived to
     `target/demo-archive-20261218-015740/` and removed from the live setup.
-- The S25 Ultra has the **release Android APK from v0.1.0** installed (protocol
-  v6, arm64-v8a release-optimized, signed with the Android debug key, see
-  Release section below): click-to-add action grid, long-press Edit key, live
-  PC rename list support, clean starter presets, installed-app picker +
-  app-name-on-key, bash console hint, drag/drop, nested Home, countdown,
-  wait-before, live sync. Connected to **anass PC** with the **Devtips PC**
-  deck (`5 / 40 keys`); cache matches the server. Foregrounded; `svc power
-  stayon` restored after testing.
-- The Windows desktop client is open and connected to **anass PC** (PID
-  **32504**, window “StreamDeck”), showing the **Devtips PC** profile with
-  `5 / 40 keys`, no Edit button, clickable empty cells, New key action grid,
-  right-click Edit key, and **Switch PC → Rename PC** (used to set `anass PC`).
-  Clean relaunch without the WebView2 debugging flag (CDP port 9222 is closed).
-  The Windows release executable is the `v0.1.0` asset below.
-- Stop the test server with `Stop-Process -Id 50452`; stop the Windows client
-  with `Stop-Process -Id 32504`.
-- Local test config/data dirs are git-ignored. For normal use, start with
-  `config/server.example.toml` (random rotating PIN + console approval; clean, no
-  demo actions/scripts). Do not reuse the current test config on a shared
-  network. The user's five keys, Level 1 / Folder 2, six custom actions, profile
-  name **Devtips PC**, and PC name **anass PC** should be kept.
+- The example config contains **no demo actions or scripts**. Keys are created in
+  the app (inline scripts, hotkeys, text, websites, applications, waits, folders,
+  switch-profile). The user's five keys, Level 1 / Folder 2, six custom actions,
+  profile name **Devtips PC**, and PC name **anass PC** should be kept.
+- **Original problem fixed:** after the Windows restart the server was not
+  running and could not be found in Start Menu search because it had only ever
+  been launched as a portable exe from the repo/Downloads. It is now a
+  per-user installed app with Start Menu/Desktop/Startup shortcuts and an
+  Installed-apps entry. See the next section for the validation.
+
+## Windows server install & auto-start (2026-12-19)
+
+**Reported:** after restarting Windows, `--install`-less server was not running
+at sign-in and could not be found by searching Windows.
+
+**Fixed in `apps/server/src/install.rs` + `apps/server/src/main.rs`:**
+new CLI flags `--install`, `--no-start`, `--uninstall`, `--purge-data`, exposed
+through the release server exe and `Install-StreamDeck-Server.cmd`.
+
+| Step | Result |
+|---|---|
+| Initial state | No `streamdeck-server` process, no UDP 41921 listener, no Start Menu/Desktop/Startup StreamDeck shortcuts, no `%LOCALAPPDATA%\StreamDeck` folder. |
+| Install with existing setup (`--install --config config/server2.local.toml --data-dir .streamdeck-device2`) | Copied exe, config, scripts and data to `%LOCALAPPDATA%\StreamDeck`; copied data loaded PID 26084 at 15:46:41 with identity `81eddeed…`, pairings=1, profiles_revision=100, mDNS `anass PC`; QUIC bound `0.0.0.0:41921`. ✅ |
+| Start Menu search / shortcuts | `StreamDeck Server.lnk` created in Start Menu, Desktop and Startup; WScript.Shell properties verified: target installed exe, args `--config …\Server\server.toml --data-dir …\data`, Start Menu/Desktop WindowStyle 1, Startup **WindowStyle 7 (minimized)**. ✅ |
+| Installed apps | HKCU Uninstall entry `StreamDeck Server` 0.1.0, InstallLocation and UninstallString verified. ✅ |
+| Client connectivity | Fresh Windows client showed **anass PC Online Paired**; clicking Connect produced `session authenticated` at 15:47:05. Existing pairing survived migration (identity/TLS/pairings copied). ✅ |
+| Startup shortcut simulation | Stopped installed server, launched `Startup\StreamDeck Server.lnk`: new server PID 8468 at 15:47:14, QUIC `0.0.0.0:41921`, mDNS `anass PC`, rev 100 loaded; Windows client auto-reconnected at 15:47:33. ✅ (Actual sign-out/sign-in across a reboot was not performed; the Startup shortcut and its WindowStyle were verified and launched directly.) |
+| Uninstall | Ran installed exe `--uninstall`: server stopped, Start Menu/Desktop/Startup shortcuts removed, HKCU Uninstall entry removed, `Server\` program dir removed, `data\` kept. ✅ |
+| Reinstall | Re-ran `--install`: config copied, existing data preserved, exe installed, shortcuts/registry recreated, server PID 26152 started at 15:47:58, client reconnected 15:48:11. ✅ |
+| Pipe/background behavior | First build used `cmd start` and inherited stdout pipes, so `--install \| …` / background callers could hang. Switched to `Start-Process` (own minimized console, no pipe inheritance); verified `--install` returns cleanly and starts the server. ✅ |
+| Firewall | Existing inbound allow rules for `streamdeck-server.exe` (Private/Public) were present; per-user install intentionally does not create firewall rules (Windows prompts on first run). ✅ |
+| Release assets | v0.1.0 server exe replaced with the `--install` build (`SHA-256 fb2cccf4…fd5f`) and `Install-StreamDeck-Server.cmd` added (`4ab38d19…f1b6`); `SHA256SUMS.txt` updated; release notes/README/config docs updated. Client/APK/DMG unchanged. ✅ |
+
+Limitations / notes:
+- No installer framework (MSI/NSIS) is used: `--install` is an unsigned
+  per-user installer built into the server exe, plus a `.cmd` helper. Windows
+  SmartScreen may warn on the unsigned exe; the helper is a plain `.cmd`.
+- Install is **per-user** and uses the Startup folder, not a Windows service;
+  input injection requires the signed-in desktop session. At sign-in the server
+  console is minimized in the taskbar (restore it to see the pairing PIN if the
+  config uses PIN/console pairing).
+- `--install` without a config generates a clean default config (PIN + console
+  approval, PC name = hostname). The shipped example config uses
+  `../scripts`; a relative `runner.script_root` is copied into the install, but
+  preflight `file_exists` paths outside it are not migrated.
+- Re-running `--install` keeps an existing installed `server.toml`, `data\` and
+  `scripts\`, updating only the exe/shortcuts/registry; `--uninstall` keeps data
+  unless `--purge-data`.
+- No actual reboot test was possible in this session; the Startup shortcut was
+  launched directly and its target/args/WindowStyle verified. The installed
+  server was running at handoff, so the immediate state after reboot remains to
+  be observed at the next sign-in.
 
 ## Release v0.1.0 (2026-12-18)
 
@@ -1312,10 +1362,11 @@ download).
 | Asset | Size | Notes |
 |---|---|---|
 | `StreamDeck-0.1.0-windows-x64-client.exe` | 15.5 MB | Windows desktop client (unsigned; SmartScreen → More info → Run anyway). |
-| `StreamDeck-Server-0.1.0-windows-x64.exe` | 8.2 MB | Windows PC server (unsigned). |
+| `StreamDeck-Server-0.1.0-windows-x64.exe` | 8.2 MB | Windows PC server (unsigned), **refreshed 2026-12-19** with `--install`/`--uninstall` auto-start support. |
+| `Install-StreamDeck-Server.cmd` | 661 B | Double-click helper: finds the server exe next to it, runs `--install`, starts the server. |
 | `StreamDeck-0.1.0-android.apk` | 11.5 MB | arm64-v8a **release-optimized** APK built with `npm run android:apk`, zipaligned, signed with the Android debug key (v2+v3 signature) for sideloading. |
 | `StreamDeck-0.1.0-macos-universal.dmg` | 9.1 MB | Universal (Apple Silicon + Intel) DMG built by the `.github/workflows/release-macos.yml` workflow; run 50213262324 succeeded and attached it. Unsigned/ad-hoc; runtime not device-validated. |
-| `SHA256SUMS.txt` | 310 B | SHA-256 for the Windows client/server and Android APK. |
+| `SHA256SUMS.txt` | 407 B | SHA-256 for the Windows client/server, Android APK and install helper. |
 | `StreamDeck-0.1.0-macos-universal.dmg.sha256` | 91 B | SHA-256 for the macOS DMG (`629ba263…6095`). |
 
 Android APK verified:
@@ -1334,8 +1385,9 @@ Android APK verified:
 
 ```
 168df24e0f92ae6856a685b5b739c5c3d6f4c7d61cb6243cdd1262131324f555  StreamDeck-0.1.0-windows-x64-client.exe
-81fd4c16b345eff35c7ad96f26edba597ebe7de7d4242e4388bd31b96edf6a40  StreamDeck-Server-0.1.0-windows-x64.exe
+fb2cccf41493ddc64d7ad65224e4429224349c0976d7792464f1775bda47fd5f  StreamDeck-Server-0.1.0-windows-x64.exe
 7fb6ac22271c361aea209b2cd0853309063b71e0054d26624c6252563c80b27e  StreamDeck-0.1.0-android.apk
+4ab38d19650344ecc4dfc9dc75bd6a60776d9aab81e4f4c360f3e52cabbdf1b6  Install-StreamDeck-Server.cmd
 ```
 
 **macOS:** Tauri cannot cross-build a `.app`/`.dmg` from Windows, so the
@@ -1348,6 +1400,8 @@ artifact, attach to release), attaching the DMG and `.dmg.sha256`.
 Checksum: `629ba263a249b0ca781252b8b959f785efe7fa080f57804fd4ca25bd619a6095`.
 The DMG is unsigned/ad-hoc and was **not runtime-tested on a Mac**; Linux has no
 prebuilt artifact (build from source).
+
+**Release update 2026-12-19:** the server exe and the new `Install-StreamDeck-Server.cmd` helper were replaced/added on v0.1.0; the tag `v0.1.0` source predates `--install` (the install code is on `main`). Client, Android APK and macOS DMG are unchanged from 2026-12-18 and remain protocol v6 compatible.
 
 **Release notes / limitations:** both Windows binaries are unsigned; the
 Android APK is debug-key signed and arm64-only; the macOS DMG is unsigned/ad-hoc

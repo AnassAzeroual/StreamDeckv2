@@ -25,7 +25,8 @@ Prebuilt downloads are attached to the latest GitHub Release:
 
 | Platform | Asset | Notes |
 |---|---|---|
-| **Windows x64** | `StreamDeck-<version>-windows-x64-client.exe` and `StreamDeck-Server-<version>-windows-x64.exe` | Unsigned builds: SmartScreen may ask for **More info → Run anyway**. Start the server first (copy [`config/server.example.toml`](config/server.example.toml), allow UDP 41920 + 5353 on Private networks), then launch the client. |
+| **Windows x64** | `StreamDeck-<version>-windows-x64-client.exe` and `StreamDeck-Server-<version>-windows-x64.exe` | Unsigned builds: SmartScreen may ask for **More info → Run anyway**. Install the server once with `StreamDeck-Server-<version>-windows-x64.exe --install` (or double-click `Install-StreamDeck-Server.cmd`): it installs to `%LOCALAPPDATA%\StreamDeck`, adds Start Menu/Desktop/Startup shortcuts, and starts minimized. Then launch the client. See [Windows server install & auto-start](#windows-server-install--auto-start). |
+| **Windows installer helper** | `Install-StreamDeck-Server.cmd` | Double-click helper that finds the server exe next to it, runs `--install`, and starts the server. |
 | **Android** | `StreamDeck-<version>-android.apk` | arm64-v8a release-optimized APK (~12 MB), signed with the Android debug key for sideloading; allow install from unknown sources. On Android 17+ allow **Nearby devices** for discovery. |
 | **macOS** | `StreamDeck-<version>-macos-universal.dmg` | Universal (Apple Silicon + Intel), attached by the `release-macos.yml` GitHub Actions workflow and checksummed by a matching `.dmg.sha256`. Unsigned/ad-hoc — right-click → **Open** (or `xattr -dr com.apple.quarantine /Applications/StreamDeck.app`) and grant **Accessibility** to the app. Runtime not device-validated on macOS. |
 | **Linux** | build from source | See [docs/configuration.md](docs/configuration.md) and the quickstart below. |
@@ -317,6 +318,48 @@ the app (inline scripts, hotkeys, text, websites, applications, waits, folders,
 switch-profile) or added as server-owned [[scripts]]/[[actions]] in the
 config. See [docs/configuration.md](docs/configuration.md) and
 [config/server.example.toml](config/server.example.toml).
+
+### Windows server install & auto-start
+
+The release server is a portable `.exe`; run `--install` once to make it a
+per-user Windows app that is easy to find and starts at sign-in:
+
+```powershell
+# Release download: put the server exe and Install-StreamDeck-Server.cmd in one folder
+.\Install-StreamDeck-Server.cmd
+# or directly:
+.\StreamDeck-Server-0.1.0-windows-x64.exe --install
+
+# Migrate an existing setup (config + data + scripts are copied; identity,
+# pairings and profiles are preserved):
+.\StreamDeck-Server-0.1.0-windows-x64.exe --install --config config\server2.local.toml --data-dir .streamdeck-device2
+```
+
+`--install` does the following for the current user (no admin required):
+
+- Copies `streamdeck-server.exe`, `server.toml`, `scripts\` and data into
+  `%LOCALAPPDATA%\StreamDeck\` (`Server\`, `scripts\`, `data\`), independent of
+  Downloads. If no config is supplied it generates a clean default config.
+- Creates **StreamDeck Server** shortcuts in the **Start Menu** (search
+  “StreamDeck Server”), on the **Desktop**, and in the **Startup** folder — the
+  Startup shortcut runs **minimized at every Windows sign-in**.
+- Adds a **StreamDeck Server** entry under **Installed apps** with an Uninstall
+  action.
+- Starts the server now (minimized); pass `--no-start` to skip.
+
+At sign-in the server runs in a minimized console in the taskbar; click it (or
+open **StreamDeck Server** from the Start Menu) to see the pairing PIN and live
+logs. The server must run in the signed-in desktop session for input injection;
+it is a per-user Startup app, not a Windows service. Allow **UDP 41920 + 5353**
+on Private networks when Windows Firewall asks.
+
+Uninstall from **Installed apps → StreamDeck Server**, or run
+`"%LOCALAPPDATA%\StreamDeck\Server\streamdeck-server.exe" --uninstall`. Data
+(identities, pairings, profiles, logs) and scripts are kept by default; add
+`--purge-data` to remove them too. Re-running `--install` updates the program
+and shortcuts while keeping an existing installed config and data. See
+[docs/configuration.md](docs/configuration.md#windows-installation-and-auto-start)
+for details.
 
 ### Build the client UI (desktop dev)
 

@@ -3,6 +3,7 @@
 //! `streamdeck-server [--config <path>] [--data-dir <path>] [--check] [--log-level <level>]`
 //! `  [--pairing pin|disabled] [--pairing-pin <digits>] [--pairing-approval console|auto]`
 //! `  [--list-paired] [--unpair <client-id|all>] [--import-profiles <path>]`
+//! `  [--install] [--no-start] [--uninstall] [--purge-data]`
 //!
 //! Exit codes: `0` success, `2` configuration/validation failure, `1`
 //! runtime/startup failure.
@@ -17,6 +18,7 @@ use clap::Parser;
 use streamdeck_protocol::{PairingMode, PairingPin};
 use streamdeck_server::AppError;
 use streamdeck_server::config::{LogLevel, PairingApproval, PairingOverrides};
+use streamdeck_server::install::{install_cli, uninstall_cli};
 use streamdeck_server::runtime::{
     DEFAULT_CONFIG_PATH, UnpairTarget, check_cli, import_profiles_cli, list_paired_cli, run_cli,
     unpair_cli,
@@ -114,6 +116,35 @@ struct Cli {
         conflicts_with_all = ["check", "unpair", "list_paired"]
     )]
     import_profiles: Option<PathBuf>,
+
+    /// Windows: install the server for the current user. Copies the program,
+    /// config, scripts and data to `%LOCALAPPDATA%\StreamDeck`, creates
+    /// **StreamDeck Server** shortcuts in the Start Menu, Desktop and Startup
+    /// folder, registers an Installed-apps entry, starts the server, and runs
+    /// it minimized at every sign-in. Combine with `--config`/`--data-dir` to
+    /// migrate an existing setup.
+    #[arg(
+        long,
+        conflicts_with_all = ["check", "unpair", "list_paired", "import_profiles", "uninstall"]
+    )]
+    install: bool,
+
+    /// Windows: remove the installed shortcuts, Installed-apps entry and program
+    /// files. Data (identities, pairings, profiles, logs) is kept unless
+    /// `--purge-data` is passed. Stops the installed server first.
+    #[arg(
+        long,
+        conflicts_with_all = ["check", "unpair", "list_paired", "import_profiles", "install"]
+    )]
+    uninstall: bool,
+
+    /// With `--install`, do not launch the installed server after installing.
+    #[arg(long, requires = "install")]
+    no_start: bool,
+
+    /// With `--uninstall`, also delete installed data and scripts.
+    #[arg(long, requires = "uninstall")]
+    purge_data: bool,
 }
 
 fn main() -> ExitCode {
@@ -124,7 +155,11 @@ fn main() -> ExitCode {
         pairing_approval: cli.pairing_approval,
     };
 
-    let result = if cli.list_paired {
+    let result = if cli.install {
+        install_cli(&cli.config, cli.data_dir.as_deref(), !cli.no_start)
+    } else if cli.uninstall {
+        uninstall_cli(cli.purge_data)
+    } else if cli.list_paired {
         list_paired_cli(cli.data_dir.as_deref())
     } else if let Some(target) = cli.unpair.as_ref() {
         unpair_cli(cli.data_dir.as_deref(), target)

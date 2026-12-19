@@ -25,6 +25,8 @@ streamdeck-server --config <path> [--data-dir <path>] [--check] [--log-level <le
   [--pairing pin|disabled] [--pairing-pin <six digits>]
   [--pairing-approval console|auto]
   [--list-paired] [--unpair <client-uuid|all>]
+  [--import-profiles <path>] [--install] [--no-start]
+  [--uninstall] [--purge-data]
 ```
 
 | Flag | Default | Meaning |
@@ -39,6 +41,10 @@ streamdeck-server --config <path> [--data-dir <path>] [--check] [--log-level <le
 | `--list-paired` | — | List paired clients in the data directory and exit; offline, no config needed. |
 | `--unpair <CLIENT>` | — | Remove one client by UUID or `all` for every client, then exit. Offline; stop a running server first and restart it afterwards. |
 | `--import-profiles <PATH>` | — | Replace the server's shared deck (profiles + app-authored custom actions/inline source) from a `ProfileBundle` JSON export, then exit. Offline; stop the server first and restart afterwards (custom actions compile at startup). |
+| `--install` | off | Windows: install for the current user (see below). No config file is required — a clean default is generated when `--config` is missing. |
+| `--no-start` | off | With `--install`: do not start the installed server now. |
+| `--uninstall` | off | Windows: remove shortcuts, Installed-apps entry and program files; stops the installed server first. Data/scripts are kept. |
+| `--purge-data` | off | With `--uninstall`: also delete installed data and scripts. |
 
 Common pairing setups:
 
@@ -103,6 +109,68 @@ corresponding app-data path (e.g. under `~/Library/Application Support` /
 
 Never copy `tls/key.der` or `paired_clients.json` into the repository. Back them
 up to avoid re-pairing if you move the server to another machine.
+
+### Windows installation and auto-start
+
+`--install` turns the portable server executable into a per-user Windows app
+that is searchable and starts automatically at sign-in. It needs no admin
+rights and does not install a Windows service (input injection must run in the
+signed-in desktop session).
+
+```powershell
+# Fresh install from the downloaded exe; generates a clean default config.
+.\StreamDeck-Server-0.1.0-windows-x64.exe --install
+
+# Or migrate an existing config/data/scripts setup (identity, TLS, pairings and
+# profiles are preserved because the data directory is copied as-is).
+.\StreamDeck-Server-0.1.0-windows-x64.exe --install --config config\server2.local.toml --data-dir .streamdeck-device2
+
+# Double-click helper shipped in the release (finds the server exe next to it):
+.\Install-StreamDeck-Server.cmd
+```
+
+Layout under `%LOCALAPPDATA%\StreamDeck`:
+
+| Path | Contents |
+|---|---|
+| `Server\streamdeck-server.exe` | Installed server executable. |
+| `Server\server.toml` | Installed configuration (copied, or generated clean default). |
+| `data\` | Installed data: `identity.json`, `tls\`, `paired_clients.json`, `shared_profiles.json`, `custom_scripts\`, `logs\`, `console\`. |
+| `scripts\` | Script root for the default `../scripts` relative path. |
+
+Behavior:
+
+- **Shortcuts:** `StreamDeck Server` is created in the Start Menu (searchable),
+  on the Desktop, and in the current user's Startup folder. The Startup shortcut
+  has WindowStyle *Minimized* (7), so at sign-in the server runs minimized in
+  the taskbar; open it from the taskbar or Start Menu to see the pairing PIN and
+  logs. The Start Menu/Desktop shortcuts open a normal console window.
+- **Installed apps:** registers
+  `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\StreamDeckServer`
+  (DisplayName `StreamDeck Server`, UninstallString `<exe> --uninstall`) so
+  Windows Settings → Apps lists it and can uninstall it.
+- **Start now:** after installing, the server is launched minimized unless
+  `--no-start` is passed. If it is already running, it is not started twice.
+- **Data migration:** `--data-dir` + `--config` are read from the invocation
+  directory and copied only when the installed config/data do not exist yet.
+  Re-running `--install` updates the program and shortcuts but **keeps** an
+  existing installed `server.toml`, `data\` and `scripts\` (so user changes are
+  not overwritten). `data\` includes the server identity, TLS key, pairings and
+  shared profiles, so clients reconnect without re-pairing.
+- **Scripts:** for a freshly installed config, a relative
+  `runner.script_root` (the shipped `../scripts`) is copied next to the install.
+  Preflight `file_exists` paths outside that directory are not migrated.
+- **Stop:** close the server console, or `Stop-Process -Name streamdeck-server`.
+- **Uninstall:** `Installed apps → StreamDeck Server`, or
+  `"%LOCALAPPDATA%\StreamDeck\Server\streamdeck-server.exe" --uninstall`.
+  Shortcuts, registry entry and program files are removed; `data\` and
+  `scripts\` are kept unless `--purge-data` is passed. Uninstall stops the
+  installed server first. When invoked from the installed exe itself, a hidden
+  helper finishes removing the program files after it exits.
+- **Firewall:** allow UDP 41920/41921 (QUIC) and 5353 (mDNS) on Private networks
+  if Windows Firewall prompts; per-user install does not add firewall rules.
+- **Portable/other OS:** `--install`/`--uninstall` are Windows-only; on
+  Linux/macOS run the server directly or use a user service/LaunchAgent.
 
 ---
 

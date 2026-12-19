@@ -38,6 +38,7 @@ pub mod config;
 pub mod data;
 pub mod deck;
 pub mod exec;
+pub mod install;
 pub mod logging;
 pub mod pairing;
 pub mod profiles;
