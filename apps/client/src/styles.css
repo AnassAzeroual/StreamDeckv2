@@ -2290,17 +2290,20 @@ button.key-tile.key-empty {
   .deck-header {
     position: relative;
     gap: 8px;
-    padding: 8px 10px 6px;
+    padding: 6px 8px 8px;
   }
 
   .deck-header-main {
     flex-direction: column;
     align-items: stretch;
-    gap: 4px;
+    gap: 2px;
     min-width: 0;
   }
 
+  /* Reserve the full height of the icon buttons in the first row, so the
+     profile selector below can span the width without sitting under them. */
   .deck-server-row {
+    min-height: 42px;
     padding-right: 190px;
   }
 
@@ -2321,15 +2324,15 @@ button.key-tile.key-empty {
 
   .deck-actions {
     position: absolute;
-    top: 8px;
-    right: 10px;
+    top: 6px;
+    right: 8px;
   }
 }
 
 @media (max-width: 560px) {
   .deck-header {
     gap: 7px;
-    padding: 8px 8px 6px;
+    padding: 6px 8px 8px;
   }
 
   .deck-brand {
@@ -2337,6 +2340,7 @@ button.key-tile.key-empty {
   }
 
   .deck-server-row {
+    min-height: 40px;
     padding-right: 160px;
   }
 
