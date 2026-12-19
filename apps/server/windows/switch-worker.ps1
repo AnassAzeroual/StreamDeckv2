@@ -100,9 +100,19 @@ function Get-UserSessions {
       if ($tokens[$i] -match '^\d+$') { $idIndex = $i; break }
     }
     if ($idIndex -lt 1) { continue }
-    $name = $tokens[0].TrimStart('>')
-    $user = if ($idIndex -ge 2) { $tokens[1] } else { '' }
-    $state = if ($idIndex + 1 -lt $tokens.Count) { $tokens[$idIndex + 1] } else { '' }
+    if ($idIndex -eq 1) {
+      # Disconnected local sessions can have an empty SESSIONNAME column:
+      # "         KOCO                      2  Disc"
+      # tokens[0] is the user; skip services/listeners that share this shape.
+      $name = ''
+      $user = $tokens[0]
+      $state = if ($tokens.Count -gt 2) { $tokens[2] } else { '' }
+      if ($user -ieq 'services' -or $user -ieq 'rdp-tcp') { continue }
+    } else {
+      $name = $tokens[0].TrimStart('>')
+      $user = $tokens[1]
+      $state = if ($idIndex + 1 -lt $tokens.Count) { $tokens[$idIndex + 1] } else { '' }
+    }
     if (-not $user) { continue }
     if ($state -notin @('Active', 'Disc')) { continue }
     $rows += [pscustomobject]@{

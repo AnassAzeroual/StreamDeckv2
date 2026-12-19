@@ -706,10 +706,21 @@ Changes:
     helper README and UI note. Recommended remote flow: sign in to KOCO once,
     leave it signed in, then create password-less **Switch to KOCO** /
     **Switch to devtips** keys.
+  - **Parser bug found while testing:** disconnected local sessions appear in
+    `qwinsta` with a **blank SESSIONNAME column** (`"   KOCO   2  Disc"`), so the
+    first token is the username and the session ID is at index 1. Both the
+    server and worker parsers assumed a session name was present and silently
+    skipped KOCO — which is why the switch helper could not see it. Fixed both
+    parsers (services/listeners with the same shape are filtered) with a
+    regression test. Helper `list_sessions` now returns
+    `devtips:1:Active; KOCO:2:Disc`; after reconnect the client shows **devtips
+    Signed in · Active** and **KOCO Signed in · Disc**, both with **Switch**.
   - **Known limitations:** no session list refresh while connected (reconnect
     after signing an account in); auto-login needs the Windows password (not
     PIN/Hello); credentials file plaintext within the admin-only helper
-    directory; `qwinsta` parsing depends on the English layout.
+    directory; `qwinsta` parsing depends on the English layout. A helper restart
+    under SYSTEM can mark the services row with `>` (harmless extra list entry;
+    target resolution still matches real users).
 
 ## 7. Goal
 

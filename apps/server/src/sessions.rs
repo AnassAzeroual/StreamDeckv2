@@ -51,20 +51,30 @@ pub fn parse_qwinsta(text: &str) -> Vec<UserSession> {
         else {
             continue;
         };
-        if id_index < 2 {
-            // `services 0 Disc` has no user.
-            continue;
-        }
-        let state = tokens.get(id_index + 1).copied().unwrap_or_default();
-        if !matches!(state, "Active" | "Disc") {
-            continue;
-        }
-        let user = tokens[1];
-        if user.is_empty() {
+        // Disconnected local sessions often have an empty SESSIONNAME column:
+        //   "         KOCO                      2  Disc"
+        // so tokens[0] is the user and the ID moves to index 1. `services 0 Disc`
+        // and listeners (`rdp-tcp 65536 Listen`) use the same shape but are not
+        // user sessions.
+        let (session_name, user, state) = if id_index == 1 {
+            let state = tokens.get(2).copied().unwrap_or_default();
+            let user = tokens[0];
+            if user.eq_ignore_ascii_case("services") || user.eq_ignore_ascii_case("rdp-tcp") {
+                continue;
+            }
+            (String::new(), user, state)
+        } else {
+            (
+                tokens[0].trim_start_matches('>').to_owned(),
+                tokens[1],
+                tokens.get(id_index + 1).copied().unwrap_or_default(),
+            )
+        };
+        if !matches!(state, "Active" | "Disc") || user.is_empty() {
             continue;
         }
         out.push(UserSession {
-            session_name: tokens[0].trim_start_matches('>').to_owned(),
+            session_name,
             user: user.to_owned(),
             id,
             state: state.to_owned(),
@@ -316,19 +326,25 @@ mod tests {
  SESSIONNAME       USERNAME                 ID  STATE   TYPE        DEVICE
  services                                            0  Disc
 >console           devtips                   1  Active
- rdp-tcp#0         KOCO                      2  Disc
+                           KOCO                      2  Disc
+ rdp-tcp#0         KOCO                      3  Disc
  rdp-tcp                                 65536  Listen
 ";
         let sessions = parse_qwinsta(text);
-        assert_eq!(sessions.len(), 2);
+        assert_eq!(sessions.len(), 3);
         assert_eq!(sessions[0].session_name, "console");
         assert_eq!(sessions[0].user, "devtips");
         assert_eq!(sessions[0].id, 1);
         assert_eq!(sessions[0].state, "Active");
-        assert_eq!(sessions[1].session_name, "rdp-tcp#0");
+        // Disconnected local sessions have no SESSIONNAME column.
+        assert_eq!(sessions[1].session_name, "");
         assert_eq!(sessions[1].user, "KOCO");
         assert_eq!(sessions[1].id, 2);
         assert_eq!(sessions[1].state, "Disc");
+        assert_eq!(sessions[2].session_name, "rdp-tcp#0");
+        assert_eq!(sessions[2].user, "KOCO");
+        assert_eq!(sessions[2].id, 3);
+        assert_eq!(sessions[2].state, "Disc");
     }
 
     #[test]
