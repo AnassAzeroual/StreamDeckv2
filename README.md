@@ -95,6 +95,10 @@ flowchart LR
   `ServerRenamed` to every connected client. Headers, the Switch PC list, and
   stored pairing names update immediately on all clients; pairings, server ID and
   running actions are unchanged.
+- **Header:** a single clean row on desktop — brand, PC name + latency, active
+  profile + key count, and deck controls — all vertically centred; on phones and
+  narrow windows it switches to a compact two-row layout (PC row above the
+  profile selector) so the selector and key count stay readable.
 - **Deck key editing (two ways):** the header has **no Edit button**. Click an
   **empty key** to open the **New key** action grid: Create tiles grouped into
   Automation (Script, Multi-action, Wait), Input (Hotkey, Text, Close window),

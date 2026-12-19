@@ -1287,11 +1287,11 @@ open the edit page for that key in the same new interface.
     `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\StreamDeckServer`
     with UninstallString `"…\streamdeck-server.exe" --uninstall`.
   - Latest reinstall at 15:51:25 ran from the repo while the installed server was running: the old PID 26152 was stopped, the new build was copied, and PID 27204 started with the same config/data (upgrade path verified).
-  - **Windows client** PID **24620** (`target\release\streamdeck-client.exe`,
-    connected to the installed server; it reconnected automatically at
-    15:48:11 after the reinstall). It was launched fresh, showed the picker with
-    **anass PC** online/paired, connected on invocation, and auto-reconnected
-    after the startup-shortcut simulation; CDP is closed.
+  - **Windows client** PID **27528** (`target\release\streamdeck-client.exe`,
+    rebuilt with the aligned single-row header and launched clean — no CDP; it
+    connected to the installed server at 16:19:35). The earlier session
+    (PID 24620) validated the picker, reconnect after server restarts/upgrades
+    and the pre-fix header; CDP is closed.
   - Android: the v0.1.0 release APK remains installed on the S25 Ultra (not
     launched in this pass; it should rediscover **anass PC** over mDNS).
   - **Starting/stopping:** Start Menu search **StreamDeck Server**, or sign out
@@ -1354,6 +1354,49 @@ Limitations / notes:
   launched directly and its target/args/WindowStyle verified. The installed
   server was running at handoff, so the immediate state after reboot remains to
   be observed at the next sign-in.
+
+## Header alignment (2026-12-19)
+
+**Reported:** the desktop header looked misaligned — the PC name and profile
+selector were stacked in two rows, the profile dropdown started under the green
+status dot rather than lining up with the PC name, and the 42 px controls floated
+in a tall header with dead space (before: screenshot 63).
+
+![Header before the alignment fix](assets/validation/63-header-before.png)
+
+**Change (CSS only; `DeckScreen.tsx` DOM, controls, ARIA labels and state are
+unchanged):**
+
+- Desktop (>760px): `.deck-header-main` is one horizontal row — brand, status
+  dot + PC name + latency, active profile selector + key count, then the action
+  buttons at the right. Every item is centred on the same line (header 62 px at
+  960 px wide instead of two stacked rows).
+- The header `.profile-select` uses auto width (capped at 280 px),
+  `.deck-server-name` is capped at 220 px with ellipsis, the profile row gets an
+  8 px gap and the key chip never shrinks.
+- ≤760px: switches back to a compact two-row header (PC row above the profile
+  selector + key count), brand hidden at ≤560px, so the Android layout keeps its
+  full-width selector and controls.
+- All existing controls, aria-labels and state handling are untouched.
+
+**Validation:**
+
+- WebView2 at 960×720: header rect `0,0 960×62`; brand y13 h38, header-main y16
+  h32, actions y11 h42 — all centred at y=32. Server row x62; profile select
+  x153 (132 px wide); key chip x293; actions x765–948. After: screenshot 64.
+- Mobile emulation at 412×900: header 72.7 px; server row on top; profile select
+  x8 151×32, key chip x165 77×23, actions x249 155×40 (brand hidden). After:
+  screenshot 65.
+- Windows client rebuilt and relaunched; new header verified live against the
+  installed **anass PC** server; no functional/JS changes, frontend build and
+  Tauri release build green.
+- Android APK rebuilt from the same frontend and verified at 412 px emulation;
+  no physical Android device was attached during this pass, so device rendering
+  is not re-validated.
+
+![Header after the alignment fix — desktop](assets/validation/64-header-after-desktop.png)
+
+![Header after the alignment fix — mobile emulation](assets/validation/65-header-after-mobile.png)
 
 ## Release v0.1.0 (2026-12-18)
 
