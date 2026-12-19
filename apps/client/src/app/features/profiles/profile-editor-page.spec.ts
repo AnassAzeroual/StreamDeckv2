@@ -11,6 +11,7 @@ import type {
 } from '../../core/api/bindings';
 import { ClientApi } from '../../core/api/client-api';
 import { ClientStore } from '../../core/state/client-store';
+import { applicationIconKey } from '../../core/state/application-icons';
 import { ProfileEditorPage } from './profile-editor-page';
 
 const action: CustomAction = {
@@ -55,6 +56,7 @@ describe('ProfileEditorPage', () => {
     deleteProfile: ReturnType<typeof vi.fn>;
   };
   let refresh: ReturnType<typeof vi.fn>;
+  let applicationIcons: ReturnType<typeof signal<ReadonlyMap<string, string>>>;
 
   beforeEach(async () => {
     localStorage.clear();
@@ -66,6 +68,7 @@ describe('ProfileEditorPage', () => {
       deleteProfile: vi.fn().mockResolvedValue(undefined),
     };
     refresh = vi.fn().mockResolvedValue(undefined);
+    applicationIcons = signal<ReadonlyMap<string, string>>(new Map());
     await TestBed.configureTestingModule({
       imports: [ProfileEditorPage],
       providers: [
@@ -89,6 +92,7 @@ describe('ProfileEditorPage', () => {
               },
             ]),
             applications: signal(installedApps),
+            applicationIcons,
             customActions: signal([action]),
             refresh,
           },
@@ -228,6 +232,22 @@ describe('ProfileEditorPage', () => {
     expect(root.querySelector<HTMLInputElement>('[data-testid="step-0-args"]')?.value).toBe(
       'shell:AppsFolder\\calc!App',
     );
+  });
+
+  it('shows server-extracted app icons and falls back to monograms per app', async () => {
+    applicationIcons.set(
+      new Map([[applicationIconKey(installedApps[0]!), 'data:image/png;base64,AAA']]),
+    );
+    const fixture = await create({ slot: '1', mode: 'chooser', depth: '0' });
+    const root = fixture.nativeElement as HTMLElement;
+
+    const first = root.querySelector('[data-testid="use-app-0"]')!;
+    expect(first.querySelector('img')?.getAttribute('src')).toBe('data:image/png;base64,AAA');
+    expect(first.querySelector('.app-choice-tile-icon')).not.toBeNull();
+
+    const second = root.querySelector('[data-testid="use-app-1"]')!;
+    expect(second.querySelector('img')).toBeNull();
+    expect(second.querySelector('.app-choice-tile')?.textContent?.trim()).toBe('NO');
   });
 
   it('filters installed apps with the chooser search and shows monogram tiles', async () => {

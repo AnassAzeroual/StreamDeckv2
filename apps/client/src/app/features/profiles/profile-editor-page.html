@@ -152,15 +152,21 @@
                           [disabled]="busy()"
                           (click)="chooseApplication(entry.application)"
                         >
-                          <span
-                            class="app-choice-tile"
-                            aria-hidden="true"
-                            [style.background]="'hsl(' + entry.hue + ' 58% 22%)'"
-                            [style.color]="'hsl(' + entry.hue + ' 90% 82%)'"
-                            [style.borderColor]="'hsl(' + entry.hue + ' 60% 45% / 0.45)'"
-                          >
-                            {{ entry.initials }}
-                          </span>
+                          @if (entry.icon) {
+                            <span class="app-choice-tile app-choice-tile-icon" aria-hidden="true">
+                              <img [src]="entry.icon" alt="" loading="lazy" decoding="async" />
+                            </span>
+                          } @else {
+                            <span
+                              class="app-choice-tile"
+                              aria-hidden="true"
+                              [style.background]="'hsl(' + entry.hue + ' 58% 22%)'"
+                              [style.color]="'hsl(' + entry.hue + ' 90% 82%)'"
+                              [style.borderColor]="'hsl(' + entry.hue + ' 60% 45% / 0.45)'"
+                            >
+                              {{ entry.initials }}
+                            </span>
+                          }
                           <span class="app-choice-name">{{ entry.application.name }}</span>
                         </button>
                       }

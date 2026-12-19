@@ -117,9 +117,21 @@ pub struct ActionState {
     pub updated_at_ms: TimestampMs,
 }
 
+/// Maximum characters of one optional application icon data URL.
+///
+/// Icons are small PNG data URLs (`data:image/png;base64,...`) captured by the
+/// server; anything larger is dropped so the installed-app list stays bounded.
+pub const MAX_APP_ICON_CHARS: usize = 20_000;
+
+/// Maximum combined characters of all application icons in one `HelloAccepted`.
+///
+/// Keeps the additive icon payload well inside [`crate::MAX_FRAME_BYTES`] even
+/// on machines with hundreds of applications, without touching the list itself.
+pub const MAX_APP_ICON_TOTAL_CHARS: usize = 1_600_000;
+
 /// One application installed on the PC, offered to the editor's app picker.
 ///
-/// Additive to `HelloAccepted` (optional/defaulted field) so older peers remain
+/// Additive to `HelloAccepted` (optional/defaulted fields) so older peers remain
 /// compatible. The server caps the list size and string lengths; clients only
 /// display entries and copy `path`/`args` into a Launch step (which the server
 /// re-validates).
@@ -132,6 +144,11 @@ pub struct InstalledApplication {
     /// Fixed arguments (packaged apps use `shell:AppsFolder\\<AppID>`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub args: Vec<String>,
+    /// Optional PNG data URL for the application icon, extracted on the server's
+    /// OS (Windows executable/packaged-app icon, macOS `.app` icon). Clients
+    /// fall back to a generated monogram when absent or malformed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
 }
 
 /// One action's active wait/countdown at snapshot time (v4).
@@ -214,6 +231,27 @@ mod tests {
         assert_eq!(catalog, parsed);
         assert!(parsed.get(&ActionId::new("mic.toggle").unwrap()).is_some());
         assert!(parsed.get(&ActionId::new("missing").unwrap()).is_none());
+    }
+
+    #[test]
+    fn installed_application_icon_is_optional_and_additive() {
+        let without: InstalledApplication =
+            serde_json::from_str(r#"{"name":"Notepad","path":"notepad.exe"}"#).unwrap();
+        assert_eq!(without.icon, None);
+        assert!(!serde_json::to_string(&without).unwrap().contains("icon"));
+
+        let with = InstalledApplication {
+            name: "Notepad".to_owned(),
+            path: "notepad.exe".to_owned(),
+            args: Vec::new(),
+            icon: Some("data:image/png;base64,AA==".to_owned()),
+        };
+        let json = serde_json::to_string(&with).unwrap();
+        assert!(json.contains(r#""icon":"data:image/png;base64,AA==""#));
+        assert_eq!(
+            serde_json::from_str::<InstalledApplication>(&json).unwrap(),
+            with
+        );
     }
 
     #[test]

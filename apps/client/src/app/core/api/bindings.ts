@@ -8,6 +8,15 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 export const commands = {
 	/** Return the complete UI snapshot (connection, servers, catalog, deck, profiles). */
 	getAppSnapshot: (options?: InvokeOptions) => typedError<AppSnapshotDto_Serialize, IpcError>(__TAURI_INVOKE("get_app_snapshot", undefined, options)),
+	/**
+	 * Return extracted icons for the connected PC's installed applications.
+	 * 
+	 * Icons are intentionally not part of [`AppSnapshotDto`]: snapshots refresh on
+	 * every state/feedback event, while icons only matter to app pickers. The UI
+	 * loads them once per application set and falls back to monograms when a
+	 * server/OS does not provide an icon.
+	 */
+	getApplicationIcons: (options?: InvokeOptions) => typedError<ApplicationIconDto[], IpcError>(__TAURI_INVOKE("get_application_icons", undefined, options)),
 	/** Return the discovery server list. */
 	getServers: (options?: InvokeOptions) => typedError<ServerListDto_Serialize, IpcError>(__TAURI_INVOKE("get_servers", undefined, options)),
 	/** Return connection status and pairing state. */
@@ -300,6 +309,24 @@ export type ApplicationDto = {
 	path: string,
 	/**  Fixed launch arguments. */
 	args: string[],
+};
+
+/**
+ *  One installed application's extracted icon (PNG data URL).
+ * 
+ *  Returned by the separate `get_application_icons` command rather than
+ *  embedded in [`AppSnapshotDto`], so event-driven snapshot refreshes stay small
+ *  (the icon set only changes when the PC's application list changes).
+ */
+export type ApplicationIconDto = {
+	/**  Display name. */
+	name: string,
+	/**  Executable/launch target. */
+	path: string,
+	/**  Fixed launch arguments. */
+	args: string[],
+	/**  `data:image/png;base64,...` icon extracted on the server's OS. */
+	icon: string,
 };
 
 /**  Emitted when the connected action catalog changes. */

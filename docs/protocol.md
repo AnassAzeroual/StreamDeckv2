@@ -344,7 +344,7 @@ rotate it after success and locks it for `pairing_pin_ttl_secs` after
 ```json
 { "kind": "auth_required", "server": { ... }, "pairing": "pin" }
 { "kind": "pair_accepted", "client_id": "...", "token": "..." }
-{ "kind": "hello_accepted", "session_id": "...", "server": { ... }, "catalog": { "actions": [ ... ] }, "profiles": { "revision": 8, "active_profile_id": "...", "profiles": [ ... ] }, "applications": [ { "name": "Notepad", "path": "C:\\Windows\\notepad.exe" }, { "name": "Calculator", "path": "explorer.exe", "args": ["shell:AppsFolder\\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App"] } ] }
+{ "kind": "hello_accepted", "session_id": "...", "server": { ... }, "catalog": { "actions": [ ... ] }, "profiles": { "revision": 8, "active_profile_id": "...", "profiles": [ ... ] }, "applications": [ { "name": "Notepad", "path": "C:\\Windows\\notepad.exe", "icon": "data:image/png;base64,iVBOR..." }, { "name": "Calculator", "path": "explorer.exe", "args": ["shell:AppsFolder\\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App"], "icon": "data:image/png;base64,iVBOR..." } ] }
 { "kind": "profiles_accepted", "state": { "revision": 9, "active_profile_id": "...", "profiles": [ ... ] }, "added": 0, "replaced": 0 }
 { "kind": "execute_accepted", "action_id": "mic.toggle", "run_id": "...", "disposition": "started" }
 { "kind": "pong", "nonce": 42, "server_time_ms": 1766000000000 }
@@ -355,7 +355,7 @@ rotate it after success and locks it for `pairing_pin_ttl_secs` after
 |---|---|---|
 | `auth_required` | `server: ServerInfo`, `pairing: "pin"` | Connection is not authenticated; a PIN pairing (or valid token) is required. `pairing` is `pin` when this reply is returned. |
 | `pair_accepted` | `client_id`, `token` | Pairing approved; token issued. Client then sends `Hello` with the token. |
-| `hello_accepted` | `session_id`, `server`, `catalog: { actions: [...] }`, `profiles: ProfilesState`, optional `applications: [InstalledApplication]` | Authenticated. The server opens the event stream; first event is `Snapshot`. `profiles.revision == 0` with an empty list means the server has no shared profiles yet; the client should send `profiles_bootstrap`. `applications` (additive, optional) is a best-effort snapshot of GUI applications installed on the PC for the editor's Launch picker; entries are `{ name, path, optional args[] }`. Older servers omit it (clients treat it as empty); older clients ignore it. No protocol bump is required. |
+| `hello_accepted` | `session_id`, `server`, `catalog: { actions: [...] }`, `profiles: ProfilesState`, optional `applications: [InstalledApplication]` | Authenticated. The server opens the event stream; first event is `Snapshot`. `profiles.revision == 0` with an empty list means the server has no shared profiles yet; the client should send `profiles_bootstrap`. `applications` (additive, optional) is a best-effort snapshot of GUI applications installed on the PC; entries are `{ name, path, optional args[], optional icon }`. `icon` is an optional `data:image/png;base64,...` (≤ `MAX_APP_ICON_CHARS` = 20,000 chars per app, ≤ `MAX_APP_ICON_TOTAL_CHARS` = 1,600,000 chars per list) extracted on the server's OS and intended for the key chooser/Launch picker; malformed or oversized icons are dropped and clients fall back to a generated monogram. Icons are sent only in `hello_accepted`, not in snapshots. Older servers omit `icon`/`applications` (clients treat them as absent); older clients ignore unknown fields. No protocol bump is required. |
 | `profiles_accepted` | `state: ProfilesState`, `added: u32`, `replaced: u32` | Shared-profile operation accepted; `state` is authoritative after the operation. `added`/`replaced` are non-zero only for imports/bootstrap. |
 | `execute_accepted` | `action_id`, `run_id`, `disposition: "started" \| "queued" \| "duplicate"` | Request admitted. Completion arrives via `execution_finished`; state via `action_state_changed`. `duplicate` means the same `(client_id, request_id)` was already admitted; the same `run_id` is returned and nothing new is executed. |
 | `pong` | `nonce`, `server_time_ms` | Round-trip/diagnostic probe; timestamps are Unix ms. |
@@ -946,9 +946,9 @@ Step types (`tag = "type"`):
 Rules for evolving protocol v6 without a bump:
 
 - Add optional fields with serde defaults; clients/servers ignore unknown object
-  fields. Never change field meaning, enum tag names, or requiredness. (Example:
-  `hello_accepted.applications` was added without a bump; unknown to older peers
-  and defaulted to empty.)
+  fields. Never change field meaning, enum tag names, or requiredness. (Examples:
+  `hello_accepted.applications` and its optional `icon` data URL were added
+  without a bump; unknown to older peers and defaulted to empty/absent.)
 - Add enum variants only when older peers can safely ignore/reject them under a
   documented rule (for example new icon names require profile schema awareness).
   Removing/renaming variants is breaking.

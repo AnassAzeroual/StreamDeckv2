@@ -9,8 +9,9 @@ use tauri::State;
 
 use crate::{
     dto::{
-        self, AppSnapshotDto, CatalogStateDto, ConnectionStatusDto, CustomActionDto, ImportModeDto,
-        ImportReportDto, IpcError, PingDto, ProfileDto, ProfileSummaryDto, ServerListDto,
+        self, AppSnapshotDto, ApplicationIconDto, CatalogStateDto, ConnectionStatusDto,
+        CustomActionDto, ImportModeDto, ImportReportDto, IpcError, PingDto, ProfileDto,
+        ProfileSummaryDto, ServerListDto,
     },
     state::AppState,
 };
@@ -27,6 +28,32 @@ async fn snapshot(core: &streamdeck_client_core::ClientCore) -> Result<AppSnapsh
 #[tauri::command]
 pub async fn get_app_snapshot(state: State<'_, AppState>) -> Result<AppSnapshotDto, IpcError> {
     snapshot(&state.core).await
+}
+
+/// Return extracted icons for the connected PC's installed applications.
+///
+/// Icons are intentionally not part of [`AppSnapshotDto`]: snapshots refresh on
+/// every state/feedback event, while icons only matter to app pickers. The UI
+/// loads them once per application set and falls back to monograms when a
+/// server/OS does not provide an icon.
+#[tauri::command]
+pub async fn get_application_icons(
+    state: State<'_, AppState>,
+) -> Result<Vec<ApplicationIconDto>, IpcError> {
+    let snapshot = state.core.snapshot().await.map_err(IpcError::from)?;
+    Ok(snapshot
+        .supervisor
+        .applications
+        .iter()
+        .filter_map(|application| {
+            application.icon.as_ref().map(|icon| ApplicationIconDto {
+                name: application.name.clone(),
+                path: application.path.clone(),
+                args: application.args.clone(),
+                icon: icon.clone(),
+            })
+        })
+        .collect())
 }
 
 /// Return the discovery server list.
@@ -327,6 +354,7 @@ async fn write_text_file(path: &Path, contents: &str) -> std::io::Result<()> {
 pub fn collected_commands() -> tauri_specta::Commands<tauri::Wry> {
     tauri_specta::collect_commands![
         get_app_snapshot,
+        get_application_icons,
         get_servers,
         get_connection_status,
         select_server,

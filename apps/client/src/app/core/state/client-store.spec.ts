@@ -4,6 +4,7 @@ import type { AppSnapshotDto_Serialize as AppSnapshot } from '../api/bindings';
 import { ClientApi, type FeedbackPayload } from '../api/client-api';
 import { ClientEvents } from '../api/event-bridge';
 import { ToastService } from '../ui/toast';
+import { applicationIconKey } from './application-icons';
 import { ClientStore, EVENT_REFRESH_DELAY_MS } from './client-store';
 
 function connected(name = 'PC'): AppSnapshot {
@@ -55,12 +56,15 @@ function deferred<T>() {
 }
 
 describe('ClientStore', () => {
-  let api: { getAppSnapshot: ReturnType<typeof vi.fn> };
+  let api: {
+    getAppSnapshot: ReturnType<typeof vi.fn>;
+    getApplicationIcons: ReturnType<typeof vi.fn>;
+  };
   let events: { subscribe: ReturnType<typeof vi.fn> };
 
   beforeEach(() => {
     vi.useFakeTimers();
-    api = { getAppSnapshot: vi.fn() };
+    api = { getAppSnapshot: vi.fn(), getApplicationIcons: vi.fn().mockResolvedValue([]) };
     events = { subscribe: vi.fn().mockResolvedValue(() => undefined) };
     TestBed.configureTestingModule({
       providers: [
@@ -95,6 +99,46 @@ describe('ClientStore', () => {
 
     await vi.advanceTimersByTimeAsync(EVENT_REFRESH_DELAY_MS);
     expect(api.getAppSnapshot).toHaveBeenCalledTimes(1);
+  });
+
+  it('loads application icons separately from snapshots and caches them per app set', async () => {
+    const withApps = connected();
+    (withApps as { applications: unknown[] }).applications = [
+      { name: 'Notepad', path: 'C:\\Windows\\notepad.exe', args: [] },
+      { name: 'Calculator', path: 'explorer.exe', args: ['shell:AppsFolder\\calc!App'] },
+    ];
+    api.getAppSnapshot.mockResolvedValue(withApps);
+    api.getApplicationIcons.mockResolvedValue([
+      { name: 'Notepad', path: 'C:\\Windows\\notepad.exe', args: [], icon: 'data:image/png;base64,AA' },
+    ]);
+    const store = TestBed.inject(ClientStore);
+
+    await store.start();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(api.getApplicationIcons).toHaveBeenCalledTimes(1);
+    expect(store.applicationIcons().size).toBe(1);
+    expect(store.applicationIcons().get(applicationIconKey(withApps.applications[0]!))).toBe(
+      'data:image/png;base64,AA',
+    );
+
+    // A refresh with the same app set must not re-fetch icons.
+    await store.refresh(true);
+    await Promise.resolve();
+    expect(api.getApplicationIcons).toHaveBeenCalledTimes(1);
+
+    // Disconnecting clears the cache; the next connection reloads icons.
+    api.getAppSnapshot.mockResolvedValue(disconnected());
+    await store.refresh(true);
+    await Promise.resolve();
+    expect(store.applicationIcons().size).toBe(0);
+
+    api.getAppSnapshot.mockResolvedValue(withApps);
+    await store.refresh(true);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(api.getApplicationIcons).toHaveBeenCalledTimes(2);
   });
 
   it('ignores an older snapshot that resolves after a newer request', async () => {

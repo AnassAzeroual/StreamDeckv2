@@ -18,6 +18,7 @@ import { ClientApi, type FeedbackPayload } from '../api/client-api';
 import { errorMessage } from '../api/api-error';
 import { ClientEvents, type Unlisten } from '../api/event-bridge';
 import { ToastService } from '../ui/toast';
+import { applicationIconKey } from './application-icons';
 
 /** Coalesce rapid event bursts into one snapshot fetch. */
 export const EVENT_REFRESH_DELAY_MS = 80;
@@ -50,6 +51,11 @@ export class ClientStore {
   readonly profiles = computed(() => this.snapshot()?.profiles ?? []);
   readonly customActions = computed(() => this.snapshot()?.customActions ?? []);
   readonly applications = computed(() => this.snapshot()?.applications ?? []);
+  /**
+   * Application identity -> PNG data URL, loaded once per application set via
+   * the separate `get_application_icons` command (kept out of snapshot refreshes).
+   */
+  readonly applicationIcons = signal<ReadonlyMap<string, string>>(new Map());
   readonly activeProfileId = computed(
     () => this.snapshot()?.activeProfileId ?? null,
   );
@@ -58,6 +64,8 @@ export class ClientStore {
   private unlisten: Unlisten | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private requestSeq = 0;
+  private iconRequestSeq = 0;
+  private iconSignature = '';
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.stop());
@@ -107,6 +115,7 @@ export class ClientStore {
       this.snapshot.set(next);
       this.bootError.set(null);
       this.syncError.set(null);
+      void this.loadApplicationIcons(next);
     } catch (error) {
       if (request !== this.requestSeq) return;
       const message = errorMessage(error);
@@ -115,6 +124,46 @@ export class ClientStore {
       } else {
         this.bootError.set(message);
       }
+    }
+  }
+
+  /**
+   * Fetch application icons when the connected PC's app list changes. Icons are
+   * optional: failures leave monograms in place and later refreshes retry; a
+   * disconnect clears the cache so a reconnect picks up the new server's icons.
+   */
+  private async loadApplicationIcons(snapshot: AppSnapshot): Promise<void> {
+    const apps = snapshot.applications ?? [];
+    if (snapshot.connection.phase !== 'connected' || apps.length === 0) {
+      this.iconRequestSeq += 1;
+      this.iconSignature = '';
+      if (this.applicationIcons().size > 0) {
+        this.applicationIcons.set(new Map());
+      }
+      return;
+    }
+    const signature = `${snapshot.connection.serverId ?? ''}|${apps
+      .map((application) => applicationIconKey(application))
+      .join('\n')}`;
+    if (signature === this.iconSignature) return;
+    const request = ++this.iconRequestSeq;
+    try {
+      const icons = await this.api.getApplicationIcons();
+      if (request !== this.iconRequestSeq) return;
+      const current = this.snapshot();
+      if (current?.connection.phase !== 'connected') return;
+      const currentSignature = `${current.connection.serverId ?? ''}|${(current.applications ?? [])
+        .map((application) => applicationIconKey(application))
+        .join('\n')}`;
+      if (currentSignature !== signature) return;
+      const map = new Map<string, string>();
+      for (const item of icons) {
+        map.set(applicationIconKey(item), item.icon);
+      }
+      this.applicationIcons.set(map);
+      this.iconSignature = signature;
+    } catch {
+      // Icons are an enhancement; keep monograms and retry on a later refresh.
     }
   }
 

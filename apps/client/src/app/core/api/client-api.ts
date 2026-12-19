@@ -10,6 +10,7 @@ import {
   commands,
   type ActionFeedbackEvent_Deserialize,
   type AppSnapshotDto_Serialize as AppSnapshot,
+  type ApplicationIconDto,
   type CustomActionDto_Serialize as CustomAction,
   type ImportModeDto,
   type ImportReportDto,
@@ -27,6 +28,11 @@ export type ExportOutcome = 'saved' | 'cancelled' | 'failed';
 export class ClientApi {
   getAppSnapshot(): Promise<AppSnapshot> {
     return this.call(commands.getAppSnapshot());
+  }
+
+  /** Icons for the connected PC's installed apps (fetched separately from snapshots). */
+  getApplicationIcons(): Promise<ApplicationIconDto[]> {
+    return this.call(commands.getApplicationIcons());
   }
 
   selectServer(serverId: string): Promise<void> {

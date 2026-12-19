@@ -27,6 +27,7 @@ import type {
 import { ClientApi } from '../../core/api/client-api';
 import { errorMessage } from '../../core/api/api-error';
 import { ClientStore } from '../../core/state/client-store';
+import { applicationIconKey } from '../../core/state/application-icons';
 import { folderProfileIds } from '../../core/state/folders';
 import { Banner } from '../../core/ui/banner';
 import { Icon } from '../../core/ui/icon';
@@ -74,6 +75,8 @@ interface AppChoiceView {
   readonly initials: string;
   readonly hue: number;
   readonly title: string;
+  /** Extracted app icon data URL, or null to show the monogram fallback. */
+  readonly icon: string | null;
 }
 
 const DELETE_CONFIRM = 'delete-action';
@@ -162,6 +165,7 @@ export class ProfileEditorPage {
         title: [application.name, application.path, ...application.args]
           .filter(Boolean)
           .join(' — '),
+        icon: this.store.applicationIcons().get(applicationIconKey(application)) ?? null,
       }));
   });
 

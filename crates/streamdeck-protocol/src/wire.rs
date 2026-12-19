@@ -841,6 +841,7 @@ mod tests {
                     name: "Notepad".to_owned(),
                     path: r"C:\Windows\notepad.exe".to_owned(),
                     args: Vec::new(),
+                    icon: None,
                 }],
             },
         };

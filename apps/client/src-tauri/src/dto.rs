@@ -686,6 +686,24 @@ pub struct ApplicationDto {
     pub args: Vec<String>,
 }
 
+/// One installed application's extracted icon (PNG data URL).
+///
+/// Returned by the separate `get_application_icons` command rather than
+/// embedded in [`AppSnapshotDto`], so event-driven snapshot refreshes stay small
+/// (the icon set only changes when the PC's application list changes).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ApplicationIconDto {
+    /// Display name.
+    pub name: String,
+    /// Executable/launch target.
+    pub path: String,
+    /// Fixed launch arguments.
+    pub args: Vec<String>,
+    /// `data:image/png;base64,...` icon extracted on the server's OS.
+    pub icon: String,
+}
+
 /// Full app snapshot (the single source of truth for the UI on mount/refresh).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]

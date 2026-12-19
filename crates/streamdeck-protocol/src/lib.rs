@@ -41,7 +41,8 @@ pub mod wire;
 
 pub use action::{
     ActionCatalog, ActionCountdown, ActionDescriptor, ActionState, ConcurrencyPolicy,
-    ExecutionOutcome, FeedbackMode, InstalledApplication, MAX_ACTIONS_IN_CATALOG, StateSnapshot,
+    ExecutionOutcome, FeedbackMode, InstalledApplication, MAX_ACTIONS_IN_CATALOG,
+    MAX_APP_ICON_CHARS, MAX_APP_ICON_TOTAL_CHARS, StateSnapshot,
 };
 pub use deck::{
     CustomAction, CustomActionError, CustomActionStep, MAX_ACTION_DESCRIPTION_CHARS,
