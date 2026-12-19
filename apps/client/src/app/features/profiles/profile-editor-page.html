@@ -74,77 +74,196 @@
 
       @if (effectiveKeyMode() === 'chooser') {
         <div class="action-chooser" data-testid="action-chooser">
+          <section class="action-chooser-section" data-testid="chooser-section-apps">
+            <button
+              type="button"
+              class="action-chooser-toggle"
+              data-testid="chooser-toggle-apps"
+              aria-controls="chooser-apps"
+              [attr.aria-expanded]="!isCollapsed('apps')"
+              (click)="toggleSection('apps')"
+            >
+              <app-icon
+                [name]="isCollapsed('apps') ? 'chevron-right' : 'chevron-down'"
+                [size]="15"
+              />
+              <span class="action-chooser-title">Installed apps</span>
+              <span class="action-chooser-count">{{ applications().length }}</span>
+            </button>
+            @if (!isCollapsed('apps')) {
+              <div class="action-chooser-section-body" id="chooser-apps">
+                @if (applications().length === 0) {
+                  <p class="action-chooser-empty">
+                    The PC did not report installed applications. Reconnect to refresh the scan, or
+                    use <strong>Web &amp; apps → Open application</strong> and type the executable
+                    path manually.
+                  </p>
+                } @else {
+                  <div class="apps-chooser-grid">
+                    @for (
+                      application of applications();
+                      track application.path + '|' + application.args.join('|') + '|' + $index
+                    ) {
+                      <button
+                        type="button"
+                        class="app-choice"
+                        [attr.data-testid]="'use-app-' + $index"
+                        [title]="
+                          application.path +
+                          (application.args.length > 0 ? ' ' + application.args.join(' ') : '')
+                        "
+                        [disabled]="busy()"
+                        (click)="chooseApplication(application)"
+                      >
+                        <span class="app-choice-icon" aria-hidden="true">
+                          <app-icon name="app-window" [size]="18" />
+                        </span>
+                        <span class="app-choice-text">
+                          <span class="app-choice-name">{{ application.name }}</span>
+                          <span class="app-choice-path">
+                            {{
+                              application.args.length > 0
+                                ? application.args.join(' ')
+                                : application.path
+                            }}
+                          </span>
+                        </span>
+                      </button>
+                    }
+                  </div>
+                }
+              </div>
+            }
+          </section>
+
           @for (group of createGroups; track group.label) {
             <section class="action-chooser-section">
-              <h3 class="action-chooser-heading">{{ group.label }}</h3>
-              <div class="action-chooser-grid">
-                @for (option of group.options; track option.kind) {
-                  <button
-                    type="button"
-                    class="action-card"
-                    [attr.data-testid]="'create-action-' + option.kind"
-                    [disabled]="!catalog() || busy()"
-                    (click)="chooseCreate(option.kind)"
-                  >
-                    <span class="action-card-icon" aria-hidden="true">
-                      <app-icon [name]="option.icon" [size]="20" />
-                    </span>
-                    <span class="action-card-label">{{ option.label }}</span>
-                  </button>
-                }
-              </div>
+              <button
+                type="button"
+                class="action-chooser-toggle"
+                [attr.data-testid]="'chooser-toggle-create-' + $index"
+                [attr.aria-controls]="'chooser-create-' + $index"
+                [attr.aria-expanded]="!isCollapsed('create-' + $index)"
+                (click)="toggleSection('create-' + $index)"
+              >
+                <app-icon
+                  [name]="isCollapsed('create-' + $index) ? 'chevron-right' : 'chevron-down'"
+                  [size]="15"
+                />
+                <span class="action-chooser-title">{{ group.label }}</span>
+                <span class="action-chooser-count">{{ group.options.length }}</span>
+              </button>
+              @if (!isCollapsed('create-' + $index)) {
+                <div class="action-chooser-section-body" [id]="'chooser-create-' + $index">
+                  <div class="action-chooser-grid">
+                    @for (option of group.options; track option.kind) {
+                      <button
+                        type="button"
+                        class="action-card"
+                        [attr.data-testid]="'create-action-' + option.kind"
+                        [disabled]="!catalog() || busy()"
+                        (click)="chooseCreate(option.kind)"
+                      >
+                        <span class="action-card-icon" aria-hidden="true">
+                          <app-icon [name]="option.icon" [size]="20" />
+                        </span>
+                        <span class="action-card-label">{{ option.label }}</span>
+                      </button>
+                    }
+                  </div>
+                </div>
+              }
             </section>
           }
+
           @if (customList().length > 0) {
             <section class="action-chooser-section">
-              <h3 class="action-chooser-heading">Your actions</h3>
-              <div class="action-chooser-grid">
-                @for (action of customList(); track action.id) {
-                  <button
-                    type="button"
-                    class="action-card"
-                    [attr.data-testid]="'use-action-' + action.id"
-                    [disabled]="busy()"
-                    (click)="chooseExisting(action.id)"
-                  >
-                    <span
-                      class="action-card-icon"
-                      [style.color]="action.color"
-                      aria-hidden="true"
-                    >
-                      <app-icon [name]="action.icon" [size]="20" />
-                    </span>
-                    <span class="action-card-label">{{ action.name }}</span>
-                  </button>
-                }
-              </div>
+              <button
+                type="button"
+                class="action-chooser-toggle"
+                data-testid="chooser-toggle-custom"
+                aria-controls="chooser-custom"
+                [attr.aria-expanded]="!isCollapsed('custom')"
+                (click)="toggleSection('custom')"
+              >
+                <app-icon
+                  [name]="isCollapsed('custom') ? 'chevron-right' : 'chevron-down'"
+                  [size]="15"
+                />
+                <span class="action-chooser-title">Your actions</span>
+                <span class="action-chooser-count">{{ customList().length }}</span>
+              </button>
+              @if (!isCollapsed('custom')) {
+                <div class="action-chooser-section-body" id="chooser-custom">
+                  <div class="action-chooser-grid">
+                    @for (action of customList(); track action.id) {
+                      <button
+                        type="button"
+                        class="action-card"
+                        [attr.data-testid]="'use-action-' + action.id"
+                        [disabled]="busy()"
+                        (click)="chooseExisting(action.id)"
+                      >
+                        <span
+                          class="action-card-icon"
+                          [style.color]="action.color"
+                          aria-hidden="true"
+                        >
+                          <app-icon [name]="action.icon" [size]="20" />
+                        </span>
+                        <span class="action-card-label">{{ action.name }}</span>
+                      </button>
+                    }
+                  </div>
+                </div>
+              }
             </section>
           }
+
           @if (serverActions().length > 0) {
             <section class="action-chooser-section">
-              <h3 class="action-chooser-heading">PC actions</h3>
-              <div class="action-chooser-grid">
-                @for (action of serverActions(); track action.id) {
-                  <button
-                    type="button"
-                    class="action-card"
-                    [attr.data-testid]="'use-action-' + action.id"
-                    [disabled]="busy() || !action.enabled"
-                    (click)="chooseExisting(action.id)"
-                  >
-                    <span
-                      class="action-card-icon"
-                      [style.color]="action.color"
-                      aria-hidden="true"
-                    >
-                      <app-icon [name]="action.icon" [size]="20" />
-                    </span>
-                    <span class="action-card-label">{{ action.name }}</span>
-                  </button>
-                }
-              </div>
+              <button
+                type="button"
+                class="action-chooser-toggle"
+                data-testid="chooser-toggle-server"
+                aria-controls="chooser-server"
+                [attr.aria-expanded]="!isCollapsed('server')"
+                (click)="toggleSection('server')"
+              >
+                <app-icon
+                  [name]="isCollapsed('server') ? 'chevron-right' : 'chevron-down'"
+                  [size]="15"
+                />
+                <span class="action-chooser-title">PC actions</span>
+                <span class="action-chooser-count">{{ serverActions().length }}</span>
+              </button>
+              @if (!isCollapsed('server')) {
+                <div class="action-chooser-section-body" id="chooser-server">
+                  <div class="action-chooser-grid">
+                    @for (action of serverActions(); track action.id) {
+                      <button
+                        type="button"
+                        class="action-card"
+                        [attr.data-testid]="'use-action-' + action.id"
+                        [disabled]="busy() || !action.enabled"
+                        (click)="chooseExisting(action.id)"
+                      >
+                        <span
+                          class="action-card-icon"
+                          [style.color]="action.color"
+                          aria-hidden="true"
+                        >
+                          <app-icon [name]="action.icon" [size]="20" />
+                        </span>
+                        <span class="action-card-label">{{ action.name }}</span>
+                      </button>
+                    }
+                  </div>
+                </div>
+              }
             </section>
           }
+
           @if (!catalog()) {
             <p class="action-chooser-note">Offline — connect to the PC to create actions.</p>
           }

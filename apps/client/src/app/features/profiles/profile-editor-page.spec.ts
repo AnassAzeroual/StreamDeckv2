@@ -41,6 +41,11 @@ const profile: ProfileDto = {
   appearance: { theme: 'dark', accent: null },
 } as unknown as ProfileDto;
 
+const installedApps = [
+  { name: 'Calculator', path: 'explorer.exe', args: ['shell:AppsFolder\\calc!App'] },
+  { name: 'Notepad', path: 'C:\\Windows\\notepad.exe', args: [] },
+];
+
 describe('ProfileEditorPage', () => {
   let api: {
     getProfile: ReturnType<typeof vi.fn>;
@@ -52,6 +57,7 @@ describe('ProfileEditorPage', () => {
   let refresh: ReturnType<typeof vi.fn>;
 
   beforeEach(async () => {
+    localStorage.clear();
     api = {
       getProfile: vi.fn().mockResolvedValue(structuredClone(profile)),
       saveProfile: vi.fn().mockImplementation(async (next: ProfileDto) => next),
@@ -82,7 +88,7 @@ describe('ProfileEditorPage', () => {
                 active: true,
               },
             ]),
-            applications: signal([]),
+            applications: signal(installedApps),
             customActions: signal([action]),
             refresh,
           },
@@ -183,6 +189,78 @@ describe('ProfileEditorPage', () => {
     expect(
       back.mock.calls.length > 0 || navigateByUrl.mock.calls.length > 0,
     ).toBe(true);
+  });
+
+  it('lists installed apps in the chooser and creates a bound Launch action', async () => {
+    const fixture = await create({ slot: '1', mode: 'chooser', depth: '0' });
+    const router = TestBed.inject(Router);
+    const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    const root = fixture.nativeElement as HTMLElement;
+
+    const appsSection = root.querySelector('[data-testid="chooser-section-apps"]');
+    expect(appsSection?.textContent).toContain('Installed apps');
+    expect(appsSection?.textContent).toContain('2');
+    expect(root.textContent).toContain('Calculator');
+    expect(root.textContent).toContain('Notepad');
+
+    root.querySelector<HTMLButtonElement>('[data-testid="use-app-0"]')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const lastCall = navigate.mock.calls.at(-1);
+    expect(lastCall?.[0]).toEqual([]);
+    expect(lastCall?.[1]).toMatchObject({
+      queryParams: { mode: 'edit' },
+      queryParamsHandling: 'merge',
+    });
+
+    fixture.componentRef.setInput('mode', 'edit');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(root.querySelector<HTMLInputElement>('[data-testid="action-name"]')?.value).toBe(
+      'Calculator',
+    );
+    expect(root.querySelector<HTMLInputElement>('[data-testid="step-0-target"]')?.value).toBe(
+      'explorer.exe',
+    );
+    expect(root.querySelector<HTMLInputElement>('[data-testid="step-0-args"]')?.value).toBe(
+      'shell:AppsFolder\\calc!App',
+    );
+  });
+
+  it('collapses and expands chooser categories and remembers the state', async () => {
+    const fixture = await create({ slot: '1', mode: 'chooser', depth: '0' });
+    const root = fixture.nativeElement as HTMLElement;
+    const appsToggle = () => root.querySelector<HTMLButtonElement>('[data-testid="chooser-toggle-apps"]')!;
+
+    expect(appsToggle().getAttribute('aria-expanded')).toBe('true');
+    expect(root.querySelector('[data-testid="use-app-0"]')).not.toBeNull();
+    expect(appsToggle().classList.contains('action-chooser-toggle')).toBe(true);
+
+    appsToggle().click();
+    fixture.detectChanges();
+    expect(appsToggle().getAttribute('aria-expanded')).toBe('false');
+    expect(root.querySelector('[data-testid="use-app-0"]')).toBeNull();
+    expect(
+      JSON.parse(localStorage.getItem('streamdeck.keyChooser.collapsedSections') ?? '[]'),
+    ).toContain('apps');
+
+    const inputToggle = root.querySelector<HTMLButtonElement>(
+      '[data-testid="chooser-toggle-create-1"]',
+    )!;
+    inputToggle.click();
+    fixture.detectChanges();
+    expect(root.querySelector('[data-testid="create-action-hotkey"]')).toBeNull();
+    // Other categories stay open.
+    expect(root.querySelector('[data-testid="create-action-script"]')).not.toBeNull();
+    expect(root.querySelector('[data-testid="create-action-media_playpause"]')).not.toBeNull();
+
+    appsToggle().click();
+    fixture.detectChanges();
+    expect(appsToggle().getAttribute('aria-expanded')).toBe('true');
+    expect(root.querySelector('[data-testid="use-app-0"]')).not.toBeNull();
   });
 
   it('edits a key in the focus key editor and saves it', async () => {

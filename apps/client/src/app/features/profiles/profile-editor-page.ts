@@ -17,6 +17,7 @@ import {
 import { Location } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import type {
+  ApplicationDto,
   CatalogDto_Serialize as Catalog,
   CustomActionDto_Serialize as CustomAction,
   FeedbackModeDto,
@@ -38,6 +39,7 @@ import {
   COLOR_SWATCHES,
   CREATE_GROUPS,
   PRESETS,
+  createApplicationTemplate,
   createTemplate,
   emptyKey,
   type CreateKind,
@@ -111,6 +113,8 @@ export class ProfileEditorPage {
   protected readonly busy = signal(false);
   protected readonly dirty = signal(false);
   protected readonly pendingDiscard = signal(false);
+  protected readonly collapsedSections = signal<ReadonlySet<string>>(new Set());
+  private readonly collapsedStorageKey = 'streamdeck.keyChooser.collapsedSections';
 
   protected readonly catalog = computed<Catalog | null>(
     () => this.store.snapshot()?.catalog ?? null,
@@ -354,6 +358,7 @@ export class ProfileEditorPage {
   private loadedProfileId: string | null = null;
 
   constructor() {
+    this.collapsedSections.set(this.loadCollapsedSections());
     // Load once per profileId; query-param changes (focus key/confirm) do not
     // reload the draft.
     effect(() => {
@@ -548,6 +553,65 @@ export class ProfileEditorPage {
     this.putKey(slot, { slot, actionId, label: null, icon: null, color: null });
     this.setKeyEditorMode('edit');
     this.error.set(null);
+  }
+
+  /** Create a Launch action for an application reported by the server's OS scan. */
+  protected chooseApplication(application: ApplicationDto): void {
+    if (!this.catalog()) {
+      this.error.set('Connect to a PC to create application actions.');
+      return;
+    }
+    const slot = this.effectiveFocusSlot();
+    const template = createApplicationTemplate(application);
+    this.addDraftAction(template);
+    this.putKey(slot, {
+      slot,
+      actionId: template.id,
+      label: null,
+      icon: null,
+      color: null,
+    });
+    this.setKeyEditorMode('edit');
+    this.error.set(null);
+  }
+
+  protected isCollapsed(sectionId: string): boolean {
+    return this.collapsedSections().has(sectionId);
+  }
+
+  protected toggleSection(sectionId: string): void {
+    this.collapsedSections.update((current) => {
+      const next = new Set(current);
+      if (next.has(sectionId)) {
+        next.delete(sectionId);
+      } else {
+        next.add(sectionId);
+      }
+      this.persistCollapsedSections(next);
+      return next;
+    });
+  }
+
+  private loadCollapsedSections(): ReadonlySet<string> {
+    try {
+      const raw = localStorage.getItem(this.collapsedStorageKey);
+      if (!raw) return new Set();
+      const parsed: unknown = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        return new Set(parsed.filter((value): value is string => typeof value === 'string'));
+      }
+    } catch {
+      // Private mode / storage unavailable: start with all categories open.
+    }
+    return new Set();
+  }
+
+  private persistCollapsedSections(sections: ReadonlySet<string>): void {
+    try {
+      localStorage.setItem(this.collapsedStorageKey, JSON.stringify([...sections]));
+    } catch {
+      // Storage may be unavailable; collapse state is a convenience only.
+    }
   }
 
   private addDraftAction(action: CustomAction): void {

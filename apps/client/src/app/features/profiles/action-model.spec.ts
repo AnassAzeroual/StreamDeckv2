@@ -3,6 +3,7 @@ import type { ProfileSummaryDto } from '../../core/api/bindings';
 import {
   CREATE_GROUPS,
   STEP_TYPES,
+  createApplicationTemplate,
   createTemplate,
   defaultStep,
   emptyKey,
@@ -75,6 +76,45 @@ describe('action model', () => {
       key: 'mute',
       delayMs: 0,
     });
+  });
+
+  it('builds a ready-to-save launch action from an installed application', () => {
+    const windowsApp = createApplicationTemplate({
+      name: 'Visual Studio Code',
+      path: 'C:\\Program Files\\Microsoft VS Code\\Code.exe',
+      args: [],
+    });
+    expect(windowsApp.id).toMatch(/^custom\.[0-9a-f]{16}$/);
+    expect(windowsApp.name).toBe('Visual Studio Code');
+    expect(windowsApp.icon).toBe('monitor');
+    expect(windowsApp.steps).toEqual([
+      {
+        type: 'launch',
+        target: 'C:\\Program Files\\Microsoft VS Code\\Code.exe',
+        args: [],
+        delayMs: 0,
+      },
+    ]);
+
+    const macApp = createApplicationTemplate({
+      name: 'Safari',
+      path: '/usr/bin/open',
+      args: ['-a', '/Applications/Safari.app'],
+    });
+    expect(macApp.steps[0]).toEqual({
+      type: 'launch',
+      target: '/usr/bin/open',
+      args: ['-a', '/Applications/Safari.app'],
+      delayMs: 0,
+    });
+
+    // Unnamed entries still produce a saveable action; names are capped.
+    const longName = createApplicationTemplate({
+      name: 'x'.repeat(80),
+      path: 'app.exe',
+      args: [],
+    });
+    expect(longName.name).toHaveLength(48);
   });
 
   it('parses numeric step fields safely', () => {

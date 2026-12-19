@@ -3,6 +3,7 @@
 // testable and new action kinds can be added in one place.
 
 import type {
+  ApplicationDto,
   ConcurrencyDto,
   CustomActionDto_Serialize as CustomAction,
   CustomActionStepDto_Serialize as CustomActionStep,
@@ -184,6 +185,34 @@ export function defaultStep(
       // folder profile ID); this fallback is not offered in the step-type list.
       return { type: 'folder', profileId: '00000000-0000-0000-0000-000000000000' };
   }
+}
+
+/**
+ * Build a ready-to-save Launch action for an application reported by the PC.
+ * Used by the key chooser's "Installed apps" category: the OS-specific app scan
+ * (Windows Start Menu/UWP, macOS /Applications + /System/Applications, Linux
+ * .desktop entries) runs on the server, so the client receives one normalized
+ * list regardless of the server OS.
+ */
+export function createApplicationTemplate(application: ApplicationDto): CustomAction {
+  return {
+    id: newCustomActionId(),
+    name: (application.name.trim() || 'Application').slice(0, 48),
+    description: null,
+    icon: 'monitor',
+    color: null,
+    feedback: 'momentary',
+    initialActive: false,
+    concurrency: 'drop',
+    steps: [
+      {
+        type: 'launch',
+        target: application.path,
+        args: [...application.args],
+        delayMs: 0,
+      },
+    ],
+  };
 }
 
 export function createTemplate(
