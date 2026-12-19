@@ -1,8 +1,8 @@
 //! OS-level actions offered to clients for the server's own operating system.
 //!
 //! The list is platform-specific: Windows, macOS and Linux each get the
-//! actions that make sense there (lock, switch user, sleep, sign out/log out,
-//! restart, shut down). Clients show the list as a chooser category and copy
+//! actions that make sense there (lock, sleep, sign out/log out, restart,
+//! shut down). Clients show the list as a chooser category and copy
 //! `target`/`args` into a Launch custom action, so nothing runs until the user
 //! binds the action to a key and presses it. Commands are best-effort and may
 //! prompt or require the OS permissions the server already needs for input.
@@ -89,14 +89,6 @@ fn platform_actions() -> Vec<SystemActionDescriptor> {
             IconName::Lock,
             "rundll32.exe",
             &["user32.dll,LockWorkStation"],
-        ),
-        action(
-            "os.switch_user",
-            "Switch user",
-            "Switch to another account without signing out",
-            IconName::Unlock,
-            "tsdiscon.exe",
-            &[],
         ),
         action(
             "os.sleep",
@@ -286,17 +278,14 @@ mod tests {
         let actions = system_actions();
         let names: Vec<&str> = actions.iter().map(|item| item.name.as_str()).collect();
         assert!(names.contains(&"Lock"));
-        assert!(names.contains(&"Switch user"));
         assert!(names.contains(&"Sleep"));
         assert!(names.contains(&"Sign out"));
         assert!(names.contains(&"Restart"));
         assert!(names.contains(&"Shut down"));
-        let switch_user = actions
-            .iter()
-            .find(|item| item.id == "os.switch_user")
-            .unwrap();
-        assert_eq!(switch_user.target, "tsdiscon.exe");
-        assert!(switch_user.args.is_empty());
+        // Generic tsdiscon "Switch user" was removed: it only reaches the
+        // sign-in screen and confused users; signed-in session switching lives
+        // in the User accounts category instead.
+        assert!(!names.contains(&"Switch user"));
         let shutdown = actions
             .iter()
             .find(|item| item.id == "os.shutdown")

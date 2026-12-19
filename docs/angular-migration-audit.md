@@ -721,6 +721,25 @@ Changes:
     directory; `qwinsta` parsing depends on the English layout. A helper restart
     under SYSTEM can mark the services row with `>` (harmless extra list entry;
     target resolution still matches real users).
+  - **"Switch is still like a lock" — root cause found:** server logs at
+    21:15:00/21:15:33 show the executed action was `custom.bdac12b1c1cc473c`
+    = **Switch user (`tsdiscon.exe`)**, the generic OS action, not
+    `custom.9c91450244ff4e39` = **Switch to KOCO**; `worker.log` had no incoming
+    `switch_session` request. The user pressed the old decoy key (Slot 7) while
+    the working key is Slot 1 (“Switch to KOCO”, created at 21:14:55, with
+    KOCO's password also stored then). `tsdiscon` only disconnects to the
+    sign-in screen, hence “like a lock”.
+  - **Fix:** removed `os.switch_user` (`tsdiscon`) from the Windows OS actions
+    entirely (server rebuilt/restarted) so no new key can be created with it;
+    signed-in session switching lives exclusively in **User accounts**
+    (`switch_session` → helper → `tscon`). Existing keys bound to the removed
+    action become unavailable and should be replaced/deleted. Working keys:
+    Slot 1 = Switch to KOCO; replace Slot 7's Switch user key with Switch to
+    devtips via User accounts → devtips → Switch → Save key.
+  - **Still not executed by automation:** pressing Switch to KOCO (it would
+    switch the console away from this agent session); helper now sees KOCO
+    (`KOCO:2:Disc`), `tscon` runs as SYSTEM, and `switch_session` resolves by
+    username, so the path is ready for the user's live test.
 
 ## 7. Goal
 

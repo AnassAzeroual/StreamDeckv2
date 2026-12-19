@@ -50,7 +50,10 @@ The current helper also supports password-based keys and keeps the Windows 11
 
 - The worker re-applies `LogonUI\UserSwitch\Enabled = 1` and
   `LogonUI\FaceLogon\UserSwitchEnabled = 1` every ~10 s (25H2 resets them on
-  sign-in; without this the **Switch user** key only shows a lock screen).
+  sign-in; without them the lock/sign-in screen hides the other accounts). The
+  old generic `tsdiscon` **Switch user** OS action was removed: it only reached
+  the sign-in screen and read like a lock; session switching now uses the
+  **User accounts** category.
 - `set_credential` requests store the password in
   `C:\ProgramData\StreamDeckSwitch\credentials.json`, restricted to SYSTEM and
   Administrators (`icacls`). The server hands the password over via

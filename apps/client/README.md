@@ -96,9 +96,11 @@ Key practices:
   a best-effort AppKit batch (not locally validated); Linux currently reports no
   icons.
 - **OS actions category:** the server sends platform-appropriate OS actions in
-  `hello_accepted.system_actions` (Windows: Lock, Switch user, Sleep, Sign out,
-  Restart, Shut down; macOS: Lock, Sleep, Log out, Restart, Shut down; Linux:
-  Lock, Sleep, Restart, Shut down). The chooser renders them first, collapsible and sticky
+  `hello_accepted.system_actions` (Windows: Lock, Sleep, Sign out, Restart,
+  Shut down; macOS: Lock, Sleep, Log out, Restart, Shut down; Linux: Lock, Sleep,
+  Restart, Shut down). The old generic **Switch user** (`tsdiscon`) action was
+  removed because it only returned to the sign-in/lock screen and read as a
+  lock; signed-in session switching is handled by **User accounts**. The chooser renders them first, collapsible and sticky
   like every other category; choosing one creates an editable Launch action from
   the server's target/args. Nothing executes until the bound key is pressed.
   Older servers omit the list and the category is hidden.
