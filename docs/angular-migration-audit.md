@@ -545,6 +545,27 @@ Changes:
 - Limitation (resolved next): the server's `InstalledApplication` payload had no
   icon data (`name`, `path`, `args` only); the UI initially used monograms.
 
+### Windows desktop client install + shortcuts (2026-12-19)
+
+After a PC restart the server auto-started but the UI had no Desktop/Start Menu
+icon: `streamdeck-server.exe --install` only creates **StreamDeck Server**
+shortcuts; the Tauri client had only ever run from `target\release`. Fixed:
+
+- Added [tools/install-windows-client.ps1](../tools/install-windows-client.ps1)
+  and [tools/Install-StreamDeck-Client.cmd](../tools/Install-StreamDeck-Client.cmd):
+  copy `streamdeck-client.exe` to `%LOCALAPPDATA%\StreamDeck\Client\`, create
+  **StreamDeck** Desktop + Start Menu shortcuts (target = installed copy,
+  working dir = Client, embedded icon), and start the UI. `-NoStart` installs
+  shortcuts only.
+- Installed the client locally and verified both shortcuts resolve to
+  `%LOCALAPPDATA%\StreamDeck\Client\streamdeck-client.exe`; launching via the
+  Start Menu shortcut produced a running client at that path (not
+  `target\release`). Left the UI running.
+- Shortcuts persist across reboots. The server remains the only auto-start item;
+  copy the **StreamDeck** shortcut to Startup if UI auto-open is wanted.
+- Docs updated in the root README; release-asset packaging can include the
+  installer helper during sync (not done now).
+
 ### Server-exposed application icons (2026-12-19)
 
 - **Protocol (additive, v6 unchanged):** `InstalledApplication.icon` is an

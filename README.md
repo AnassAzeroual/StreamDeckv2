@@ -398,12 +398,37 @@ npm run test:ci        # Vitest unit/component tests
 npm run tauri dev      # desktop shell (starts Angular dev server on :4200)
 ```
 
+### Install the Windows desktop UI (Desktop + Start Menu shortcuts)
+
+The server installer only installs the server (`StreamDeck Server` shortcuts).
+The Windows desktop UI (`streamdeck-client.exe`) is a separate Tauri app and is
+not auto-installed by `--install`. To install it for the current user and create
+**StreamDeck** shortcuts on the Desktop and in the Start Menu:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\install-windows-client.ps1
+# or double-click tools\Install-StreamDeck-Client.cmd
+```
+
+It copies the built client to
+`%LOCALAPPDATA%\StreamDeck\Client\streamdeck-client.exe` (independent of the
+build folder), creates **StreamDeck** on the Desktop and Start Menu, and starts
+the UI. Re-run it after rebuilding the client to update the installed copy;
+pass `-NoStart` to install shortcuts without opening the window. Shortcuts
+survive reboots. The Tauri NSIS installer
+(`target\release\bundle\nsis\StreamDeck_0.1.0_x64-setup.exe`) is an alternative
+that also creates shortcuts and an uninstaller.
+
+The server remains the only piece that auto-starts at sign-in. To also open the
+UI automatically, copy the **StreamDeck** shortcut into
+`%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup` (optional).
+
 ### Where are the Windows executables?
 
 | Executable | What it is | How it was built |
 |---|---|---|
 | `target\release\streamdeck-server.exe` (7 MB) | **PC server** ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â the Windows app/backend that advertises mDNS, accepts QUIC, pairs the phone, and runs actions/scripts | `cargo build -p streamdeck-server --release` |
-| `target\release\streamdeck-client.exe` | **Optional Windows desktop deck UI** ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â the same Angular 22/Tauri client used on Android, running natively on Windows | `cd apps/client; npm run tauri build -- --bundles nsis` (or `npm run tauri build`) |
+| `target\release\streamdeck-client.exe` | **Optional Windows desktop deck UI** — the same Angular 22/Tauri client used on Android, running natively on Windows. Install with shortcuts via `tools\Install-StreamDeck-Client.cmd` (copies to `%LOCALAPPDATA%\StreamDeck\Client` and adds Desktop/Start Menu **StreamDeck** icons) | `cd apps/client; npm run tauri build -- --bundles nsis` (or `npm run tauri build`) |
 | `target\debug\streamdeck-server.exe` | Debug server used by the tests and by the currently running test instances | `cargo build -p streamdeck-server` |
 | `apps\client\src-tauri\gen\android\app\build\outputs\apk\universal\debug\app-universal-debug.apk` | Android debug APK installed on the S25 Ultra | `cd apps/client; npm run android:apk:debug` |
 

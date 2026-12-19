@@ -145,6 +145,13 @@ Behavior:
   has WindowStyle *Minimized* (7), so at sign-in the server runs minimized in
   the taskbar; open it from the taskbar or Start Menu to see the pairing PIN and
   logs. The Start Menu/Desktop shortcuts open a normal console window.
+- **Client UI shortcuts:** the server installer does **not** install the Tauri
+  client UI. Install it separately with
+  `powershell -ExecutionPolicy Bypass -File tools\install-windows-client.ps1`
+  (or `tools\Install-StreamDeck-Client.cmd`): it copies the client to
+  `%LOCALAPPDATA%\StreamDeck\Client\streamdeck-client.exe` and creates
+  **StreamDeck** Desktop and Start Menu shortcuts. The UI is not auto-started at
+  sign-in; copy the **StreamDeck** shortcut to Startup if you want that.
 - **Installed apps:** registers
   `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\StreamDeckServer`
   (DisplayName `StreamDeck Server`, UninstallString `<exe> --uninstall`) so
