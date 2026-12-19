@@ -1292,8 +1292,10 @@ open the edit page for that key in the same new interface.
     connected to the installed server at 16:19:35). The earlier session
     (PID 24620) validated the picker, reconnect after server restarts/upgrades
     and the pre-fix header; CDP is closed.
-  - Android: the v0.1.0 release APK remains installed on the S25 Ultra (not
-    launched in this pass; it should rediscover **anass PC** over mDNS).
+  - Android: the v0.1.0 release APK was rebuilt with the aligned header; no
+    Android device was attached in this pass, so the S25 keeps the previous
+    installed APK until reinstalled (it should rediscover **anass PC** over
+    mDNS).
   - **Starting/stopping:** Start Menu search **StreamDeck Server**, or sign out
     and back in (Startup shortcut). Stop with `Stop-Process -Name
     streamdeck-server` (or close its console). Uninstall via **Installed apps →
@@ -1406,13 +1408,13 @@ download).
 
 | Asset | Size | Notes |
 |---|---|---|
-| `StreamDeck-0.1.0-windows-x64-client.exe` | 15.5 MB | Windows desktop client (unsigned; SmartScreen → More info → Run anyway). |
+| `StreamDeck-0.1.0-windows-x64-client.exe` | 15.5 MB | Windows desktop client (unsigned; SmartScreen → More info → Run anyway); **refreshed 2026-12-19** with the aligned single-row header (`SHA-256 f156c50f…d54d`). |
 | `StreamDeck-Server-0.1.0-windows-x64.exe` | 8.2 MB | Windows PC server (unsigned), **refreshed 2026-12-19** with `--install`/`--uninstall` auto-start support. |
 | `Install-StreamDeck-Server.cmd` | 661 B | Double-click helper: finds the server exe next to it, runs `--install`, starts the server. |
-| `StreamDeck-0.1.0-android.apk` | 11.5 MB | arm64-v8a **release-optimized** APK built with `npm run android:apk`, zipaligned, signed with the Android debug key (v2+v3 signature) for sideloading. |
-| `StreamDeck-0.1.0-macos-universal.dmg` | 9.1 MB | Universal (Apple Silicon + Intel) DMG built by the `.github/workflows/release-macos.yml` workflow; run 50213262324 succeeded and attached it. Unsigned/ad-hoc; runtime not device-validated. |
+| `StreamDeck-0.1.0-android.apk` | 11.5 MB | arm64-v8a **release-optimized** APK built with `npm run android:apk`, zipaligned, signed with the Android debug key (v2+v3 signature) for sideloading; **refreshed 2026-12-19** with the aligned header (`SHA-256 a2e7d97e…e15c`; rebuilt/verified at 412 px emulation, not device-tested this pass). |
+| `StreamDeck-0.1.0-macos-universal.dmg` | 9.1 MB | Universal (Apple Silicon + Intel) DMG built by the `.github/workflows/release-macos.yml` workflow; rebuilt 2026-12-19 from `main` with the aligned header by run 50510287514. Unsigned/ad-hoc; runtime not device-validated. |
 | `SHA256SUMS.txt` | 407 B | SHA-256 for the Windows client/server, Android APK and install helper. |
-| `StreamDeck-0.1.0-macos-universal.dmg.sha256` | 91 B | SHA-256 for the macOS DMG (`629ba263…6095`). |
+| `StreamDeck-0.1.0-macos-universal.dmg.sha256` | 91 B | SHA-256 for the macOS DMG (`624854e5…a4cb`). |
 
 Android APK verified:
 - `aapt2 dump badging`: `com.streamdeck.client`, versionName `0.1.0`, minSdk
@@ -1429,24 +1431,25 @@ Android APK verified:
 `SHA256SUMS.txt` contents:
 
 ```
-168df24e0f92ae6856a685b5b739c5c3d6f4c7d61cb6243cdd1262131324f555  StreamDeck-0.1.0-windows-x64-client.exe
+f156c50fdf55ee33681a65e78c859cc91fb0ba09279a35586bc1d9ef2e22d54d  StreamDeck-0.1.0-windows-x64-client.exe
 0d6462e1000841d5c34dc9b35fdd8efe99046328762012ef24a3c3d01316e68e  StreamDeck-Server-0.1.0-windows-x64.exe
-7fb6ac22271c361aea209b2cd0853309063b71e0054d26624c6252563c80b27e  StreamDeck-0.1.0-android.apk
+a2e7d97e6def7576aea665225153909e7c6ad7bc09f0ac162271a5fce6c2e15c  StreamDeck-0.1.0-android.apk
 4ab38d19650344ecc4dfc9dc75bd6a60776d9aab81e4f4c360f3e52cabbdf1b6  Install-StreamDeck-Server.cmd
 ```
 
 **macOS:** Tauri cannot cross-build a `.app`/`.dmg` from Windows, so the
 macOS artifact is produced by the committed `release-macos.yml` GitHub Actions
 workflow (manual `workflow_dispatch` with the release tag; universal
-`aarch64` + `x86_64`, DMG, checksum, uploads to the release). The workflow run
-[50213262324](https://github.com/AnassAzeroual/StreamDeckv2/actions/runs/50213262324)
-completed successfully (build universal DMG, collect DMG + checksum, upload
-artifact, attach to release), attaching the DMG and `.dmg.sha256`.
-Checksum: `629ba263a249b0ca781252b8b959f785efe7fa080f57804fd4ca25bd619a6095`.
+`aarch64` + `x86_64`, DMG, checksum, uploads to the release). It was first built
+by run [50213262324](https://github.com/AnassAzeroual/StreamDeckv2/actions/runs/50213262324)
+and rebuilt from `main` with the aligned header by run
+[50510287514](https://github.com/AnassAzeroual/StreamDeckv2/actions/runs/50510287514)
+(success), replacing the DMG and `.dmg.sha256`.
+Checksum: `624854e58f36461fe2cd603cce0c4828507e14dcf535d26acbc5955fd176a4cb`.
 The DMG is unsigned/ad-hoc and was **not runtime-tested on a Mac**; Linux has no
 prebuilt artifact (build from source).
 
-**Release update 2026-12-19:** the server exe and the new `Install-StreamDeck-Server.cmd` helper were replaced/added on v0.1.0; the tag `v0.1.0` source predates `--install` (the install code is on `main`). Client, Android APK and macOS DMG are unchanged from 2026-12-18 and remain protocol v6 compatible.
+**Release update 2026-12-19:** the server exe and new `Install-StreamDeck-Server.cmd` helper were replaced/added on v0.1.0 (the tag `v0.1.0` source predates `--install`; the install code is on `main`). The Windows client and Android APK were then refreshed with the aligned header, and the macOS DMG was rebuilt from `main` by run 50510287514. All assets remain protocol v6 compatible.
 
 **Release notes / limitations:** both Windows binaries are unsigned; the
 Android APK is debug-key signed and arm64-only; the macOS DMG is unsigned/ad-hoc
