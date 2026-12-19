@@ -12,7 +12,7 @@ protocol, Tauri commands/events and Android native bridge are unchanged.
 ## Toolchain
 
 - Angular **22.3.4** / CLI **22.3.2**, TypeScript **6.0.x**, Vitest.
-- Node **26.10.0** (`.nvmrc`; run `nvm use`) or a supported Node ≥24.15.
+- Node **26.10.0** (`.nvmrc`; run `nvm use`) or a supported Node â‰¥24.15.
   Angular 22 does not officially support Node 25; use 24.15+ or 26+.
 - Tauri **2.13.1**, `@tauri-apps/api` 2.13.0, dialog 2.9.0, fs 2.8.0.
 - Icons: static Lucide icon data vendored in `tools/icon-source.json` (ISC);
@@ -72,14 +72,22 @@ Key practices:
 - Full-page routed UI (no popups): connection pages, deck, settings, profiles,
   import/export, delete confirmation, editor, focus key editor via query
   `?slot=N&mode=edit|chooser`; Android hardware back follows WebView history
-  (Settings → deck, folder → parent, root deck → exit). State-driven redirects
+  (Settings â†’ deck, folder â†’ parent, root deck â†’ exit). State-driven redirects
   use `replaceUrl` so transient states never pollute history.
 - Folder navigation is URL query (`/deck?folder=a&folder=b`).
+- **Key chooser (add/edit key)** lists the PC's installed applications
+  (`snapshot.applications`, enumerated on the server per OS: Windows Start
+  Menu/UWP, macOS `/Applications` + `/System/Applications` + `~/Applications`,
+  Linux `.desktop`) in an **Installed apps** category. Selecting an app creates a
+  ready-to-save Launch action (name/path/args prefilled) and opens the key
+  editor. Every chooser category is collapsible; headers are sticky while
+  scrolling; open/closed state persists in `localStorage`
+  (`streamdeck.keyChooser.collapsedSections`).
 - Editor dirty state is protected by a `CanDeactivate` guard + full-page discard
   confirmation; delete action uses a back-dismissable `?confirm=delete-action`
   query.
 - Component-scoped styles plus shared tokens/base controls; responsive mobile
-  header, safe areas, landscape C×R→R×C deck reflow, keep-screen bridge.
+  header, safe areas, landscape CÃ—Râ†’RÃ—C deck reflow, keep-screen bridge.
 
 ## Tauri/WebView gotchas
 
@@ -96,7 +104,7 @@ Key practices:
 
 ## Tests and validation
 
-- **63 tests / 17 files** (`npm run test:ci`): store coalescing/stale responses,
+- **66 tests / 17 files** (`npm run test:ci`): store coalescing/stale responses,
   navigation state, app shell, deck view/interactions/folder URL, server-picker
   helpers, pairing, native bridge, profiles create/activate/edit/delete,
   application picker, hotkey capture/recorder, action model/ActionBuilder,
@@ -107,3 +115,4 @@ Key practices:
   profiles/import/export, key editor, ActionBuilder, dirty guard, delete-action
   confirmation, hardware back, and external action execution. See the migration
   audit for the detailed log.
+

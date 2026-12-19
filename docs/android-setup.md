@@ -1,4 +1,4 @@
-# Android setup — StreamDeck v2 client
+﻿# Android setup â€” StreamDeck v2 client
 
 This guide covers building and running the Android client in `apps/client` on a Samsung S25 Ultra
 (Android 15/16, arm64) with the current Tauri v2 stack. Research and version evidence live in
@@ -39,12 +39,12 @@ The following were verified on this host:
 | Android SDK | `C:\Users\devtips\AppData\Local\Android\Sdk` |
 | SDK platform | `platforms/android-37.0` (Android 17, API 37.0) |
 | Build-tools | `36.0.0` (AGP 9.5 default) |
-| NDK | `28.2.13676358` (r28c; ≥28, compatible with 16 KB pages; Tauri CLI default is 29.0.13846066 but it uses the latest installed NDK) |
-| ADB | `Sdk\platform-tools\adb.exe` (37.0.1) — installed, **not on PATH** |
+| NDK | `28.2.13676358` (r28c; â‰¥28, compatible with 16 KB pages; Tauri CLI default is 29.0.13846066 but it uses the latest installed NDK) |
+| ADB | `Sdk\platform-tools\adb.exe` (37.0.1) â€” installed, **not on PATH** |
 | JDK / env | `JAVA_HOME`, `ANDROID_HOME`, `NDK_HOME` were **unset**; Tauri falls back to Android Studio's JBR and the default SDK location, but set them explicitly |
-| Node / npm | Node 25.9.0, npm 11.20.0 — **pnpm is not installed**; use npm |
+| Node / npm | Node 25.9.0, npm 11.20.0 â€” **pnpm is not installed**; use npm |
 | Rust | 1.98.1 (`rust-toolchain.toml`); Tauri MSRV 1.92, workspace MSRV 1.95; Android targets now installed |
-| Test device | Samsung Galaxy S25 Ultra `SM-S938B` (`pa3q`), **Android 17 / API 37**, build `CP2A.260605.016.S938BXXSEDZL1`, 1440×3120 @ 600 dpi, 4 KB page size, Wi-Fi `192.168.1.52` |
+| Test device | Samsung Galaxy S25 Ultra `SM-S938B` (`pa3q`), **Android 17 / API 37**, build `CP2A.260605.016.S938BXXSEDZL1`, 1440Ã—3120 @ 600 dpi, 4 KB page size, Wi-Fi `192.168.1.52` |
 | PC / network | Windows, Ethernet `192.168.1.28/24`, Private firewall profile, firewall rules for `streamdeck-server.exe` and mDNS inbound |
 | Device | none attached at audit time (`adb devices` empty) |
 
@@ -74,15 +74,15 @@ Notes:
 
 ```
 apps/client/
-├─ package.json, package-lock.json, angular.json, tsconfig*.json
-├─ src/                      # Angular 22 UI + generated app/core/api/bindings.ts
-├─ tools/                    # self-contained Lucide icon source/generator
-└─ src-tauri/
-   ├─ Cargo.toml, build.rs, tauri.conf.json, capabilities/default.json
-   ├─ icons/                 # generated from ../../assets/icon.png by `tauri icon`
-   ├─ src/                   # lib.rs, commands.rs, dto.rs, ipc.rs, state.rs
-   ├─ android-overlay/       # source-of-truth AndroidManifest.xml + MainActivity.kt
-   └─ gen/android/           # generated Android Studio project (commit; runtime edits live here)
+â”œâ”€ package.json, package-lock.json, angular.json, tsconfig*.json
+â”œâ”€ src/                      # Angular 22 UI + generated app/core/api/bindings.ts
+â”œâ”€ tools/                    # self-contained Lucide icon source/generator
+â””â”€ src-tauri/
+   â”œâ”€ Cargo.toml, build.rs, tauri.conf.json, capabilities/default.json
+   â”œâ”€ icons/                 # generated from ../../assets/icon.png by `tauri icon`
+   â”œâ”€ src/                   # lib.rs, commands.rs, dto.rs, ipc.rs, state.rs
+   â”œâ”€ android-overlay/       # source-of-truth AndroidManifest.xml + MainActivity.kt
+   â””â”€ gen/android/           # generated Android Studio project (commit; runtime edits live here)
 ```
 
 Key configuration:
@@ -115,10 +115,10 @@ Do **not** commit: `node_modules/`, `dist/`, `target/`, `src-tauri/gen/schemas/`
 
 Intentionally **not** declared:
 
-- `NEARBY_WIFI_DEVICES` — only needed for Wi-Fi scan/connect/Wi-Fi Aware/`startLocalOnlyHotspot` APIs, not for
+- `NEARBY_WIFI_DEVICES` â€” only needed for Wi-Fi scan/connect/Wi-Fi Aware/`startLocalOnlyHotspot` APIs, not for
   `MulticastLock` or raw mDNS. Android 17's `ACCESS_LOCAL_NETWORK` is a separate runtime permission (though in the
   same `NEARBY_DEVICES` group, so the system prompt says "Nearby devices").
-- `ACCESS_FINE_LOCATION` — not needed for multicast or raw mDNS; only Wi-Fi scanning APIs.
+- `ACCESS_FINE_LOCATION` â€” not needed for multicast or raw mDNS; only Wi-Fi scanning APIs.
 
 ### 1) Android 17 local-network permission
 
@@ -132,7 +132,7 @@ show a prompt (the permission is unknown there and the request is guarded by `Bu
   `android.permission.ACCESS_LOCAL_NETWORK`.
 - On grant: logs `ACCESS_LOCAL_NETWORK granted`.
 - On denial: logs and shows a `Toast` explaining that **Nearby devices** must be allowed in
-  Settings → Apps → StreamDeck → Permissions; the UI additionally repeats the hint in the server picker and
+  Settings â†’ Apps â†’ StreamDeck â†’ Permissions; the UI additionally repeats the hint in the server picker and
   reconnect/error screens. The app does not loop the prompt.
 - `tauri android dev` (debug builds) already declares the permission in Tauri's debug manifest and the CLI grants
   it via `adb`; release builds rely on the app manifest + the runtime request above.
@@ -145,7 +145,7 @@ adb shell dumpsys package com.streamdeck.client | Select-String ACCESS_LOCAL_NET
 ```
 
 If denied permanently, the user must enable **Nearby devices** in system settings (or clear app data), then
-reconnect. A manual IP/QR fallback cannot bypass the block on targetSdk 37 + Android 17 — the OS blocks raw
+reconnect. A manual IP/QR fallback cannot bypass the block on targetSdk 37 + Android 17 â€” the OS blocks raw
 sockets, not just discovery.
 
 ### 2) Wi-Fi multicast lock (mDNS reception)
@@ -155,8 +155,8 @@ sends queries and never receives answers unless a lock is held.
 
 `MainActivity.kt`:
 
-- `onResume`: `applicationContext.getSystemService(WIFI_SERVICE)` → `createMulticastLock("streamdeck-mdns")` →
-  `setReferenceCounted(false)` → `acquire()`. Exceptions are caught and logged; discovery degrades, the app keeps
+- `onResume`: `applicationContext.getSystemService(WIFI_SERVICE)` â†’ `createMulticastLock("streamdeck-mdns")` â†’
+  `setReferenceCounted(false)` â†’ `acquire()`. Exceptions are caught and logged; discovery degrades, the app keeps
   running.
 - `onPause`: `release()` if held, then `null`.
 - Holding it only while foreground limits the documented battery cost. Android releases all multicast locks
@@ -199,7 +199,7 @@ and `svc power stayon false`, the app foregrounded stayed `mWakefulness=Awake`
 after 22 s untouched; pressing Home returned the launcher and after 18 s the
 device was `Dozing` at the normal timeout. `screen_off_timeout` was restored to
 300000 and `svc power stayon` to false. Full evidence:
-[device-validation.md § Android keep-screen-on](./device-validation.md#android-keep-screen-on-2026-12-19).
+[device-validation.md Â§ Android keep-screen-on](./device-validation.md#android-keep-screen-on-2026-12-19).
 
 ## Orientation and landscape
 
@@ -209,12 +209,12 @@ mark on desktop). The active-profile selector and key-count chip were removed;
 profiles are switched from the **Profiles** dialog (grid icon), and folder pages
 still show their folder name below the PC row.
 
-When the phone is rotated 90° to landscape:
+When the phone is rotated 90Â° to landscape:
 
 - the **header stays exactly as it is** (same PC name + controls, no brand, no
   selector);
-- only the **deck content reflows**: a C×R profile is laid out as R columns ×
-  C rows (a 5×8 profile becomes 8 across × 5 down), filling the wide screen;
+- only the **deck content reflows**: a CÃ—R profile is laid out as R columns Ã—
+  C rows (a 5Ã—8 profile becomes 8 across Ã— 5 down), filling the wide screen;
 - key icons and labels stay upright; folder Back/Home keys keep their reserved
   slots in the reflowed grid.
 
@@ -224,11 +224,11 @@ swaps `grid-template-columns`/`grid-template-rows` to `var(--rows)`/`var(--cols)
 and keeps the mobile header rules. Desktop windows are unaffected.
 
 Validation (S25 Ultra, Android 17, 2026-12-19): with `user_rotation=1` and
-`accelerometer_rotation=0`, a 5×8 profile rendered as 8 columns × 5 rows, the
+`accelerometer_rotation=0`, a 5Ã—8 profile rendered as 8 columns Ã— 5 rows, the
 header stayed PC name + controls, and the screenshot matched the desktop
-emulation at 832×384; rotation settings were restored to the user's original
+emulation at 832Ã—384; rotation settings were restored to the user's original
 `accelerometer_rotation=0`, `user_rotation=0`. Screenshot 67; see
-[device-validation.md § Header and Android landscape](./device-validation.md#header-and-android-landscape-2026-12-19).
+[device-validation.md Â§ Header and Android landscape](./device-validation.md#header-and-android-landscape-2026-12-19).
 
 ## Build and run
 
@@ -238,14 +238,14 @@ From `apps/client` (use the env block above first):
 npm install                    # already done; node_modules is git-ignored
 npm run build                  # ng build -> dist/streamdeck-angular/browser (Tauri frontendDist)
 npm run test:ci                # Vitest unit/component tests
-npm run android:init           # one-time; already run — regenerates only missing files
+npm run android:init           # one-time; already run â€” regenerates only missing files
 npx tauri icon ../../assets/icon.png   # only if icons/ changed or after re-running init
 npm run android:dev            # USB-debugged S25 Ultra; Angular dev server (:4200) + hot reload
 ```
 
 `android:dev` details:
 
-- Enable Developer options → USB debugging on the phone and accept the RSA prompt. If multiple devices are
+- Enable Developer options â†’ USB debugging on the phone and accept the RSA prompt. If multiple devices are
   attached, pass a device name: `npx tauri android dev --device "<name>"`; `--open` launches Android Studio
   instead of installing directly.
 - On a physical device Tauri serves the Angular dev server from the machine's LAN address; allow Node through
@@ -289,11 +289,11 @@ version**:
   `src/**` (including generated `src/app/core/api/bindings.ts`), `tools/**`,
   `src-tauri/{Cargo.toml,build.rs,tauri.conf.json}`, `src-tauri/capabilities/`, `src-tauri/icons/`,
   `src-tauri/src/**`, `src-tauri/examples/export_bindings.rs`.
-- `apps/client/src-tauri/gen/android/**` (whole generated project minus its ignored build outputs) —
+- `apps/client/src-tauri/gen/android/**` (whole generated project minus its ignored build outputs) â€”
   it carries the manifest/MainActivity overlay and Gradle targetSdk 37.
-- `apps/client/src-tauri/android-overlay/**` — source-of-truth copies for regenerating `gen/android`.
+- `apps/client/src-tauri/android-overlay/**` â€” source-of-truth copies for regenerating `gen/android`.
 - `crates/streamdeck-client-core/**` (including the embedded `starter_profiles.json`, a copy of
-  `config/profiles/starter.json` — empty 15/32/40 layout presets, no demo keys).
+  `config/profiles/starter.json` â€” empty 15/32/40 layout presets, no demo keys).
 - Do not commit build outputs, keystores, `*.pem`/`*.key`, `node_modules`, `dist`, `target`,
   `src-tauri/gen/schemas`.
 
@@ -318,7 +318,7 @@ Regenerating `gen/android`:
 - Execute: tapping a key sends `Execute` with a fresh `RequestId`; optimistic running state is cleared by
   `ExecutionFinished` or a reconnect snapshot. The final `ActionStateChanged` normally arrives before
   `ExecutionFinished`; the projection tolerates either order.
-- Reconnect: on connection loss the core retries with 250 ms → 5 s exponential backoff + jitter, re-resolving via
+- Reconnect: on connection loss the core retries with 250 ms â†’ 5 s exponential backoff + jitter, re-resolving via
   mDNS, and refreshes the snapshot on success. A fingerprint change blocks auto-connect; the user must remove the
   pairing and pair again. Android 17 permission denial blocks both mDNS and QUIC until granted.
 - Network security: QUIC/TLS 1.3 with a pinned self-signed server certificate and application-layer token; no
@@ -329,10 +329,10 @@ Regenerating `gen/android`:
 | Symptom | Check |
 |---|---|
 | No PCs listed | Same Wi-Fi, AP/client isolation off, VPN off, server running, Windows firewall allows UDP 41920 + 5353, Windows network profile is Private. On Android 17+: allow **Nearby devices**. |
-| PC listed but connect fails | Check the PC's server log / firewall; the first attempt may use a stale IP — `verify()` triggers a fresh mDNS query; wait for reconnect or tap the PC again. |
-| "Server identity changed" | The PC's certificate no longer matches the stored pin (reinstall/identity rotation or another machine). Remove the pairing in the picker (**Switch PC → Remove pairing**) and pair again only if you trust it. |
+| PC listed but connect fails | Check the PC's server log / firewall; the first attempt may use a stale IP â€” `verify()` triggers a fresh mDNS query; wait for reconnect or tap the PC again. |
+| "Server identity changed" | The PC's certificate no longer matches the stored pin (reinstall/identity rotation or another machine). Remove the pairing in the picker (**Switch PC â†’ Remove pairing**) and pair again only if you trust it. |
 | Pairing PIN rejected | PIN rotates (default 120 s), the operator must approve within the timeout (default 60 s), and attempts are rate-limited. Request a fresh PIN on the PC and retry. A fixed PIN locks for `pairing_pin_ttl_secs` after too many wrong attempts; wait and reconnect. |
-| Need to re-pair / change PIN | Tap **Switch PC → Remove pairing**, then tap the PC again and enter the current PIN. On the PC, set `pairing_pin`/`--pairing-pin` for a fixed PIN or `pairing = "disabled"`/`--pairing disabled` for open access; use `--unpair` to revoke tokens server-side. |
+| Need to re-pair / change PIN | Tap **Switch PC â†’ Remove pairing**, then tap the PC again and enter the current PIN. On the PC, set `pairing_pin`/`--pairing-pin` for a fixed PIN or `pairing = "disabled"`/`--pairing disabled` for open access; use `--unpair` to revoke tokens server-side. |
 | Pairing waits forever | Check the PC console for the approval prompt; the phone waits up to 65 s for a reply, then reports failure. Cancel and retry. A pairing-disabled server skips the prompt. |
 | `adb devices` empty | Install/point at platform-tools (on PATH); enable USB debugging; accept the RSA prompt; try another cable/port. |
 | `npx tauri android dev` can't reach the Angular dev server | Allow Node through Windows Firewall; PC and phone on the same subnet; try `--force-ip-prompt` / `--host`. |
@@ -352,21 +352,21 @@ Commands run in this workspace (Windows; setup baseline 2026-12-17, refreshed fo
 | `cargo check -p streamdeck-client` | **Finished** (no errors) |
 | `cargo run -p streamdeck-client --example export_bindings` | exported `apps/client/src/app/core/api/bindings.ts` (typed commands + 7 events) |
 | `npm install` | Angular 22 + Tauri 2.13 dependencies; Lucide icon data vendored in `tools/icon-source.json` (no React/lucide runtime) |
-| `npm run test:ci` | **63 passed / 17 files** (Vitest) |
+| `npm run test:ci` | **66 passed / 17 files** (Vitest) |
 | `npm run build` | **Angular 22 production build green**; `dist/streamdeck-angular/browser/` emitted (~306 kB initial) |
 | `npx tauri android init --ci` | **Project generated successfully**; `gen/android` created; four Android Rust targets installed; NDK r28c selected |
 | `npx tauri icon ../../assets/icon.png` | Tauri icons + Android mipmaps regenerated from `assets/icon.png` |
 | `cargo check -p streamdeck-client` after `android init` | compiled with the real `dist` |
 | `npm run android:apk:debug` (`tauri android build --debug --apk --target aarch64`) | **Succeeded** after setting `JAVA_TOOL_OPTIONS=-Djava.net.preferIPv4Stack=true` (see note below): Rust `aarch64-linux-android` build (ring, quinn, mdns-sd, Tauri), Kotlin/Gradle, packaging. Output: `gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk` (453.4 MB universal debug, arm64-v8a; build outputs are git-ignored). |
-| 16 KB page alignment | `llvm-readelf -l` on the extracted `libstreamdeck_client_lib.so` → all `LOAD` segments `Align 0x4000` (16 KB). NDK r28c. Device reports 4 KB pages. |
-| On-device install/launch | `adb install -r app-universal-debug.apk` → Success; launched on Android 17; no crash/ANR in logcat. |
-| Android 17 `ACCESS_LOCAL_NETWORK` | System prompt shown at first launch; grant enables mDNS/QUIC; revoke + Back-dismissed prompt → denied state + native Toast + UI guidance; re-grant restores discovery. |
+| 16 KB page alignment | `llvm-readelf -l` on the extracted `libstreamdeck_client_lib.so` â†’ all `LOAD` segments `Align 0x4000` (16 KB). NDK r28c. Device reports 4 KB pages. |
+| On-device install/launch | `adb install -r app-universal-debug.apk` â†’ Success; launched on Android 17; no crash/ANR in logcat. |
+| Android 17 `ACCESS_LOCAL_NETWORK` | System prompt shown at first launch; grant enables mDNS/QUIC; revoke + Back-dismissed prompt â†’ denied state + native Toast + UI guidance; re-grant restores discovery. |
 | MulticastLock | `dumpsys wifi` shows `Multicaster{streamdeck-mdns uid=10030}` in foreground; absent while backgrounded; reacquired on resume. |
 | Keep screen on | `dumpsys window windows` shows `fl=81810180` (0x80 `FLAG_KEEP_SCREEN_ON`) while foreground; with a 15 s timeout the screen stayed `Awake` after 22 s untouched; after Home + 18 s it was `Dozing`; timeout restored to 300000. See [keep-screen-on](./device-validation.md#android-keep-screen-on-2026-12-19). |
-| Phone landscape | Forced `user_rotation=1`: header stayed PC name + controls (no brand/selector), profile 5×8 reflowed to 8 columns × 5 rows, labels upright; restored `user_rotation=0`, `accelerometer_rotation=0`. Screenshot 67. |
+| Phone landscape | Forced `user_rotation=1`: header stayed PC name + controls (no brand/selector), profile 5Ã—8 reflowed to 8 columns Ã— 5 rows, labels upright; restored `user_rotation=0`, `accelerometer_rotation=0`. Screenshot 67. |
 | End-to-end on device | Two servers discovered over Wi-Fi; pairing/token reconnect; Python/PowerShell scripts; toggle/feedback; preflight + script failure; volume macros; 15/32/40 grids; profile export/import; two-server switch; reconnect after server kill; background/resume. See [device-validation.md](./device-validation.md). |
-| Pairing controls | Fixed PIN from config (246810) and CLI (`--pairing-pin 482913`); **Remove pairing** → confirm → re-pair; server `--list-paired`/`--unpair <uuid>` → restart → client token rejected → PIN screen; `--pairing disabled` → card shows **No PIN required**, connects with no PIN, switch/reconnect works. See [follow-up](./device-validation.md#follow-up-pairing-controls-2026-12-17). |
-| Real-time profile sync | Windows-added key migrated to Android (5×8, 16 keys); Android-added key appeared live on Windows; Windows-added “From Windows” key appeared live on Android; active profile switched both ways; server restart preserved the set; Chrome/CDP-driven Windows UI and PrintWindow screenshots. See [profile-sync follow-up](./device-validation.md#follow-up-profile-sync-2026-12-17). |
+| Pairing controls | Fixed PIN from config (246810) and CLI (`--pairing-pin 482913`); **Remove pairing** â†’ confirm â†’ re-pair; server `--list-paired`/`--unpair <uuid>` â†’ restart â†’ client token rejected â†’ PIN screen; `--pairing disabled` â†’ card shows **No PIN required**, connects with no PIN, switch/reconnect works. See [follow-up](./device-validation.md#follow-up-pairing-controls-2026-12-17). |
+| Real-time profile sync | Windows-added key migrated to Android (5Ã—8, 16 keys); Android-added key appeared live on Windows; Windows-added â€œFrom Windowsâ€ key appeared live on Android; active profile switched both ways; server restart preserved the set; Chrome/CDP-driven Windows UI and PrintWindow screenshots. See [profile-sync follow-up](./device-validation.md#follow-up-profile-sync-2026-12-17). |
 | Action builder + inline scripts (v3) | Windows editor created an inline Python script action, saved it, ran it from Windows and Android, and Android displayed the new key/custom action live; exported one-file bundle included custom action + source; import into Streaming Rig ran immediately; multi-action (script + wait + script) built and run; custom-action deletion and restart persistence validated. See [action-builder follow-up](./device-validation.md#follow-up-action-builder-and-inline-scripts-2026-12-17). |
 | On-key countdown (v4) | 5-second Wait before on the Mute key showed 5, 4, 3, 2, 1 in place of the icon on Windows and Android, then sent Mute. See [countdown follow-up](./device-validation.md#follow-up-on-key-countdown-2026-12-17). |
 | Folder pages (v5) | Folder key opened the full folder grid with Back fixed in cell 1 and a `1 / 40 keys` count; Back returned to the root deck; Edit folder reserved slot 1 for Back and edited keys inside; Android rendered the same full grid and Back. See [folder grid follow-up](./device-validation.md#follow-up-folder-grid-back-key-and-key-count-2026-12-18). |
@@ -404,10 +404,10 @@ Not run / not verified in this session:
   trust. Scripts run on the PC (not Android) with server-side timeouts/output caps/tree-kill. Not yet supported:
   folders/pages, press/hold/release triggers, per-key parameters, custom image icons, plugin/marketplace actions.
   Permission/role separation for authoring is future hardening.
-- **Folders (v5):** folder pages are shared profiles opened from their folder key (hidden from the root profile picker); the full grid is always shown with a client-rendered Back key fixed in the first cell and configured keys after it. At depth 2+ a fixed Home key joins in cell 2 and jumps to the root deck. Folder open/back is client-local, so clients can browse different folders. Inside a folder, tap an empty key to open the New key action grid and add a key (stored with slot 1 Back / slot 2 Home reserved); long-press a folder key to edit it. Profiles → Edit still exposes the full profile editor for layout/drag (touch works; fixed navigation cells are not drag targets); the profile editor reserves the same fixed cells. Deleting a folder action removes its page unless shared by another folder action. The deck header shows a configured-key count chip on root and folder pages. The connected PC can be renamed live from Switch PC → Rename PC (protocol v6).
+- **Folders (v5):** folder pages are shared profiles opened from their folder key (hidden from the root profile picker); the full grid is always shown with a client-rendered Back key fixed in the first cell and configured keys after it. At depth 2+ a fixed Home key joins in cell 2 and jumps to the root deck. Folder open/back is client-local, so clients can browse different folders. Inside a folder, tap an empty key to open the New key action grid and add a key (stored with slot 1 Back / slot 2 Home reserved); long-press a folder key to edit it. Profiles â†’ Edit still exposes the full profile editor for layout/drag (touch works; fixed navigation cells are not drag targets); the profile editor reserves the same fixed cells. Deleting a folder action removes its page unless shared by another folder action. The deck header shows a configured-key count chip on root and folder pages. The connected PC can be renamed live from Switch PC â†’ Rename PC (protocol v6).
 - **On-key countdowns (v4):** waits display whole seconds (`ceil(remaining_ms / 1000)`) in place of the key icon on every connected client; a reconnect mid-wait restores the remaining seconds from the snapshot.
 - **Hotkey recording needs a hardware keyboard on Android:** the Record hotkey modal listens for hardware key events
-  (`keydown`/`keyup`); on-screen keyboards do not emit them. OS-reserved combinations (Alt+Tab, Alt+F4, Win+L, …)
+  (`keydown`/`keyup`); on-screen keyboards do not emit them. OS-reserved combinations (Alt+Tab, Alt+F4, Win+L, â€¦)
   cannot be captured on any platform; use an existing template/import for those. The same recorder works with a
   physical/Bluetooth keyboard on the phone and in the Windows client.
 - The native permission denial is surfaced via a **Toast + logs + UI hints**; the WebView cannot read the native
@@ -428,13 +428,14 @@ Not run / not verified in this session:
   does not automatically re-send an `Execute` after a timeout/reconnect; the reconnect snapshot re-syncs state and
   any late `ExecutionFinished` is still honored. Add explicit retry/queueing if the server's dedupe cache should be
   exercised on device.
-- The live client↔server flow was validated on the S25 Ultra, but there is still no automated mock-transport
+- The live clientâ†”server flow was validated on the S25 Ultra, but there is still no automated mock-transport
   integration test for the supervisor's full pairing/session loop; its pure/disconnected paths are unit-tested.
 - Observed on device (none blocking; see [device-validation.md](./device-validation.md#issues--minor-observations)):
   force-stopping the app makes the server log a cosmetic `ProtocolError` close; abrupt server loss is detected
-  after the QUIC idle window (~20 s); the client name defaults to “Android Phone”; profile summaries count
-  placeholders as “bound keys”; SAF may report `0 octets` metadata for a freshly saved export while the file is
+  after the QUIC idle window (~20 s); the client name defaults to â€œAndroid Phoneâ€; profile summaries count
+  placeholders as â€œbound keysâ€; SAF may report `0 octets` metadata for a freshly saved export while the file is
   complete and importable.
 - `starter_profiles.json` is a copy of the root `config/profiles/starter.json` (embedded so first launch works
   offline); it now contains empty 15/32/40 layout presets with no demo keys. If the root starter bundle changes,
   update the copy to keep first-launch decks in sync.
+
