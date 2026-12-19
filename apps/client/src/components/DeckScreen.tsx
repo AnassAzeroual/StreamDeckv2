@@ -18,7 +18,6 @@ import type {
 } from "../bindings";
 import { Banner } from "./ui";
 import { Icon } from "../icons";
-import { folderProfileIds } from "../folders";
 
 const UNAVAILABLE_LABEL: Record<string, string> = {
   offline: "Offline",
@@ -312,7 +311,6 @@ export interface DeckScreenProps {
   onBack: () => void;
   onHome: () => void;
   onExecute: (actionId: string) => void;
-  onActivateProfile: (profileId: string) => void;
   onOpenServers: () => void;
   onOpenProfiles: () => void;
   onNewKey: (slot: number) => void;
@@ -327,7 +325,6 @@ export function DeckScreen({
   onBack,
   onHome,
   onExecute,
-  onActivateProfile,
   onOpenServers,
   onOpenProfiles,
   onNewKey,
@@ -342,10 +339,7 @@ export function DeckScreen({
     connection.serverName ??
     snapshot.servers.find((server) => server.id === connection.serverId)?.name ??
     "StreamDeck";
-  const activeProfile = snapshot.activeProfileId ?? deck?.profileId ?? "";
   const hasDeck = deck !== null;
-  const folderIds = folderProfileIds(snapshot.customActions);
-  const rootProfiles = snapshot.profiles.filter((profile) => !folderIds.has(profile.id));
   const folderId = folderPath.length > 0 ? folderPath[folderPath.length - 1] : null;
   const folderProfile = folderId
     ? snapshot.profiles.find((profile) => profile.id === folderId)
@@ -360,12 +354,6 @@ export function DeckScreen({
   const folderDeck = folderDeckRaw
     ? folderDisplayDeck(folderDeckRaw, reservedFolderSlots)
     : undefined;
-  const folderSlots = folderProfile
-    ? folderProfile.layout.columns * folderProfile.layout.rows
-    : 0;
-  const rootSlots = deck ? deck.layout.columns * deck.layout.rows : 0;
-  const keyCount = folderId ? (folderDeckRaw?.keys.length ?? 0) : (deck?.keys.length ?? 0);
-  const totalSlots = folderId ? folderSlots : rootSlots;
 
   return (
     <div className="deck-screen">
@@ -385,48 +373,15 @@ export function DeckScreen({
               </span>
             ) : null}
           </div>
-          <div className="deck-profile-row">
-            {folderId ? (
+          {folderId ? (
+            <div className="deck-profile-row">
               <div className="folder-nav">
                 <span className="folder-title" data-testid="folder-title">
                   {folderProfile?.name ?? "Folder"}
                 </span>
               </div>
-            ) : (
-              <>
-                <label className="sr-only" htmlFor="deck-profile-select">
-                  Active profile
-                </label>
-                <select
-                  id="deck-profile-select"
-                  className="profile-select"
-                  value={activeProfile}
-                  onChange={(event) => onActivateProfile(event.target.value)}
-                  disabled={rootProfiles.length === 0}
-                  aria-label="Active profile"
-                >
-                  {rootProfiles.map((profile) => (
-                    <option key={profile.id} value={profile.id}>
-                      {profile.name} · {profile.layout.columns}×{profile.layout.rows}
-                    </option>
-                  ))}
-                </select>
-              </>
-            )}
-            {totalSlots > 0 ? (
-              <span
-                className="chip chip-keys"
-                data-testid="key-count"
-                title={
-                  folderId
-                    ? `${keyCount} configured key${keyCount === 1 ? "" : "s"} in this folder; Back is always the first grid key${folderDepth > 1 ? " and Home is the second" : ""}.`
-                    : `${keyCount} configured key${keyCount === 1 ? "" : "s"} of ${totalSlots} grid slots.`
-                }
-              >
-                {keyCount} / {totalSlots} keys
-              </span>
-            ) : null}
-          </div>
+            </div>
+          ) : null}
         </div>
         <nav className="deck-actions" aria-label="Deck controls">
           <button

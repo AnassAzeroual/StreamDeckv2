@@ -301,7 +301,6 @@ export default function App() {
           onBack={() => setFolderPath((prev) => prev.slice(0, -1))}
           onHome={() => setFolderPath([])}
           onExecute={handleKeyExecute}
-          onActivateProfile={activateProfileAction}
           onOpenServers={() => setServerSheet(true)}
           onOpenProfiles={() => setProfilesOpen(true)}
           onNewKey={(slot) => {
