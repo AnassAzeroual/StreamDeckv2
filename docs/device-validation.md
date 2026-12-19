@@ -1287,19 +1287,20 @@ open the edit page for that key in the same new interface.
     `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\StreamDeckServer`
     with UninstallString `"…\streamdeck-server.exe" --uninstall`.
   - Latest reinstall at 15:51:25 ran from the repo while the installed server was running: the old PID 26152 was stopped, the new build was copied, and PID 27204 started with the same config/data (upgrade path verified).
-  - **Windows client** PID **26100** (`target\release\streamdeck-client.exe`,
-    final build with the aligned desktop header and full-width mobile profile
-    row; launched clean — no CDP; connected to the installed server at
-    17:09:00). Earlier sessions validated the picker, reconnect after server
-    restarts/upgrades and the pre-fix header; CDP is closed.
-  - Android: final v0.1.0 release APK (`SHA-256 c89262f5…ecbe`) installed on the
+  - **Windows client** PID **23000** (`target\release\streamdeck-client.exe`,
+    final build: aligned desktop header, full-width mobile profile row, controls
+    in their own top row; launched clean — no CDP; connected to the installed
+    server at 17:22:00). Earlier sessions validated the picker, reconnect after
+    server restarts/upgrades and the pre-fix header; CDP is closed.
+  - Android: final v0.1.0 release APK (`SHA-256 8b51cced…22d3`) installed on the
     S25 Ultra, connected to **anass PC** (Android session authenticated
-    17:05:27); aligned mobile header verified on device (screenshot 66) and
-    **keep-screen-on** validated (15 s timeout, awake after 22 s; normal timeout
-    resumed after Home). App left foreground (Awake, `fl=81810180`);
-    `screen_off_timeout` restored to 300000, `svc power stayon` false, lock
-    screen enabled. Wireless debugging at `192.168.1.52:35465` at handoff (the
-    phone moved IP during testing; reconnected via adb mDNS).
+    17:18:59); non-overlapping mobile header verified on device (screenshot 66)
+    and **keep-screen-on** validated (15 s timeout, awake after 22 s on the
+    keep-screen build; normal timeout resumed after Home). App left foreground
+    (Awake, `fl=81810180`); `screen_off_timeout` restored to 300000,
+    `svc power stayon` false, lock screen enabled. Wireless debugging at
+    `192.168.1.52:35465` at handoff (the phone moved IP during testing;
+    reconnected via adb mDNS).
   - **Starting/stopping:** Start Menu search **StreamDeck Server**, or sign out
     and back in (Startup shortcut). Stop with `Stop-Process -Name
     streamdeck-server` (or close its console). Uninstall via **Installed apps →
@@ -1380,9 +1381,12 @@ unchanged):**
 - The header `.profile-select` uses auto width (capped at 280 px),
   `.deck-server-name` is capped at 220 px with ellipsis, the profile row gets an
   8 px gap and the key chip never shrinks.
-- ≤760px: compact two-row header — PC row (with the action icons in the
-  top-right corner) above a **full-width** profile selector + key count, brand
-  hidden at ≤560px. The full `Name · C×R` label is visible instead of truncated.
+- ≤760px: compact two-row header — the PC row reserves the full height of
+  the top-right action buttons, and a **full-width** profile selector + key count
+  sits below it; brand hidden at ≤560px. The full `Name · C×R` label is visible
+  instead of truncated, and the controls cannot overlap it. (`e53567f` fixed an
+  intermediate attempt where the absolutely-positioned icons overlapped the
+  selector; the top row now has `min-height: 40/42px`.)
 - All existing controls, aria-labels and state handling are untouched.
 
 **Validation:**
@@ -1390,16 +1394,16 @@ unchanged):**
 - WebView2 at 960×720: header rect `0,0 960×62`; brand y13 h38, header-main y16
   h32, actions y11 h42 — all centred at y=32. Server row x62; profile select
   x153 (132 px wide); key chip x293; actions x765–948. After: screenshot 64.
-- Mobile emulation at 412×900: header 72.7 px; server row on top; profile select
-  x8 **313×32** (full label), key chip x327 77×23, actions x249 y8 155×40
-  (brand hidden). After: screenshot 65.
-- Windows client rebuilt and relaunched clean (PID 26100, connected 17:09:00);
+- Mobile emulation at 412×900: header **88 px**; PC row + actions at y6 (actions
+  x249 155×40, bottom 46), profile select y48 **313×32** (full label, 2 px clear of
+  the actions), key chip x327 77×23; brand hidden. After: screenshot 65.
+- Windows client rebuilt and relaunched clean (PID 23000, connected 17:22:00);
   desktop header verified live against the installed **anass PC** server; no
   functional/JS changes, frontend build and Tauri release build green.
 - Android release APK rebuilt from the same frontend, signed and installed over
   the previous build on the S25 Ultra; connected to **anass PC** (session
-  authenticated 17:05:27); the full `Devtips PC · 5×8` profile label, key chip
-  and top-right controls render correctly on device (screenshot 66).
+  authenticated 17:18:59); the full `Devtips PC · 5×8` profile label, key chip
+  and top-right controls render with clear spacing on device (screenshot 66).
 
 ![Header after the alignment fix — desktop](assets/validation/64-header-after-desktop.png)
 
@@ -1429,12 +1433,12 @@ the generated copy):**
 
 | Check | Result |
 |---|---|
-| Installed APK | Rebuilt release APK (`SHA-256 c89262f5…ecbe`) installed with `adb install -r`; app connected to **anass PC** (Android session authenticated 17:05:27). |
+| Installed APK | Final release APK (`SHA-256 8b51cced…22d3`) installed with `adb install -r`; app connected to **anass PC** (Android session authenticated 17:18:59). |
 | Window flag | `dumpsys window windows` for `MainActivity`: `fl=81810180` — bit `0x80` = `FLAG_KEEP_SCREEN_ON` set. |
 | Screen stays on beyond timeout | Set `settings put system screen_off_timeout 15000` (15 s), `svc power stayon false` (no global stay-awake), app foreground, waited **22 s untouched**: `mWakefulness=Awake`, `mStayOn=false`, `mHoldingDisplaySuspendBlocker=true`; focus stayed `MainActivity` and screenshot captured the live deck. |
 | Flag scoped to the app | Pressed Home: launcher focused; waited 18 s with the same 15 s timeout → `mWakefulness=Dozing` (normal timeout resumed), confirming the flag is not left on after leaving the app. |
 | Restore | `screen_off_timeout` restored to **300000**; `svc power stayon false`; `locksettings get-disabled` = **false**; app relaunched foreground. |
-| Final build | The mobile-header refinement (CSS only) was rebuilt and reinstalled afterwards; the flag was re-verified (`fl=81810180`) and a second 22 s / 15 s test again reported `mWakefulness=Awake`; timeout restored to 300000. |
+| Final build | Two further CSS-only mobile-header rebuilds were installed afterwards; on the final APK the flag was re-verified (`fl=81810180`), `mWakefulness=Awake`, `screen_off_timeout=300000`, lock screen enabled. |
 
 ![Android header and live deck with keep-screen-on](assets/validation/66-android-header-after.jpg)
 
@@ -1446,13 +1450,13 @@ download).
 
 | Asset | Size | Notes |
 |---|---|---|
-| `StreamDeck-0.1.0-windows-x64-client.exe` | 15.5 MB | Windows desktop client (unsigned; SmartScreen → More info → Run anyway); **final 2026-12-19 build** with the aligned header and full-width mobile profile row (`SHA-256 19495408…9fe2`). |
+| `StreamDeck-0.1.0-windows-x64-client.exe` | 15.5 MB | Windows desktop client (unsigned; SmartScreen → More info → Run anyway); **final 2026-12-19 build** with aligned header and non-overlapping mobile layout (`SHA-256 343df50a…d50b`). |
 | `StreamDeck-Server-0.1.0-windows-x64.exe` | 8.2 MB | Windows PC server (unsigned), **refreshed 2026-12-19** with `--install`/`--uninstall` auto-start support. |
 | `Install-StreamDeck-Server.cmd` | 661 B | Double-click helper: finds the server exe next to it, runs `--install`, starts the server. |
-| `StreamDeck-0.1.0-android.apk` | 11.5 MB | arm64-v8a **release-optimized** APK built with `npm run android:apk`, zipaligned, signed with the Android debug key (v2+v3 signature) for sideloading; **final 2026-12-19 build** with the aligned header, full-width mobile profile label and **keep-screen-on** (`SHA-256 c89262f5…ecbe`; installed and validated on the S25 Ultra). |
-| `StreamDeck-0.1.0-macos-universal.dmg` | 9.1 MB | Universal (Apple Silicon + Intel) DMG built by the `.github/workflows/release-macos.yml` workflow; final 2026-12-19 rebuild from `main` (aligned header + mobile layout) by run 50515449971. Unsigned/ad-hoc; runtime not device-validated. |
+| `StreamDeck-0.1.0-android.apk` | 11.5 MB | arm64-v8a **release-optimized** APK built with `npm run android:apk`, zipaligned, signed with the Android debug key (v2+v3 signature) for sideloading; **final 2026-12-19 build** with aligned header, full-width mobile profile label, non-overlapping controls and **keep-screen-on** (`SHA-256 8b51cced…22d3`; installed and validated on the S25 Ultra). |
+| `StreamDeck-0.1.0-macos-universal.dmg` | 9.1 MB | Universal (Apple Silicon + Intel) DMG built by the `.github/workflows/release-macos.yml` workflow; final 2026-12-19 rebuild from `main` (aligned header + non-overlapping mobile layout) by run 50516224484. Unsigned/ad-hoc; runtime not device-validated. |
 | `SHA256SUMS.txt` | 407 B | SHA-256 for the Windows client/server, Android APK and install helper. |
-| `StreamDeck-0.1.0-macos-universal.dmg.sha256` | 91 B | SHA-256 for the macOS DMG (`853bb373…b8a4`). |
+| `StreamDeck-0.1.0-macos-universal.dmg.sha256` | 91 B | SHA-256 for the macOS DMG (`74a96adc…ccbb`). |
 
 Android APK verified:
 - `aapt2 dump badging`: `com.streamdeck.client`, versionName `0.1.0`, minSdk
@@ -1469,9 +1473,9 @@ Android APK verified:
 `SHA256SUMS.txt` contents:
 
 ```
-19495408dbca5140a308d9a9b9e0fd9c3fe398596463e5da6a1fb2d1fa969fe2  StreamDeck-0.1.0-windows-x64-client.exe
+343df50a769f85eacd612793ca84c8dc15caba8bf162c48ea7d55dbf4e4dd50b  StreamDeck-0.1.0-windows-x64-client.exe
 0d6462e1000841d5c34dc9b35fdd8efe99046328762012ef24a3c3d01316e68e  StreamDeck-Server-0.1.0-windows-x64.exe
-c89262f5c64e86aba92780c4db9858b857d1b117af28d89e5b9b586271e2ecbe  StreamDeck-0.1.0-android.apk
+8b51cced21196add9d63637e05acedbb05ebbe13351e70ebe8cf7214b51622d3  StreamDeck-0.1.0-android.apk
 4ab38d19650344ecc4dfc9dc75bd6a60776d9aab81e4f4c360f3e52cabbdf1b6  Install-StreamDeck-Server.cmd
 ```
 
@@ -1479,14 +1483,14 @@ c89262f5c64e86aba92780c4db9858b857d1b117af28d89e5b9b586271e2ecbe  StreamDeck-0.1
 macOS artifact is produced by the committed `release-macos.yml` GitHub Actions
 workflow (manual `workflow_dispatch` with the release tag; universal
 `aarch64` + `x86_64`, DMG, checksum, uploads to the release). It was rebuilt
-from `main` with the final aligned header/mobile layout by run
-[50515449971](https://github.com/AnassAzeroual/StreamDeckv2/actions/runs/50515449971)
+from `main` with the final non-overlapping header/mobile layout by run
+[50516224484](https://github.com/AnassAzeroual/StreamDeckv2/actions/runs/50516224484)
 (success), replacing the DMG and `.dmg.sha256`.
-Checksum: `853bb3739a19afa72c4a36d1cdf581a78761a4ca9ca16b9ac8b37497ee42b8a4`.
+Checksum: `74a96adc1aef0c69d886742ebc52de24f368978c2277751deb3a1be9ecd9ccbb`.
 The DMG is unsigned/ad-hoc and was **not runtime-tested on a Mac**; Linux has no
 prebuilt artifact (build from source).
 
-**Release update 2026-12-19:** the server exe and new `Install-StreamDeck-Server.cmd` helper were replaced/added on v0.1.0 (the tag `v0.1.0` source predates `--install`; the install code is on `main`). The Windows client and Android APK were refreshed with the aligned header, full-width mobile profile label and Android keep-screen-on; the macOS DMG was rebuilt from `main` by run 50515449971. All assets remain protocol v6 compatible.
+**Release update 2026-12-19:** the server exe and new `Install-StreamDeck-Server.cmd` helper were replaced/added on v0.1.0 (the tag `v0.1.0` source predates `--install`; the install code is on `main`). The Windows client and Android APK were refreshed with the aligned header, non-overlapping full-width mobile profile row and Android keep-screen-on; the macOS DMG was rebuilt from `main` by run 50516224484. All assets remain protocol v6 compatible.
 
 **Release notes / limitations:** both Windows binaries are unsigned; the
 Android APK is debug-key signed and arm64-only; the macOS DMG is unsigned/ad-hoc
