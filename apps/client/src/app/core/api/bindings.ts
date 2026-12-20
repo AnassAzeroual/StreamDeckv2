@@ -19,14 +19,6 @@ export const commands = {
 	getApplicationIcons: (options?: InvokeOptions) => typedError<ApplicationIconDto[], IpcError>(__TAURI_INVOKE("get_application_icons", undefined, options)),
 	/** Return the discovery server list. */
 	getServers: (options?: InvokeOptions) => typedError<ServerListDto_Serialize, IpcError>(__TAURI_INVOKE("get_servers", undefined, options)),
-	/**
-	 * Store (or clear) the password used by a Windows account switch key.
-	 * 
-	 * The server hands the password to its SYSTEM switch helper; it is never
-	 * included in snapshots, profiles, exports, or logs. An empty password clears
-	 * the stored credential.
-	 */
-	setUserCredential: (username: string, password: string, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("set_user_credential", { username, password }, options)),
 	/** Return connection status and pairing state. */
 	getConnectionStatus: (options?: InvokeOptions) => typedError<ConnectionStatusDto_Serialize, IpcError>(__TAURI_INVOKE("get_connection_status", undefined, options)),
 	/** Select/connect/switch to a discovered server by ID. */
@@ -243,7 +235,7 @@ export type AppSnapshotDto_Deserialize = {
 	/**  OS-level actions advertised by the connected PC (shutdown, sleep, ...). */
 	systemActions: SystemActionDto_Deserialize[],
 	/**  Local user accounts advertised by the connected PC (switch keys). */
-	userAccounts: UserAccountDto_Deserialize[],
+	userAccounts: UserAccountDto[],
 	/**  Profile summaries. */
 	profiles: ProfileSummaryDto[],
 	/**  App-authored actions (inline scripts and typed steps). */
@@ -281,7 +273,7 @@ export type AppSnapshotDto_Serialize = {
 	/**  OS-level actions advertised by the connected PC (shutdown, sleep, ...). */
 	systemActions: SystemActionDto_Serialize[],
 	/**  Local user accounts advertised by the connected PC (switch keys). */
-	userAccounts: UserAccountDto_Serialize[],
+	userAccounts: UserAccountDto[],
 	/**  Profile summaries. */
 	profiles: ProfileSummaryDto[],
 	/**  App-authored actions (inline scripts and typed steps). */
@@ -1259,31 +1251,14 @@ export type UnavailableReasonDto =
 /**  Label-only placeholder tile. */
 "placeholder";
 
-/**  One local OS user account advertised by the connected PC (switch keys). */
-export type UserAccountDto = UserAccountDto_Serialize | UserAccountDto_Deserialize;
-
-/**  One local OS user account advertised by the connected PC (switch keys). */
-export type UserAccountDto_Deserialize = {
+/**  One signed-in local OS user account advertised by the connected PC. */
+export type UserAccountDto = {
 	/**  Account name. */
 	name: string,
-	/**  Whether the account has a signed-in session. */
-	signedIn: boolean,
-	/**  Session ID when signed in. */
-	sessionId?: number | null,
-	/**  Session state when signed in. */
-	sessionState?: string | null,
-};
-
-/**  One local OS user account advertised by the connected PC (switch keys). */
-export type UserAccountDto_Serialize = {
-	/**  Account name. */
-	name: string,
-	/**  Whether the account has a signed-in session. */
-	signedIn: boolean,
-	/**  Session ID when signed in. */
-	sessionId: number | null,
-	/**  Session state when signed in. */
-	sessionState: string | null,
+	/**  Session ID used to switch to this account's signed-in session. */
+	sessionId: number,
+	/**  Session state (`Active`, `Disc`, ...). */
+	sessionState: string,
 };
 
 /* Tauri Specta runtime */

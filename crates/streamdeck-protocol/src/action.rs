@@ -188,24 +188,19 @@ pub struct SystemActionDescriptor {
 /// Maximum local user accounts a server may advertise in one `HelloAccepted`.
 pub const MAX_USER_ACCOUNTS: usize = 32;
 
-/// One local OS user account offered by the connected PC for switch keys.
+/// One local OS user account with a signed-in session offered for switch keys.
 ///
-/// Additive to `HelloAccepted` (optional/defaulted field). Passwords are never
-/// sent here; a credential is stored separately on the server via
-/// `SetUserCredential` and referenced only by account name from key actions.
+/// Additive to `HelloAccepted` (optional/defaulted field). Only accounts that
+/// are already signed in are advertised; switching uses the Windows helper's
+/// `tscon` session switch. No password or credential is ever sent or stored.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UserAccountDescriptor {
     /// Account name (e.g. `devtips`, `KOCO`).
     pub name: String,
-    /// Whether the account currently has a signed-in Windows session.
-    #[serde(default)]
-    pub signed_in: bool,
-    /// Session ID when signed in.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub session_id: Option<u32>,
-    /// Session state when signed in (e.g. `Active`, `Disc`).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub session_state: Option<String>,
+    /// Session ID used to switch to this account's signed-in session.
+    pub session_id: u32,
+    /// Session state (e.g. `Active`, `Disc`).
+    pub session_state: String,
 }
 
 /// One action's active wait/countdown at snapshot time (v4).

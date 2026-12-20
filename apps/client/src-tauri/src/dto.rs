@@ -722,18 +722,16 @@ pub struct SystemActionDto {
     pub args: Vec<String>,
 }
 
-/// One local OS user account advertised by the connected PC (switch keys).
+/// One signed-in local OS user account advertised by the connected PC.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct UserAccountDto {
     /// Account name.
     pub name: String,
-    /// Whether the account has a signed-in session.
-    pub signed_in: bool,
-    /// Session ID when signed in.
-    pub session_id: Option<u32>,
-    /// Session state when signed in.
-    pub session_state: Option<String>,
+    /// Session ID used to switch to this account's signed-in session.
+    pub session_id: u32,
+    /// Session state (`Active`, `Disc`, ...).
+    pub session_state: String,
 }
 
 /// Full app snapshot (the single source of truth for the UI on mount/refresh).
@@ -1588,7 +1586,6 @@ pub fn app_snapshot_dto(snapshot: &CoreSnapshot) -> AppSnapshotDto {
             .iter()
             .map(|account| UserAccountDto {
                 name: account.name.clone(),
-                signed_in: account.signed_in,
                 session_id: account.session_id,
                 session_state: account.session_state.clone(),
             })

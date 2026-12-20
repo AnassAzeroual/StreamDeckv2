@@ -247,20 +247,34 @@ export function createSystemActionTemplate(action: SystemActionDto): CustomActio
 /** PowerShell helper request script installed on the Windows server. */
 export const USER_SWITCH_HELPER = 'C:\\ProgramData\\StreamDeckSwitch\\request.ps1';
 
+/** Shared PowerShell launch arguments for the switch helper. */
+function userSwitchArgs(action: string, user?: string): string[] {
+  const args = [
+    '-NoProfile',
+    '-NonInteractive',
+    '-WindowStyle',
+    'Hidden',
+    '-ExecutionPolicy',
+    'Bypass',
+    '-File',
+    USER_SWITCH_HELPER,
+    '-Action',
+    action,
+  ];
+  if (user) args.push('-User', user);
+  return args;
+}
+
 /**
- * Build a switch key for a local Windows account. Signed-in accounts use the
- * password-less session switch; offline accounts use auto-login with the
- * password saved separately on the server (never in the action/profile).
+ * Build a switch key for an account that is already signed in to Windows.
+ * Switching uses `tscon` between signed-in sessions; no password is involved.
  */
 export function createUserActionTemplate(account: UserAccountDto): CustomAction {
-  const mode = account.signedIn ? 'switch_session' : 'auto_login';
   const name = account.name.trim().slice(0, 48) || 'User';
   return {
     id: newCustomActionId(),
-    name: `${account.signedIn ? 'Switch to' : 'Sign in as'} ${name}`.slice(0, 48),
-    description: account.signedIn
-      ? `Switch to ${name}'s signed-in session without signing out`
-      : `Sign in as ${name} (signs out the current session)`,
+    name: `Switch to ${name}`.slice(0, 48),
+    description: `Switch to ${name}'s signed-in session without signing out`,
     icon: 'unlock',
     color: null,
     feedback: 'momentary',
@@ -270,20 +284,32 @@ export function createUserActionTemplate(account: UserAccountDto): CustomAction 
       {
         type: 'launch',
         target: 'powershell.exe',
-        args: [
-          '-NoProfile',
-          '-NonInteractive',
-          '-WindowStyle',
-          'Hidden',
-          '-ExecutionPolicy',
-          'Bypass',
-          '-File',
-          USER_SWITCH_HELPER,
-          '-Action',
-          mode,
-          '-User',
-          name,
-        ],
+        args: userSwitchArgs('switch_session', name),
+        delayMs: 0,
+      },
+    ],
+  };
+}
+
+/**
+ * Build the one-key toggle: switches to the other signed-in Windows account,
+ * whichever account is currently on the console, and back on the next press.
+ */
+export function createUserToggleTemplate(): CustomAction {
+  return {
+    id: newCustomActionId(),
+    name: 'Switch user',
+    description: 'Switch to the other signed-in account while both are signed in',
+    icon: 'unlock',
+    color: null,
+    feedback: 'momentary',
+    initialActive: false,
+    concurrency: 'drop',
+    steps: [
+      {
+        type: 'launch',
+        target: 'powershell.exe',
+        args: userSwitchArgs('toggle_session'),
         delayMs: 0,
       },
     ],

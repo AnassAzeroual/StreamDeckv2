@@ -390,7 +390,6 @@ async fn run_handshake(
             ClientRequest::Execute { .. }
             | ClientRequest::Ping { .. }
             | ClientRequest::RenameServer { .. }
-            | ClientRequest::SetUserCredential { .. }
             | ClientRequest::ProfileSave { .. }
             | ClientRequest::ProfileDelete { .. }
             | ClientRequest::ProfileActivate { .. }
@@ -911,27 +910,6 @@ async fn control_loop(
                 nonce,
                 server_time_ms: TimestampMs::now(),
             },
-            ClientRequest::SetUserCredential { username, password } => {
-                let outcome = tokio::task::spawn_blocking(move || {
-                    crate::sessions::store_credential(&username, &password)
-                })
-                .await;
-                match outcome {
-                    Ok(Ok(())) => ServerReply::UserCredentialAccepted {},
-                    Ok(Err(message)) => ServerReply::Error {
-                        error: RpcError::new(ErrorCode::InvalidRequest, message),
-                    },
-                    Err(error) => {
-                        tracing::warn!(%error, "credential storage task failed");
-                        ServerReply::Error {
-                            error: RpcError::new(
-                                ErrorCode::Internal,
-                                "credential storage task failed",
-                            ),
-                        }
-                    }
-                }
-            }
             ClientRequest::RenameServer { name } => {
                 let before = ctx.identity.info().name;
                 match ctx.identity.rename_async(name).await {

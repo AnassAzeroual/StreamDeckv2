@@ -46,6 +46,7 @@ import {
   createSystemActionTemplate,
   createTemplate,
   createUserActionTemplate,
+  createUserToggleTemplate,
   emptyKey,
   type CreateKind,
 } from './action-model';
@@ -180,8 +181,6 @@ export class ProfileEditorPage {
   protected readonly applications = this.store.applications;
   protected readonly systemActions = this.store.systemActions;
   protected readonly userAccounts = this.store.userAccounts;
-  /** Per-account password inputs in the chooser; never stored in the profile. */
-  protected readonly accountPasswords = signal<Record<string, string>>({});
 
   protected readonly isFolderPage = computed(() =>
     folderProfileIds(this.store.customActions()).has(this.profileId()),
@@ -444,11 +443,10 @@ export class ProfileEditorPage {
       if (wanted !== this.selectedSlot()) this.selectedSlot.set(wanted);
     });
 
-    // A fresh chooser starts with the full app list and no leftover passwords.
+    // A fresh chooser starts with the full app list.
     effect(() => {
       if (this.effectiveKeyMode() !== 'chooser') {
         this.appSearch.set('');
-        if (Object.keys(this.accountPasswords()).length > 0) this.accountPasswords.set({});
       }
     });
   }
@@ -646,49 +644,47 @@ export class ProfileEditorPage {
     this.error.set(null);
   }
 
-  protected onAccountPassword(name: string, event: Event): void {
-    const value = (event.target as HTMLInputElement).value;
-    this.accountPasswords.update((current) => ({ ...current, [name]: value }));
-  }
-
   /**
-   * Create a switch key for a local account. If a password was entered (or the
-   * account is offline), save it through the helper first; signed-in accounts
-   * with an empty password use the password-less session switch.
+   * Create a password-less session-switch key for an account that is already
+   * signed in to Windows. Switching never signs out the current user.
    */
-  protected async useUserAccount(account: UserAccountDto): Promise<void> {
+  protected useUserAccount(account: UserAccountDto): void {
     if (this.busy() || !this.catalog()) {
       if (!this.catalog()) this.error.set('Connect to a PC to create account actions.');
       return;
     }
-    const password = this.accountPasswords()[account.name] ?? '';
-    this.busy.set(true);
+    const slot = this.effectiveFocusSlot();
+    const template = createUserActionTemplate(account);
+    this.addDraftAction(template);
+    this.putKey(slot, {
+      slot,
+      actionId: template.id,
+      label: null,
+      icon: null,
+      color: null,
+    });
+    this.setKeyEditorMode('edit');
     this.error.set(null);
-    try {
-      if (!account.signedIn || password.length > 0) {
-        await this.api.setUserCredential(account.name, password);
-      }
-      const slot = this.effectiveFocusSlot();
-      const template = createUserActionTemplate(account);
-      this.addDraftAction(template);
-      this.putKey(slot, {
-        slot,
-        actionId: template.id,
-        label: null,
-        icon: null,
-        color: null,
-      });
-      this.accountPasswords.update((current) => {
-        const next = { ...current };
-        delete next[account.name];
-        return next;
-      });
-      this.setKeyEditorMode('edit');
-    } catch (error) {
-      this.error.set(errorMessage(error));
-    } finally {
-      this.busy.set(false);
+  }
+
+  /** Create a one-key toggle that switches to the other signed-in account. */
+  protected useUserToggle(): void {
+    if (this.busy() || !this.catalog()) {
+      if (!this.catalog()) this.error.set('Connect to a PC to create account actions.');
+      return;
     }
+    const slot = this.effectiveFocusSlot();
+    const template = createUserToggleTemplate();
+    this.addDraftAction(template);
+    this.putKey(slot, {
+      slot,
+      actionId: template.id,
+      label: null,
+      icon: null,
+      color: null,
+    });
+    this.setKeyEditorMode('edit');
+    this.error.set(null);
   }
 
   /** Create a Launch action from an OS-level descriptor sent by the server. */

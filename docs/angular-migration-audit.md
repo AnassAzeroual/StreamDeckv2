@@ -853,6 +853,51 @@ shortcuts; the Tauri client had only ever run from `target\release`. Fixed:
   `target/release-prep-v0.2.0.patch`; release work is paused pending the user's
   go-ahead.
 
+### Auto-login removed entirely — signed-in switching only (2026-12-20)
+
+Per the user's decision after the incident, password auto-login was removed from
+the whole stack, not just the fallback:
+
+- **Helper:** `switch-worker.ps1` now handles only `list_sessions`,
+  `switch_session` and `toggle_session`; credential storage, `set_credential`,
+  `auto_login`, `Invoke-AutoLogin`, Winlogon writes and autologon state cleanup
+  are gone. `switch-request.ps1` validates only `switch_session`, `toggle_session`
+  and `list_sessions`. The elevated installer removes legacy `credentials.json` and
+  `autologin.pending.json` and clears a pending Winlogon autologon if present.
+  Reinstalled 01:29:47; `C:\ProgramData\StreamDeckSwitch\credentials.json` is
+  gone and `AutoAdminLogon=0`, `ForceAutoLogon=0`.
+- **Protocol:** `SetUserCredential` and `UserCredentialAccepted` were removed;
+  `UserAccountDescriptor` is now `{ name, session_id, session_state }` for
+  signed-in accounts only (no `signed_in`/offline shape, no credentials).
+  `hello_accepted.user_accounts` is still additive/optional; protocol stays v6.
+- **Server:** `sessions.rs` lists only accounts with a current `qwinsta` session
+  (no `Get-LocalUser`, no `store_credential`); `SetUserCredential` handler
+  removed. Sessions remain resolved by `tscon`; missing target = error only.
+- **Client/core/Tauri:** removed `set_user_credential` command, client-core
+  `SessionCommand`/`set_user_credential`, and the credential API binding
+  (bindings regenerated; 25 commands). Angular **User accounts** now shows only
+  signed-in accounts with **Switch**, plus **Use toggle** when two or more are
+  signed in; password inputs, Sign-in buttons, `auto_login` templates and the
+  old notes are gone. `createUserToggleTemplate` / `useUserToggle` added.
+  Tests updated: Angular 75, protocol 48, server 54, client-core 37.
+- **Windows build/reinstall:** helper reinstalled 01:29; server rebuilt and
+  restarted 01:30 (`streamdeck-server 0.1.0`); Windows client rebuilt
+  (Angular + Tauri/NSIS) and installed at
+  `%LOCALAPPDATA%\StreamDeck\Client\streamdeck-client.exe` 01:33; verified in
+  the running UI that **User accounts** lists devtips (Signed in · Active) and
+  KOCO (Signed in · Disc), has no password fields, offers **Use toggle**, and
+  that switch/toggle drafts produce `switch_session -User KOCO` /
+  `toggle_session` actions with no RPC; drafts were discarded, keys unchanged.
+- **Android:** rebuilt/signed without the password UI at
+  `target/android-signedin.apk`; no ADB device was attached during this pass, so
+  it was not installed on the phone.
+- **No switching was tested from automation.** Current sessions at check:
+  devtips Active (session 2), KOCO signed in/Disconnected (session 3).
+  After a reboot/sign-out the second account must be signed in manually once;
+  there is no Windows autologon.
+- **Release:** still paused. Nothing pushed, tagged, or published; the v0.2.0
+  prep patch remains at `target/release-prep-v0.2.0.patch`.
+
 ## 7. Goal
 
 A persisted session goal drives this migration: replace every React page and

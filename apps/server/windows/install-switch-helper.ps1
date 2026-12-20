@@ -21,6 +21,22 @@ New-Item -ItemType Directory -Path $dir -Force | Out-Null
 Copy-Item -LiteralPath (Join-Path $source 'switch-worker.ps1') -Destination (Join-Path $dir 'worker.ps1') -Force
 Copy-Item -LiteralPath (Join-Path $source 'switch-request.ps1') -Destination (Join-Path $dir 'request.ps1') -Force
 
+# The password auto-login feature was removed in 2026-12-20. Clean up its
+# legacy files and, if a one-shot autologon was still pending, clear the
+# Winlogon values so Windows cannot log the target account in automatically.
+$pendingAutoLogin = Join-Path $dir 'autologin.pending.json'
+if (Test-Path -LiteralPath $pendingAutoLogin) {
+  $winlogon = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
+  Set-ItemProperty -Path $winlogon -Name AutoAdminLogon -Value '0' -Force
+  Set-ItemProperty -Path $winlogon -Name ForceAutoLogon -Value '0' -Force
+  foreach ($name in @('DefaultPassword', 'DefaultUserName', 'DefaultDomainName', 'AutoLogonSID')) {
+    Remove-ItemProperty -Path $winlogon -Name $name -ErrorAction SilentlyContinue
+  }
+}
+foreach ($legacy in @('credentials.json', 'autologin.pending.json')) {
+  Remove-Item -LiteralPath (Join-Path $dir $legacy) -Force -ErrorAction SilentlyContinue
+}
+
 # SYSTEM/Administrators full control; the installing user may write requests.
 # Other users (including KOCO) get no access.
 $user = $env:USERNAME

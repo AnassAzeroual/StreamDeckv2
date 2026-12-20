@@ -94,32 +94,33 @@
               @if (!isCollapsed('users')) {
                 <div class="action-chooser-section-body" id="chooser-users">
                   <div class="user-account-list">
+                    @if (userAccounts().length >= 2) {
+                      <div class="user-account-row user-account-row-toggle" data-testid="user-account-toggle">
+                        <div class="user-account-info">
+                          <span class="user-account-name">Switch user</span>
+                          <span class="user-account-status user-account-status-in">
+                            One key — switches to the other signed-in account and back
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          class="primary-button user-account-use"
+                          data-testid="use-user-toggle"
+                          [disabled]="busy() || !catalog()"
+                          (click)="useUserToggle()"
+                        >
+                          Use toggle
+                        </button>
+                      </div>
+                    }
                     @for (account of userAccounts(); track account.name) {
                       <div class="user-account-row" [attr.data-testid]="'user-account-' + account.name">
                         <div class="user-account-info">
                           <span class="user-account-name">{{ account.name }}</span>
-                          <span
-                            class="user-account-status"
-                            [class.user-account-status-in]="account.signedIn"
-                          >
-                            {{
-                              account.signedIn
-                                ? 'Signed in' + (account.sessionState ? ' · ' + account.sessionState : '')
-                                : 'Not signed in'
-                            }}
+                          <span class="user-account-status user-account-status-in">
+                            Signed in · {{ account.sessionState }}
                           </span>
                         </div>
-                        <input
-                          class="user-account-password"
-                          type="password"
-                          autocomplete="new-password"
-                          placeholder="Password (empty = none)"
-                          [attr.aria-label]="'Password for ' + account.name"
-                          [attr.data-testid]="'user-password-' + account.name"
-                          [value]="accountPasswords()[account.name] ?? ''"
-                          (input)="onAccountPassword(account.name, $event)"
-                          (keydown.enter)="useUserAccount(account)"
-                        />
                         <button
                           type="button"
                           class="primary-button user-account-use"
@@ -127,17 +128,17 @@
                           [disabled]="busy() || !catalog()"
                           (click)="useUserAccount(account)"
                         >
-                          {{ account.signedIn ? 'Switch' : 'Sign in' }}
+                          Switch
                         </button>
                       </div>
                     }
                   </div>
                   <p class="action-chooser-note user-account-note">
-                    <strong>Signed in</strong> accounts switch instantly without a password.
-                    <strong>Not signed in</strong> accounts use Windows auto-login with the saved
-                    password and sign out of the current session. Leave the password empty for
-                    accounts without one. Passwords are stored only on the PC's protected helper —
-                    never in profiles or exports.
+                    Only accounts already signed in to Windows are listed. Switching uses Windows
+                    session switching — both sessions stay signed in, apps keep running and the
+                    current user is never signed out. No password is needed or stored. If the other
+                    account isn't signed in, sign in to it in Windows once first (there is no
+                    password auto-login).
                   </p>
                 </div>
               }

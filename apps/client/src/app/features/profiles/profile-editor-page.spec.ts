@@ -50,15 +50,13 @@ const installedApps = [
 const userAccounts = [
   {
     name: 'devtips',
-    signedIn: true,
     sessionId: 1,
     sessionState: 'Active',
   },
   {
     name: 'KOCO',
-    signedIn: false,
-    sessionId: null,
-    sessionState: null,
+    sessionId: 2,
+    sessionState: 'Disc',
   },
 ];
 
@@ -96,7 +94,6 @@ describe('ProfileEditorPage', () => {
     saveCustomAction: ReturnType<typeof vi.fn>;
     deleteCustomAction: ReturnType<typeof vi.fn>;
     deleteProfile: ReturnType<typeof vi.fn>;
-    setUserCredential: ReturnType<typeof vi.fn>;
   };
   let refresh: ReturnType<typeof vi.fn>;
   let applicationIcons: ReturnType<typeof signal<ReadonlyMap<string, string>>>;
@@ -109,7 +106,6 @@ describe('ProfileEditorPage', () => {
       saveCustomAction: vi.fn().mockImplementation(async (next: CustomAction) => next),
       deleteCustomAction: vi.fn().mockResolvedValue(undefined),
       deleteProfile: vi.fn().mockResolvedValue(undefined),
-      setUserCredential: vi.fn().mockResolvedValue(undefined),
     };
     refresh = vi.fn().mockResolvedValue(undefined);
     applicationIcons = signal<ReadonlyMap<string, string>>(new Map());
@@ -269,7 +265,7 @@ describe('ProfileEditorPage', () => {
     expect(navigate).toHaveBeenCalledWith(['/deck'], expect.objectContaining({ replaceUrl: true }));
   });
 
-  it('lists user accounts with password inputs and creates switch / sign-in keys', async () => {
+  it('lists signed-in user accounts and creates switch / toggle keys without passwords', async () => {
     const fixture = await create({ slot: '1', mode: 'chooser', depth: '0' });
     const router = TestBed.inject(Router);
     const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
@@ -279,20 +275,21 @@ describe('ProfileEditorPage', () => {
     expect(section?.textContent).toContain('User accounts');
     expect(section?.textContent).toContain('devtips');
     expect(section?.textContent).toContain('KOCO');
-    expect(section?.textContent).toContain('Signed in');
-    expect(section?.textContent).toContain('Not signed in');
-    expect(root.querySelector('[data-testid="user-password-devtips"]')).not.toBeNull();
-    expect(root.querySelector('[data-testid="user-password-KOCO"]')).not.toBeNull();
+    expect(section?.textContent).toContain('Signed in · Active');
+    expect(section?.textContent).toContain('Signed in · Disc');
+    expect(section?.textContent).not.toContain('Not signed in');
+    // No password inputs and no auto-login copy.
+    expect(root.querySelector('input[type="password"]')).toBeNull();
+    expect(section?.textContent).not.toContain('auto-login with');
     // User accounts is the first chooser category.
     expect(root.querySelector('.action-chooser-toggle')?.getAttribute('data-testid')).toBe(
       'chooser-toggle-users',
     );
 
-    // Signed-in account with empty password: no credential RPC, session switch.
+    // Signed-in account: password-less session switch.
     root.querySelector<HTMLButtonElement>('[data-testid="use-user-account-devtips"]')!.click();
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(api.setUserCredential).not.toHaveBeenCalled();
     expect(navigate).toHaveBeenCalledWith([], expect.objectContaining({ queryParams: { mode: 'edit' } }));
     fixture.componentRef.setInput('mode', 'edit');
     fixture.detectChanges();
@@ -307,31 +304,29 @@ describe('ProfileEditorPage', () => {
     expect(root.querySelector<HTMLInputElement>('[data-testid="step-0-args"]')?.value).toContain(
       'switch_session, -User, devtips',
     );
+    expect(root.querySelector<HTMLInputElement>('[data-testid="step-0-args"]')?.value).not.toContain(
+      'auto_login',
+    );
 
-    // Offline account with a password: credential saved, auto-login action.
+    // One-key toggle for the other signed-in account.
     fixture.componentRef.setInput('mode', 'chooser');
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
-    const password = root.querySelector<HTMLInputElement>('[data-testid="user-password-KOCO"]')!;
-    password.value = 'koco-secret';
-    password.dispatchEvent(new Event('input', { bubbles: true }));
-    fixture.detectChanges();
-    root.querySelector<HTMLButtonElement>('[data-testid="use-user-account-KOCO"]')!.click();
+    root.querySelector<HTMLButtonElement>('[data-testid="use-user-toggle"]')!.click();
     await fixture.whenStable();
-    await Promise.resolve();
     fixture.detectChanges();
-    expect(api.setUserCredential).toHaveBeenCalledWith('KOCO', 'koco-secret');
     fixture.componentRef.setInput('mode', 'edit');
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
     expect(root.querySelector<HTMLInputElement>('[data-testid="action-name"]')?.value).toBe(
-      'Sign in as KOCO',
+      'Switch user',
     );
-    expect(root.querySelector<HTMLInputElement>('[data-testid="step-0-args"]')?.value).toContain(
-      'auto_login, -User, KOCO',
-    );
+    const toggleArgs = root.querySelector<HTMLInputElement>('[data-testid="step-0-args"]')!.value;
+    expect(toggleArgs).toContain('toggle_session');
+    expect(toggleArgs).not.toContain('auto_login');
+    expect(toggleArgs).not.toContain('-User');
   });
 
   it('lists OS actions sent by the server and creates a bound Launch action', async () => {

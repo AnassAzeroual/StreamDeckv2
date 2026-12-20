@@ -664,27 +664,9 @@
   color: #86efac;
 }
 
-.user-account-password {
-  flex: 1 1 190px;
-  min-width: 0;
-  height: 40px;
-  padding: 0 11px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--bg-elevated);
-  color: var(--text);
-  font: inherit;
-  font-size: 0.86rem;
-}
-
-.user-account-password:focus {
-  outline: none;
-  border-color: rgba(56, 189, 248, 0.7);
-  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.12);
-}
-
-.user-account-password::placeholder {
-  color: var(--faint);
+.user-account-row-toggle {
+  border-color: rgba(56, 189, 248, 0.32);
+  background: rgba(14, 116, 144, 0.12);
 }
 
 .user-account-use {

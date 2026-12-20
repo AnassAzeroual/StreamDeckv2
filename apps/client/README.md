@@ -105,19 +105,19 @@ Key practices:
   the server's target/args. Nothing executes until the bound key is pressed.
   Older servers omit the list and the category is hidden.
 - **User accounts category:** when the Windows switch helper is installed, the
-  server advertises enabled local accounts (`user_accounts` in
-  `hello_accepted`). The chooser's **User accounts** section lists each account
-  with its session state and an optional password field:
-  - **Signed in** accounts: **Switch** creates a password-less `switch_session`
-    key (via `tscon`) that keeps both sessions and their apps running. No
-    credential is needed; an entered password is saved for later auto-login.
-  - **Not signed in** accounts: **Sign in** saves the password through
-    `set_user_credential` (stored only on the PC helper, never in profiles) and
-    creates an `auto_login` key that signs out the current session and lets
-    Windows autologon the target. Requires the account's Windows password.
-  - The password field is optional (empty = no password) and cleared whenever
-    the chooser closes. Reconnect after signing an account in to refresh the
-    list. See `apps/server/windows/README.md` for the auto-login/session caveats.
+  server advertises only the local accounts that currently have a **signed-in**
+  session (`user_accounts` in `hello_accepted`: `{ name, session_id,
+  session_state }`). The chooser's **User accounts** section lists them with
+  their session state; there are **no password fields and no auto-login**:
+  - **Switch** creates a password-less `switch_session` key (via `tscon`) that
+    keeps both sessions and their apps running.
+  - With two or more signed-in accounts, **Use toggle** creates the one-key
+    **Switch user** action (`toggle_session`): it switches to the other
+    signed-in account and back on the next press.
+  - Accounts that are not signed in are not listed and can't be switched to; no
+    key can sign out the current user. Sign in to the other account in Windows
+    first, then reconnect the app to refresh the list. See
+    `apps/server/windows/README.md`.
 - Editor dirty state is protected by a `CanDeactivate` guard + full-page discard
   confirmation; delete action uses a back-dismissable `?confirm=delete-action`
   query. Closing the key editor while dirty prompts first (no history pop);

@@ -194,11 +194,6 @@ enum SessionCommand {
         name: DisplayName,
         reply: oneshot::Sender<Result<ServerInfo, CoreError>>,
     },
-    SetUserCredential {
-        username: String,
-        password: String,
-        reply: oneshot::Sender<Result<(), CoreError>>,
-    },
     Profile {
         request: ProfileRequest,
         reply: oneshot::Sender<Result<ProfileRpcResult, CoreError>>,
@@ -612,44 +607,6 @@ impl ConnectionSupervisor {
         timeout(RPC_TIMEOUT + Duration::from_secs(1), reply_rx)
             .await
             .map_err(|_| CoreError::Internal("rename timed out".to_owned()))?
-            .map_err(|_| CoreError::NotConnected)?
-    }
-
-    /// Store (or clear, with an empty password) a local account's switch
-    /// credential through the server's Windows helper. The password is never
-    /// persisted by the client, snapshots, or profiles.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`CoreError::NotConnected`] or a server validation error (for
-    /// example a missing switch helper, unknown account, or timeout).
-    pub async fn set_user_credential(
-        &self,
-        username: String,
-        password: String,
-    ) -> Result<(), CoreError> {
-        let (tx, (reply_tx, reply_rx)) = {
-            let shared = self.lock();
-            if shared.view.phase != ConnectionPhase::Connected {
-                return Err(CoreError::NotConnected);
-            }
-            let tx = shared.session_tx.clone().ok_or(CoreError::NotConnected)?;
-            (tx, oneshot::channel())
-        };
-        if tx
-            .send(SessionCommand::SetUserCredential {
-                username,
-                password,
-                reply: reply_tx,
-            })
-            .await
-            .is_err()
-        {
-            return Err(CoreError::NotConnected);
-        }
-        timeout(RPC_TIMEOUT + Duration::from_secs(3), reply_rx)
-            .await
-            .map_err(|_| CoreError::Internal("credential save timed out".to_owned()))?
             .map_err(|_| CoreError::NotConnected)?
     }
 
@@ -1271,9 +1228,6 @@ async fn run_session(
                                 Some(SessionCommand::Profile { reply, .. }) => {
                                     let _ = reply.send(Err(CoreError::NotConnected));
                                 }
-                                Some(SessionCommand::SetUserCredential { reply, .. }) => {
-                                    let _ = reply.send(Err(CoreError::NotConnected));
-                                }
                             }
                         };
                         let Some(pin) = pin else { return };
@@ -1893,48 +1847,6 @@ async fn run_session(
                                     _ => {
                                         let _ = reply.send(Err(CoreError::Internal(
                                             "unexpected reply to rename request".to_owned(),
-                                        )));
-                                    }
-                                },
-                                Err(failure) => {
-                                    let message = failure.to_string();
-                                    let _ = reply.send(Err(CoreError::Internal(message)));
-                                    if matches!(
-                                        failure,
-                                        RpcFailure::Transport(_) | RpcFailure::Closed
-                                    ) {
-                                        connection_lost = true;
-                                        break;
-                                    }
-                                }
-                            }
-                        }
-                        SessionCommand::SetUserCredential {
-                            username,
-                            password,
-                            reply,
-                        } => {
-                            let frame = RequestFrame {
-                                id: RequestId::new(),
-                                request: ClientRequest::SetUserCredential {
-                                    username,
-                                    password,
-                                },
-                            };
-                            match rpc_frame(&mut send, &mut recv, &frame, RPC_TIMEOUT).await {
-                                Ok(reply_frame) => match reply_frame.reply {
-                                    ServerReply::UserCredentialAccepted {} => {
-                                        let _ = reply.send(Ok(()));
-                                    }
-                                    ServerReply::Error { error } => {
-                                        let _ = reply.send(Err(CoreError::Rejected(format!(
-                                            "{}: {}",
-                                            error.code, error.message
-                                        ))));
-                                    }
-                                    _ => {
-                                        let _ = reply.send(Err(CoreError::Internal(
-                                            "unexpected reply to credential request".to_owned(),
                                         )));
                                     }
                                 },

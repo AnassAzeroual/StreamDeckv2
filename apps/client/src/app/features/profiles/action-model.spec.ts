@@ -7,6 +7,7 @@ import {
   createSystemActionTemplate,
   createTemplate,
   createUserActionTemplate,
+  createUserToggleTemplate,
   defaultStep,
   emptyKey,
   parseNumber,
@@ -143,33 +144,30 @@ describe('action model', () => {
     ]);
   });
 
-  it('builds session-switch and auto-login keys for local accounts', () => {
-    const signedIn = createUserActionTemplate({
+  it('builds password-less session-switch and toggle keys for signed-in accounts', () => {
+    const switching = createUserActionTemplate({
       name: 'devtips',
-      signedIn: true,
       sessionId: 1,
       sessionState: 'Active',
     });
-    expect(signedIn.name).toBe('Switch to devtips');
-    expect(signedIn.icon).toBe('unlock');
-    expect(signedIn.steps[0]).toMatchObject({
+    expect(switching.name).toBe('Switch to devtips');
+    expect(switching.icon).toBe('unlock');
+    expect(switching.steps[0]).toMatchObject({
       type: 'launch',
       target: 'powershell.exe',
     });
-    const sessionArgs = signedIn.steps[0]?.type === 'launch' ? signedIn.steps[0].args : [];
+    const sessionArgs =
+      switching.steps[0]?.type === 'launch' ? switching.steps[0].args : [];
     expect(sessionArgs.slice(-4)).toEqual(['-Action', 'switch_session', '-User', 'devtips']);
+    expect(sessionArgs.join(' ')).not.toContain('auto_login');
+    expect(sessionArgs.join(' ')).not.toContain('password');
 
-    const offline = createUserActionTemplate({
-      name: 'KOCO',
-      signedIn: false,
-      sessionId: null,
-      sessionState: null,
-    });
-    expect(offline.name).toBe('Sign in as KOCO');
-    const loginArgs = offline.steps[0]?.type === 'launch' ? offline.steps[0].args : [];
-    expect(loginArgs.slice(-4)).toEqual(['-Action', 'auto_login', '-User', 'KOCO']);
-    // Passwords never appear in the action itself.
-    expect(loginArgs.join(' ')).not.toContain('password');
+    const toggle = createUserToggleTemplate();
+    expect(toggle.name).toBe('Switch user');
+    const toggleArgs = toggle.steps[0]?.type === 'launch' ? toggle.steps[0].args : [];
+    expect(toggleArgs.slice(-2)).toEqual(['-Action', 'toggle_session']);
+    expect(toggleArgs).not.toContain('-User');
+    expect(toggleArgs.join(' ')).not.toContain('auto_login');
   });
 
   it('parses numeric step fields safely', () => {

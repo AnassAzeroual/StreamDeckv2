@@ -56,24 +56,6 @@ pub async fn get_application_icons(
         .collect())
 }
 
-/// Store (or clear) the password used by a Windows account switch key.
-///
-/// The server hands the password to its SYSTEM switch helper; it is never
-/// included in snapshots, profiles, exports, or logs. An empty password clears
-/// the stored credential.
-#[tauri::command]
-pub async fn set_user_credential(
-    state: State<'_, AppState>,
-    username: String,
-    password: String,
-) -> Result<(), IpcError> {
-    state
-        .core
-        .set_user_credential(username, password)
-        .await
-        .map_err(IpcError::from)
-}
-
 /// Return the discovery server list.
 #[tauri::command]
 pub async fn get_servers(state: State<'_, AppState>) -> Result<ServerListDto, IpcError> {
@@ -374,7 +356,6 @@ pub fn collected_commands() -> tauri_specta::Commands<tauri::Wry> {
         get_app_snapshot,
         get_application_icons,
         get_servers,
-        set_user_credential,
         get_connection_status,
         select_server,
         disconnect,
