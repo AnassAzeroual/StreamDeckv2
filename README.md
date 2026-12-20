@@ -74,8 +74,8 @@ switching and a polished Settings page.
   Windows 11 account chooser is re-applied by the helper every ~10 s.
 
 Protocol stays **v6**; all additions are optional fields keyed off
-`hello_accepted` (see [docs/protocol.md](docs/protocol.md)). Full release notes,
-checksums and known limitations are on the
+`hello_accepted` (see [docs/protocol.md](docs/protocol.md)). Release notes and
+checksums are in [docs/release-v0.2.0.md](docs/release-v0.2.0.md) and on the
 [v0.2.0 release page](https://github.com/AnassAzeroual/StreamDeckv2/releases/tag/v0.2.0);
 validation history is in [docs/angular-migration-audit.md](docs/angular-migration-audit.md)
 and [docs/device-validation.md](docs/device-validation.md).

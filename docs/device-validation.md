@@ -1494,3 +1494,64 @@ Android APK is debug-key signed and arm64-only; the macOS DMG is unsigned/ad-hoc
 protocol **v6** requires matching server/client versions; GitHub release assets
 are private to repository collaborators. Full notes are on the release page.
 
+## Release v0.2.0 (2026-12-20)
+
+**Release page:** https://github.com/AnassAzeroual/StreamDeckv2/releases/tag/v0.2.0
+(tag `v0.2.0` at commit `13a4b18`).
+
+v0.2.0 replaces the React client with **Angular 22**, adds real installed-app
+icons, server-driven OS actions, a Windows session-switch helper (signed-in
+sessions only, no auto-login), the server-rack icon and a redesigned Settings
+page. Protocol stays **v6** (additive optional fields only).
+
+| Asset | Size | Notes |
+|---|---|---|
+| `StreamDeck-0.2.0-windows-x64-client.exe` | 16.4 MB | Angular 22 + Tauri desktop client; Settings two-column layout, installed-apps icons, OS actions, User accounts (Switch/toggle), no password UI. **Unsigned** (`0b6b0ce7…e068`). |
+| `StreamDeck_0.2.0_x64-setup.exe` | 4.0 MB | NSIS installer for the desktop client (shortcuts + uninstaller; alternative to the helper). **Unsigned** (`f2af3bb3…52ff`). |
+| `StreamDeck-Server-0.2.0-windows-x64.exe` | 8.8 MB | Windows server with embedded **server-rack** icon, signed-in-only account list, no credential/auto-login RPC; `--install`/`--uninstall` as before (`070ceb17…f92a`). |
+| `Install-StreamDeck-Server.cmd` | 661 B | Server install helper (`4ab38d19…f1b6`, unchanged). |
+| `Install-StreamDeck-Client.cmd` + `install-windows-client.ps1` | 3.2 KB | Client install helper: copies the UI to `%LOCALAPPDATA%\StreamDeck\Client`, creates **StreamDeck** Desktop/Start Menu shortcuts; the `.ps1` also locates a release client exe next to itself (`ac0c98ef…d7cf`, `5356ce30…4c59`). |
+| `StreamDeck-0.2.0-android.apk` | 14.2 MB | arm64-v8a release-optimized APK, versionName `0.2.0`, versionCode `2000`, zipaligned, debug-key signed (v2+v3 verified) (`66d3b8f5…81db`). |
+| `StreamDeck-0.2.0-macos-universal.dmg` | 9.7 MB | Universal DMG built by `release-macos.yml` run [50567424643](https://github.com/AnassAzeroual/StreamDeckv2/actions/runs/50567424643) (success). Unsigned/ad-hoc; not device-validated (`768ed660…f2c7`). |
+| `SHA256SUMS.txt` | 696 B | SHA-256 for the Windows/Android assets above. |
+
+`SHA256SUMS.txt` contents:
+
+```
+ac0c98ef95b6e6cc3d2b208598ddac4499ab5a095b973c7a90b0bf3b5cb4d7cf  Install-StreamDeck-Client.cmd
+4ab38d19650344ecc4dfc9dc75bd6a60776d9aab81e4f4c360f3e52cabbdf1b6  Install-StreamDeck-Server.cmd
+5356ce30e8e6e250633a39ce468ab4d518059fc0fc8dd346138a8d7a71aa4c59  install-windows-client.ps1
+f2af3bb3bd874e4718d308d47bf771ab0a6f108e13735e2dec275814ccdd52ff  StreamDeck_0.2.0_x64-setup.exe
+66d3b8f52df1a3f747f2254700f551eea5d84f927d73bea59d51dd62c63581db  StreamDeck-0.2.0-android.apk
+0b6b0ce71a5e76d16fdbdd20d952befdec280b125f5ed7fc5f53517c2ff0e068  StreamDeck-0.2.0-windows-x64-client.exe
+070ceb172a8151e3c0029e471dbcee298105206259b8a43835f3dac72f2af92a  StreamDeck-Server-0.2.0-windows-x64.exe
+```
+
+**Validation (2026-12-20):**
+
+- Tests: Angular **75/75**, protocol **48**, server library **54**, client-core
+  **37**; loopback integration suite compiles.
+- Windows: server binary reports `streamdeck-server 0.2.0`; embedded rack icon
+  extracted from the released exe; client built with Tauri + NSIS, installed via
+  the release helper and launched; connected client reports app version
+  `0.2.0`; Settings page rendered in the maximized 2560×1440 window (two-column
+  layout, Device info, Server ID pill). Android APK badging:
+  `com.streamdeck.client`, versionName `0.2.0`, versionCode `2000`, minSdk 24,
+  targetSdk 37; `apksigner verify` v2+v3. No physical Android device was attached
+  during packaging, so the 0.2.0 APK was not installed on the phone.
+- Session switching was **not** exercised from automation in this release (the
+  helper only supports `switch_session`/`toggle_session`/`list_sessions` and
+  never signs a user out). The 2026-12-20 lockout incident and the removal of
+  password auto-login are documented in
+  [docs/angular-migration-audit.md](angular-migration-audit.md).
+- **macOS:** Tauri cannot cross-build a DMG from Windows; the committed
+  `release-macos.yml` workflow built the universal DMG on a macOS runner from
+  `main` at tag `v0.2.0` (run [50567424643](https://github.com/AnassAzeroual/StreamDeckv2/actions/runs/50567424643), success at 2026-12-20T01:59:45Z) and attached `StreamDeck-0.2.0-macos-universal.dmg` (9,748,033 bytes) plus its `.dmg.sha256`. Checksum:
+  `768ed66021641d99ca1433e8c965267b4cd409b9017fba6886b81dc293f8f2c7`. The DMG
+  is unsigned/ad-hoc and was **not runtime-tested on a Mac**; Linux has no
+  prebuilt artifact.
+- Release body/notes: [docs/release-v0.2.0.md](release-v0.2.0.md).
+- Local installed server/client were refreshed to 0.2.0; release assets were
+  uploaded and verified on the GitHub release. `main` was pushed with the
+  version bump and docs.
+
