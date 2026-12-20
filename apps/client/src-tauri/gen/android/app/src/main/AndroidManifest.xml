@@ -13,6 +13,8 @@
          Tauri 2.13 targets SDK 37; the app requests it at launch on API 37+
          (see MainActivity). Ignored on Android 15/16. -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+    <!-- Quick key-press haptic pulse in vibrate mode (normal permission). -->
+    <uses-permission android:name="android.permission.VIBRATE" />
 
     <!-- AndroidTV support -->
     <uses-feature android:name="android.software.leanback" android:required="false" />

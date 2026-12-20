@@ -15,6 +15,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
 import { ClientApi } from '../../core/api/client-api';
 import { errorMessage } from '../../core/api/api-error';
+import { KeyFeedback } from '../../core/platform/key-feedback';
 import { ClientStore } from '../../core/state/client-store';
 import { folderTargetForAction } from '../../core/state/folders';
 import { Banner } from '../../core/ui/banner';
@@ -231,7 +232,7 @@ import {
                       type="button"
                       class="key-tile key-empty"
                       [attr.data-testid]="'empty-key-' + $index"
-                      (click)="openKey($index, 'chooser')"
+                      (click)="onEmptyKeyClick($index)"
                       [attr.aria-label]="'Empty key ' + ($index + 1) + ': add an action'"
                       title="Add an action"
                     >
@@ -243,7 +244,7 @@ import {
                     type="button"
                     class="key-tile key-empty"
                     [attr.data-testid]="'empty-key-' + $index"
-                    (click)="openKey($index, 'chooser')"
+                    (click)="onEmptyKeyClick($index)"
                     [attr.aria-label]="'Empty key ' + ($index + 1) + ': add an action'"
                     title="Add an action"
                   >
@@ -910,6 +911,7 @@ import {
 export class DeckPage {
   protected readonly store = inject(ClientStore);
   private readonly api = inject(ClientApi);
+  private readonly keyFeedback = inject(KeyFeedback);
   private readonly toasts = inject(ToastService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
@@ -976,9 +978,17 @@ export class DeckPage {
       return;
     }
     this.clearPress();
+    // Every normal tap/click on a deck key gets click feedback; long-press
+    // (edit) and right-click never reach this point.
+    this.keyFeedback.play();
     const actionId = tile.key.actionId;
     if (!tile.canRun || !actionId) return;
     this.execute(actionId);
+  }
+
+  protected onEmptyKeyClick(slot: number): void {
+    this.keyFeedback.play();
+    this.openKey(slot, 'chooser');
   }
 
   protected onTileContextMenu(event: MouseEvent, slot: number): void {
@@ -1038,12 +1048,14 @@ export class DeckPage {
   }
 
   protected backFolder(): void {
+    this.keyFeedback.play();
     if (this.folderPath().length > 0) {
       this.location.back();
     }
   }
 
   protected homeFolder(): void {
+    this.keyFeedback.play();
     void this.router.navigate([], {
       relativeTo: this.route,
       queryParams: { folder: null },

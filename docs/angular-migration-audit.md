@@ -975,6 +975,36 @@ chooser was the worst case). Applied a consistent layout pass:
 - Release note: these layout commits came after the published v0.2.0 release
   (`v0.2.0` assets do not include them); nothing was pushed or re-released here.
 
+### Key-press sound + Android haptics (2026-12-20)
+
+Added click feedback for deck keys using the user-provided sound
+(`soundreality-sound-of-mouse-click-4-478760.mp3`, bundled as
+`apps/client/public/sounds/key-click.mp3`, 1.2 s / 38 KB):
+
+- **Windows/desktop:** clicking/tapping a deck key plays the click via
+  `HTMLAudioElement` (preloaded, volume 0.55, restarted per press). Long-press
+  edit and right-click never reach the click handler, so they stay silent.
+- **Android normal ringer mode:** the same click plays.
+- **Android vibrate mode:** no sound; the native bridge performs an 18 ms
+  amplitude-150 haptic tick (`VIBRATE` normal permission, API 26+
+  `VibrationEffect.createOneShot`, legacy `vibrate` fallback).
+- **Android silent mode:** nothing — no sound and no vibration.
+- The ringer-mode decision lives in `MainActivity.keyFeedback()` exposed on
+  `window.StreamDeckNative` (`NativeBridge.keyFeedbackMode()`); desktop/browser
+  defaults to `sound`. `KeyFeedback` service handles playback; deck actions,
+  folder Back/Home and empty-key taps (which open the chooser) all invoke it,
+  while long-press/context-menu edits do not.
+- **Tests:** Angular **80/80** (18 files): new `key-feedback.spec.ts` covers
+  sound/vibrate/silent/no-bridge; `native-bridge.spec.ts` covers mode mapping;
+  `deck-page.spec.ts` asserts key clicks call feedback. Windows client rebuilt
+  and installed; CDP instrumentation confirmed an empty-key click calls
+  `HTMLAudioElement.play()` with `sounds/key-click.mp3` (volume 0.55); audio
+  probe loaded metadata (1.2 s) and resolved play. Android APK rebuilt
+  (`0.2.0`/`2000`, v2+v3 signed) with `VIBRATE` listed in `aapt2` permissions;
+  no ADB device was attached, so the Android haptics path was not
+  device-validated live.
+- Post-release: not part of the published v0.2.0 assets; local commit only.
+
 ## 7. Goal
 
 A persisted session goal drives this migration: replace every React page and

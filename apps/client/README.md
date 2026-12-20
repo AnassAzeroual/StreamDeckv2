@@ -118,6 +118,13 @@ Key practices:
     key can sign out the current user. Sign in to the other account in Windows
     first, then reconnect the app to refresh the list. See
     `apps/server/windows/README.md`.
+- **Key-press feedback:** tapping/clicking a deck key plays the bundled click
+  sound (`public/sounds/key-click.mp3`) on Windows and Android normal ringer
+  mode. On Android vibrate mode the native bridge (`StreamDeckNative.keyFeedback`)
+  performs an 18 ms haptic tick and no sound plays; on Android silent mode both
+  sound and vibration are skipped. Long-press edits and right-clicks are silent.
+  Key-press audio is wired through the `KeyFeedback` service; `NativeBridge`
+  defaults to sound on desktop/browser.
 - Editor dirty state is protected by a `CanDeactivate` guard + full-page discard
   confirmation; delete action uses a back-dismissable `?confirm=delete-action`
   query. Closing the key editor while dirty prompts first (no history pop);

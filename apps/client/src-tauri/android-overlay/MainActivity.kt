@@ -5,9 +5,13 @@ package com.streamdeck.client
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.media.AudioManager
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Bundle
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.util.Log
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
@@ -58,6 +62,48 @@ class MainActivity : TauriActivity() {
                 prefs.edit().putBoolean(KEY_KEEP_SCREEN_ON, enabled).apply()
                 applyKeepScreenOn()
             }
+        }
+
+        /**
+         * Key-press feedback policy:
+         * - ringer NORMAL: "sound" -> the web layer plays the click asset;
+         * - ringer VIBRATE: perform a quick haptic pulse and return "vibrate"
+         *   (the web layer skips audio);
+         * - ringer SILENT: return "silent" (no sound, no vibration).
+         */
+        @JavascriptInterface
+        fun keyFeedback(): String {
+            val audio = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+            return when (audio?.ringerMode) {
+                AudioManager.RINGER_MODE_SILENT -> "silent"
+                AudioManager.RINGER_MODE_VIBRATE -> {
+                    vibrateKey()
+                    "vibrate"
+                }
+                else -> "sound"
+            }
+        }
+    }
+
+    /** Short, crisp tick for vibrate mode; respects the system vibrator. */
+    private fun vibrateKey() {
+        try {
+            val vibrator: Vibrator? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)
+                    ?.defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+            }
+            if (vibrator == null || !vibrator.hasVibrator()) return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                vibrator.vibrate(VibrationEffect.createOneShot(KEY_VIBRATE_MS, KEY_VIBRATE_AMPLITUDE))
+            } else {
+                @Suppress("DEPRECATION")
+                vibrator.vibrate(KEY_VIBRATE_MS)
+            }
+        } catch (error: Exception) {
+            Log.w(TAG, "Key vibration failed", error)
         }
     }
 
@@ -149,5 +195,8 @@ class MainActivity : TauriActivity() {
         private const val LOCAL_NETWORK_PERMISSION = "android.permission.ACCESS_LOCAL_NETWORK"
         private const val PREFS_NAME = "streamdeck"
         private const val KEY_KEEP_SCREEN_ON = "keep_screen_on"
+        private const val KEY_VIBRATE_MS = 18L
+        // Amplitude 0..255; a light, quick tick rather than a harsh buzz.
+        private const val KEY_VIBRATE_AMPLITUDE = 150
     }
 }

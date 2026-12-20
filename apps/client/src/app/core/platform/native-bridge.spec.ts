@@ -3,12 +3,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NativeBridge } from './native-bridge';
 
 describe('NativeBridge', () => {
-  let bridge: { getKeepScreenOn: ReturnType<typeof vi.fn>; setKeepScreenOn: ReturnType<typeof vi.fn> };
+  let bridge: {
+    getKeepScreenOn: ReturnType<typeof vi.fn>;
+    setKeepScreenOn: ReturnType<typeof vi.fn>;
+    keyFeedback: ReturnType<typeof vi.fn>;
+  };
 
   beforeEach(() => {
     bridge = {
       getKeepScreenOn: vi.fn().mockReturnValue(false),
       setKeepScreenOn: vi.fn(),
+      keyFeedback: vi.fn().mockReturnValue('sound'),
     };
     Object.defineProperty(window, 'StreamDeckNative', {
       value: bridge,
@@ -43,5 +48,21 @@ describe('NativeBridge', () => {
     const native = TestBed.inject(NativeBridge);
     expect(native.isAndroid('android')).toBe(true);
     expect(native.isAndroid('windows')).toBe(false);
+  });
+
+  it('maps native key feedback modes and defaults to sound', () => {
+    const native = TestBed.inject(NativeBridge);
+    expect(native.keyFeedbackMode()).toBe('sound');
+    bridge.keyFeedback.mockReturnValue('vibrate');
+    expect(native.keyFeedbackMode()).toBe('vibrate');
+    bridge.keyFeedback.mockReturnValue('silent');
+    expect(native.keyFeedbackMode()).toBe('silent');
+    bridge.keyFeedback.mockImplementation(() => {
+      throw new Error('bridge failed');
+    });
+    expect(native.keyFeedbackMode()).toBe('sound');
+
+    Reflect.deleteProperty(window, 'StreamDeckNative');
+    expect(native.keyFeedbackMode()).toBe('sound');
   });
 });

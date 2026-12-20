@@ -17,6 +17,7 @@ import type {
   DeckKeyDto_Serialize as DeckKey,
 } from '../../core/api/bindings';
 import { ClientApi } from '../../core/api/client-api';
+import { KeyFeedback } from '../../core/platform/key-feedback';
 import { ClientStore } from '../../core/state/client-store';
 import { DeckPage } from './deck-page';
 
@@ -90,6 +91,7 @@ function makeSnapshot(): AppSnapshot {
 
 describe('DeckPage', () => {
   let api: { executeAction: ReturnType<typeof vi.fn>; pingServer: ReturnType<typeof vi.fn>; disconnect: ReturnType<typeof vi.fn> };
+  let feedbackPlay: ReturnType<typeof vi.fn>;
   let queryParams: BehaviorSubject<ParamMap>;
   let store: {
     snapshot: ReturnType<typeof signal<AppSnapshot | null>>;
@@ -102,6 +104,7 @@ describe('DeckPage', () => {
   };
 
   beforeEach(async () => {
+    feedbackPlay = vi.fn();
     api = {
       executeAction: vi.fn().mockResolvedValue(undefined),
       pingServer: vi.fn().mockResolvedValue({ rttMs: 7 }),
@@ -125,6 +128,8 @@ describe('DeckPage', () => {
         { provide: ActivatedRoute, useValue: { queryParamMap: queryParams.asObservable() } },
         { provide: ClientApi, useValue: api },
         { provide: ClientStore, useValue: store },
+        // Key-press audio is covered by KeyFeedback's own spec; keep jsdom quiet.
+        { provide: KeyFeedback, useValue: { play: feedbackPlay } },
       ],
     }).compileComponents();
   });
@@ -146,6 +151,7 @@ describe('DeckPage', () => {
     tile!.click();
     await fixture.whenStable();
 
+    expect(feedbackPlay).toHaveBeenCalledTimes(1);
     expect(api.executeAction).toHaveBeenCalledWith('action-1');
   });
 

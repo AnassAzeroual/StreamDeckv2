@@ -3,9 +3,17 @@
 
 import { Injectable, signal } from '@angular/core';
 
+export type KeyFeedbackMode = 'sound' | 'vibrate' | 'silent';
+
 export interface StreamDeckNative {
   getKeepScreenOn?: () => boolean;
   setKeepScreenOn?: (enabled: boolean) => void;
+  /**
+   * Android only: inspect the ringer mode and, in vibrate mode, perform a
+   * short haptic pulse. Returns 'sound' (play the click), 'vibrate' (haptic
+   * already performed, no sound) or 'silent' (do nothing).
+   */
+  keyFeedback?: () => KeyFeedbackMode;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -41,6 +49,23 @@ export class NativeBridge {
     } catch {
       // No native bridge: the UI still reflects the local choice.
     }
+  }
+
+  /**
+   * Key-press feedback policy. Android's native bridge checks the ringer mode
+   * (normal → sound, vibrate → short haptic and no sound, silent → nothing);
+   * desktop/browser previews always play the click sound.
+   */
+  keyFeedbackMode(): KeyFeedbackMode {
+    try {
+      const mode = this.bridge()?.keyFeedback?.();
+      if (mode === 'sound' || mode === 'vibrate' || mode === 'silent') {
+        return mode;
+      }
+    } catch {
+      // Bridge unavailable or failed: fall back to the sound feedback.
+    }
+    return 'sound';
   }
 
   private bridge(): StreamDeckNative | undefined {
