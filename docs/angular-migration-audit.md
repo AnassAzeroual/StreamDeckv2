@@ -1024,6 +1024,18 @@ Fixed the action in place (saved to the shared profile):
 - Countdown is engine-driven; the script itself is opaque to the engine, so
   delays inside inline scripts never animate. Not executed during validation
   (would shut the PC down).
+- **Follow-up — script ran but did not shut down:** the user pressed the key;
+  the countdown worked, but server/script logs showed the bash step exited 0
+  after ~60 ms with stdout containing the interactive `cmd.exe` banner and
+  prompt (`Microsoft Windows ... C:\...\custom_scripts>`), and no shutdown.
+  Git Bash's MSYS path conversion mangles `cmd.exe /c` (single slash), so cmd
+  started an interactive shell, read EOF, and exited 0 — the command never ran.
+  Fix: switched the step language to **PowerShell** with:
+  `Write-Output "Forcing Windows shutdown now..."; shutdown.exe /s /f /t 0`
+  (WAIT BEFORE 30000 + TIMEOUT 30000 unchanged). Verified `shutdown.exe` resolves
+  from PowerShell and from Git Bash via `cmd.exe //c`; the action was not pressed
+  again during validation. For bash on Windows use `cmd.exe //c "shutdown /s /f /t 0"`
+  (double slash) or `MSYS_NO_PATHCONV=1 cmd.exe /c ...`.
 
 ## 7. Goal
 
