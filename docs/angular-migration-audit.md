@@ -1005,6 +1005,26 @@ Added click feedback for deck keys using the user-provided sound
   device-validated live.
 - Post-release: not part of the published v0.2.0 assets; local commit only.
 
+### Shutdown 30s countdown fix (2026-12-20)
+
+The user reported that the "Shutdown 30s" key ran without a countdown animation.
+Inspection of the live action (`custom.85aaa9ffaa874cfd`, bound at slot 9) showed
+`delay_ms: 0` and a bash script that defaulted `DELAY="${1:-0}"` (no argument was
+passed) before `cmd.exe /c shutdown /s /f /t "${DELAY}"`: the key ran
+`shutdown /t 0` immediately and the engine never saw a wait, so no countdown
+could be emitted.
+
+Fixed the action in place (saved to the shared profile):
+
+- `WAIT BEFORE (MS)` set to **30000** → the server compiles an `ActionStep::Wait`
+  before the script, so the engine emits `action_countdown` and clients show the
+  30→1 countdown on the key.
+- Script reduced to an immediate `cmd.exe /c shutdown /s /f /t 0` (no internal
+  `sleep`/`/t`), avoiding a double 30-second delay.
+- Countdown is engine-driven; the script itself is opaque to the engine, so
+  delays inside inline scripts never animate. Not executed during validation
+  (would shut the PC down).
+
 ## 7. Goal
 
 A persisted session goal drives this migration: replace every React page and
