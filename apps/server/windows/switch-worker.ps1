@@ -6,6 +6,8 @@
 $ErrorActionPreference = 'Continue'
 $dir = 'C:\ProgramData\StreamDeckSwitch'
 $log = Join-Path $dir 'worker.log'
+$winlogonKey = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
+$autoLoginStatePath = Join-Path $dir 'autologin.pending.json'
 
 # One worker per machine.
 $mutex = New-Object System.Threading.Mutex($false, 'Global\StreamDeckSwitchWorker')
@@ -62,29 +64,92 @@ function Get-ConsoleSession {
   return (Get-UserSessions | Where-Object { $_.Name -ieq 'console' -and $_.State -eq 'Active' } | Select-Object -First 1)
 }
 
+# Remove a one-shot autologon written by Invoke-AutoLogin. Leaving these values
+# behind makes Windows sign the target back in after every sign-out and reboot,
+# so the other account can never be reached from the sign-in screen.
+function Clear-AutoLoginSettings {
+  try {
+    Set-ItemProperty -Path $winlogonKey -Name AutoAdminLogon -Value '0' -Force
+    Set-ItemProperty -Path $winlogonKey -Name ForceAutoLogon -Value '0' -Force
+    foreach ($name in @('DefaultPassword', 'DefaultUserName', 'DefaultDomainName', 'AutoLogonSID')) {
+      Remove-ItemProperty -Path $winlogonKey -Name $name -ErrorAction SilentlyContinue
+    }
+    return $true
+  } catch {
+    Write-WorkerLog ('autologin cleanup failed: ' + $_.Exception.Message)
+    return $false
+  }
+}
+
+function Complete-AutoLoginCleanup {
+  if (-not (Test-Path -LiteralPath $autoLoginStatePath)) { return }
+  try {
+    $state = Get-Content -LiteralPath $autoLoginStatePath -Raw | ConvertFrom-Json
+  } catch {
+    Write-WorkerLog ('autologin state unreadable: ' + $_.Exception.Message)
+    if (Clear-AutoLoginSettings) {
+      Remove-Item -LiteralPath $autoLoginStatePath -Force -ErrorAction SilentlyContinue
+    }
+    return
+  }
+  $target = [string]$state.target
+  $active = Get-ConsoleSession
+  $done = $false
+  if ($target -and $active -and $active.User -ieq $target) {
+    # The target sign-in succeeded: the one-shot autologon has served its purpose.
+    $done = $true
+  } else {
+    # Safety net: if sign-in never completes (bad password, etc.), do not leave
+    # Windows locked into auto-signing the target after every sign-out.
+    $age = 0
+    try { $age = ((Get-Date).ToUniversalTime() - ([DateTimeOffset]::Parse([string]$state.requested_at)).UtcDateTime).TotalSeconds } catch {}
+    if ($age -gt 180) {
+      Write-WorkerLog ("autologin to $target timed out after $([int]$age)s; clearing autologon settings")
+      $done = $true
+    }
+  }
+  if ($done) {
+    if (Clear-AutoLoginSettings) {
+      Remove-Item -LiteralPath $autoLoginStatePath -Force -ErrorAction SilentlyContinue
+      Write-WorkerLog ("autologin cleanup done (target=$target, active=$($active.User))")
+    }
+  }
+}
+
 # Sign out the current console user, then let Windows autologon the target.
 # Used only when the target has no signed-in session; closes the current apps.
 function Invoke-AutoLogin([string]$target) {
   $credentials = Get-Credentials
   $password = ''
   if ($credentials.ContainsKey($target)) { $password = [string]$credentials[$target] }
-  $winlogon = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
-  Set-ItemProperty -Path $winlogon -Name AutoAdminLogon -Value '1' -Force
-  Set-ItemProperty -Path $winlogon -Name DefaultUserName -Value $target -Force
-  Set-ItemProperty -Path $winlogon -Name DefaultDomainName -Value $env:COMPUTERNAME -Force
-  Set-ItemProperty -Path $winlogon -Name DefaultPassword -Value $password -Force
-  Set-ItemProperty -Path $winlogon -Name ForceAutoLogon -Value '1' -Force
-  $active = Get-ConsoleSession
-  if ($active) {
-    $output = & "$env:WINDIR\System32\logoff.exe" ([string]$active.Id) 2>&1
-    $code = $LASTEXITCODE
-    if ($code -ne 0) { throw "logoff exited $code : " + ($output -join ' ') }
-  } else {
-    $output = & "$env:WINDIR\System32\shutdown.exe" '/l' 2>&1
-    $code = $LASTEXITCODE
-    if ($code -ne 0) { throw "shutdown /l exited $code : " + ($output -join ' ') }
+  try {
+    # Remember that this autologon is a one-shot request. The main loop sees
+    # the target become the active console user, then removes the settings.
+    [ordered]@{ target = $target; requested_at = (Get-Date).ToString('o') } |
+      ConvertTo-Json -Compress | Set-Content -LiteralPath $autoLoginStatePath -Encoding UTF8
+    Set-ItemProperty -Path $winlogonKey -Name AutoAdminLogon -Value '1' -Force
+    Set-ItemProperty -Path $winlogonKey -Name DefaultUserName -Value $target -Force
+    Set-ItemProperty -Path $winlogonKey -Name DefaultDomainName -Value $env:COMPUTERNAME -Force
+    Set-ItemProperty -Path $winlogonKey -Name DefaultPassword -Value $password -Force
+    Set-ItemProperty -Path $winlogonKey -Name ForceAutoLogon -Value '1' -Force
+    $active = Get-ConsoleSession
+    if ($active) {
+      $output = & "$env:WINDIR\System32\logoff.exe" ([string]$active.Id) 2>&1
+      $code = $LASTEXITCODE
+      if ($code -ne 0) { throw "logoff exited $code : " + ($output -join ' ') }
+    } else {
+      $output = & "$env:WINDIR\System32\shutdown.exe" '/l' 2>&1
+      $code = $LASTEXITCODE
+      if ($code -ne 0) { throw "shutdown /l exited $code : " + ($output -join ' ') }
+    }
+  } catch {
+    # Never leave the autologon behind if the sign-out could not be started.
+    if (Clear-AutoLoginSettings) {
+      Remove-Item -LiteralPath $autoLoginStatePath -Force -ErrorAction SilentlyContinue
+    }
+    throw
   }
-  return "Signing out the current session; Windows will sign in as $target."
+  return "Signing out the current session; Windows will sign in as $target. Autologon will be cleared after sign-in."
 }
 
 function Get-UserSessions {
@@ -130,6 +195,7 @@ Write-WorkerLog 'worker started'
 $lastSwitchFix = Get-Date
 while ($true) {
   try {
+    Complete-AutoLoginCleanup
     if (((Get-Date) - $lastSwitchFix).TotalSeconds -ge 10) {
       Enable-UserSwitch
       $lastSwitchFix = Get-Date
@@ -173,27 +239,24 @@ while ($true) {
             $sessions = @(Get-UserSessions)
             $match = $sessions | Where-Object { $_.User -ieq $target } | Select-Object -First 1
             if (-not $match) {
-              $credentials = Get-Credentials
-              if ($credentials.ContainsKey($target)) {
-                $response.message = Invoke-AutoLogin $target
-                $response.ok = $true
-              } else {
-                throw "No signed-in session for $target and no saved password. Sign in once, or save a password for the account."
-              }
+              # Never fall back to auto-login here: signing out the current user is
+              # destructive and must only happen from an explicit auto_login key.
+              # This used to fall back when a saved password existed and locked a
+              # user out of the current session across reboots.
+              throw "No signed-in session for $target. Nothing was changed. Sign in to $target first, or use an explicit auto-login key."
+            }
+            $active = $sessions | Where-Object { $_.Name -ieq 'console' -and $_.State -eq 'Active' } | Select-Object -First 1
+            if ($active -and $active.User -ieq $target) {
+              $response.ok = $true
+              $response.message = "$target is already the active console session."
             } else {
-              $active = $sessions | Where-Object { $_.Name -ieq 'console' -and $_.State -eq 'Active' } | Select-Object -First 1
-              if ($active -and $active.User -ieq $target) {
+              $output = & "$env:WINDIR\System32\tscon.exe" ([string]$match.Id) '/dest:console' 2>&1
+              $code = $LASTEXITCODE
+              if ($code -eq 0) {
                 $response.ok = $true
-                $response.message = "$target is already the active console session."
+                $response.message = "Switched console to $target (session $($match.Id)). " + ($output -join ' ')
               } else {
-                $output = & "$env:WINDIR\System32\tscon.exe" ([string]$match.Id) '/dest:console' 2>&1
-                $code = $LASTEXITCODE
-                if ($code -eq 0) {
-                  $response.ok = $true
-                  $response.message = "Switched console to $target (session $($match.Id)). " + ($output -join ' ')
-                } else {
-                  throw "tscon exited $code : " + ($output -join ' ')
-                }
+                throw "tscon exited $code : " + ($output -join ' ')
               }
             }
           }

@@ -18,10 +18,19 @@ param(
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 if (-not $Source) {
-  $Source = Join-Path $repo 'target\release\streamdeck-client.exe'
+  # Release download: a StreamDeck-*-windows-x64-client.exe (or
+  # streamdeck-client.exe) sitting next to this script.
+  $Source = Get-ChildItem -LiteralPath $PSScriptRoot -File -ErrorAction SilentlyContinue |
+    Where-Object { $_.Name -like 'StreamDeck-*-windows-x64-client.exe' -or $_.Name -ieq 'streamdeck-client.exe' } |
+    Sort-Object Name -Descending |
+    Select-Object -First 1 -ExpandProperty FullName
+  if (-not $Source) {
+    # Repository checkout: the configured release build output.
+    $Source = Join-Path $repo 'target\release\streamdeck-client.exe'
+  }
 }
 if (-not (Test-Path -LiteralPath $Source -PathType Leaf)) {
-  throw "Client executable not found: $Source. Build it with 'cd apps/client; npm run tauri build -- --bundles nsis' or pass -Source <path>."
+  throw "Client executable not found: $Source. Put StreamDeck-<version>-windows-x64-client.exe in this folder, or pass -Source <path>."
 }
 
 $clientDir = Join-Path $env:LOCALAPPDATA 'StreamDeck\Client'

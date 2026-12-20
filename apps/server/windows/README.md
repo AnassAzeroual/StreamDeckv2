@@ -78,6 +78,14 @@ Two logs show what happened when a key is pressed:
   A real switch disconnects the current desktop and reconnects the target; both
   sessions stay logged in. The generic `tsdiscon` action is gone — it only
   reached the lock/sign-in screen.
+- If a `switch_session` request fails with `No signed-in session for <user>`, the
+  target is signed out; pressing that key again will keep failing until the
+  target signs in (or an explicit auto-login key is used). It will **not** sign
+  out the current user. Use the one-key **Switch user** toggle when both
+  accounts are signed in.
+- `credentials.json` is created only when a password was saved through the UI;
+  `auto_login` is the only action that reads it. Delete the file (as admin) or
+  save an empty password to clear stored credentials.
 
 ## User accounts, passwords and auto-login
 
@@ -95,19 +103,33 @@ The current helper also supports password-based keys and keeps the Windows 11
   Administrators (`icacls`). The server hands the password over via
   `request.json`; the file is processed and deleted by the worker. Passwords
   never appear in profiles, snapshots, exports or logs.
-- `auto_login` (and `switch_session` when the target has no session but a saved
-  password exists): if the account is already signed in, the console switches
-  with `tscon` (no sign-out). Otherwise the worker writes Windows autologon
-  (`AutoAdminLogon`, `DefaultUserName`, `DefaultDomainName`, `DefaultPassword`,
-  `ForceAutoLogon`) and logs off the current console session; Windows then signs
-  in as the target account.
+- `auto_login` (**explicit key only**): if the account is already signed in, the
+  console switches with `tscon` (no sign-out). Otherwise the worker writes
+  Windows autologon (`AutoAdminLogon`, `DefaultUserName`,
+  `DefaultDomainName`, `DefaultPassword`, `ForceAutoLogon`) and logs off the
+  current console session; Windows then signs in as the target account. Before
+  logging off, the worker writes `autologin.pending.json`; once the target
+  session is active it clears the autologon values again (`AutoAdminLogon=0`,
+  `ForceAutoLogon=0` and removes `DefaultPassword`, `DefaultUserName`,
+  `DefaultDomainName` and `AutoLogonSID`). If sign-in does not complete within
+  3 minutes the settings are cleared as a safety net. Without this cleanup
+  Windows would keep signing back into the target after every sign-out and
+  reboot, locking the other account out of the sign-in screen.
+- **`switch_session` never falls back to auto-login.** If the target account has
+  no signed-in session it returns an error (`No signed-in session for <user>.
+  Nothing was changed.`) and leaves the current desktop alone. An earlier build
+  fell back to auto-login when a saved password existed; a switch key pressed
+  while the target was signed out then signed out the current user and kept
+  Windows auto-logging into the target across reboots. That fallback was
+  removed on 2026-12-20.
 - **Important:** `auto_login` signs out the current user. The Stream Deck server
   runs inside the signed-in user's session, so signing out `devtips` also stops
   the server and drops the phone's connection until the server is started again
   under the new session. For remote/phone switching, prefer **signed-in session
   switches** (both accounts signed in once): those keep both sessions and the
-  server alive, store no passwords, and need no UAC. Use auto-login when you are
-  at the PC (or have arranged server startup for the target account).
+  server alive, store no passwords, and need no UAC. Use auto-login only when
+  you are at the PC and can sign back in. Never press or script auto-login keys
+  while relying on the current session; test with the user present.
 - Auto-login requires the account's Windows **password**, not a PIN/Windows
   Hello gesture. Leave the password empty for passwordless accounts.
 - New accounts/sessions are read at `Hello`; reopen/reconnect the client after
