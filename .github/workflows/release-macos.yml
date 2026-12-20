@@ -1,4 +1,4 @@
-﻿name: Build macOS app
+name: Build macOS app
 
 # Builds a universal (Apple Silicon + Intel) macOS DMG on a macOS runner and
 # attaches it to an existing GitHub Release. Tauri cannot cross-build a macOS
@@ -6,14 +6,14 @@
 #
 # Trigger it manually (Actions â†’ Build macOS app â†’ Run workflow) with the tag of
 # an existing release, or from the API/CLI:
-#   gh workflow run release-macos.yml -f tag=v0.1.0
+#   gh workflow run release-macos.yml -f tag=v0.2.0
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing release tag to attach the DMG to (e.g. v0.1.0)
+        description: Existing release tag to attach the DMG to (e.g. v0.2.0)
         required: true
-        default: v0.1.0
+        default: v0.2.0
 
 permissions:
   contents: write

@@ -27,6 +27,8 @@ Prebuilt downloads are attached to the latest GitHub Release:
 |---|---|---|
 | **Windows x64** | `StreamDeck-<version>-windows-x64-client.exe` and `StreamDeck-Server-<version>-windows-x64.exe` | Unsigned builds: SmartScreen may ask for **More info ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ Run anyway**. Install the server once with `StreamDeck-Server-<version>-windows-x64.exe --install` (or double-click `Install-StreamDeck-Server.cmd`): it installs to `%LOCALAPPDATA%\StreamDeck`, adds Start Menu/Desktop/Startup shortcuts, and starts minimized. Then launch the client. See [Windows server install & auto-start](#windows-server-install--auto-start). |
 | **Windows installer helper** | `Install-StreamDeck-Server.cmd` | Double-click helper that finds the server exe next to it, runs `--install`, and starts the server. |
+| **Windows client helper** | `Install-StreamDeck-Client.cmd` + `install-windows-client.ps1` | Put both next to `StreamDeck-<version>-windows-x64-client.exe` and double-click the `.cmd`: installs the UI to `%LOCALAPPDATA%\StreamDeck\Client`, creates **StreamDeck** Desktop + Start Menu shortcuts, and starts it. Re-run to update. |
+| **Windows client installer** | `StreamDeck_<version>_x64-setup.exe` | NSIS installer for the desktop UI (shortcuts + uninstaller); alternative to the helper. The server is installed separately. |
 | **Android** | `StreamDeck-<version>-android.apk` | arm64-v8a release-optimized APK (~12 MB), signed with the Android debug key for sideloading; allow install from unknown sources. On Android 17+ allow **Nearby devices** for discovery. Keeps the screen on while the deck is in the foreground; rotating the phone reflows only the keys while the header stays unchanged. |
 | **macOS** | `StreamDeck-<version>-macos-universal.dmg` | Universal (Apple Silicon + Intel), attached by the `release-macos.yml` GitHub Actions workflow and checksummed by a matching `.dmg.sha256`. Unsigned/ad-hoc ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â right-click ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ **Open** (or `xattr -dr com.apple.quarantine /Applications/StreamDeck.app`) and grant **Accessibility** to the app. Runtime not device-validated on macOS. |
 | **Linux** | build from source | See [docs/configuration.md](docs/configuration.md) and the quickstart below. |
@@ -34,6 +36,49 @@ Prebuilt downloads are attached to the latest GitHub Release:
 Each release also includes `SHA256SUMS.txt` and a macOS `.dmg.sha256`. Server,
 Windows client, Android APK and macOS DMG speak **protocol v6**; download matching
 versions together. This repository is private, so sign in to GitHub to download.
+
+## What's new in v0.2.0
+
+v0.2.0 replaces the React client with the **Angular 22** UI on Windows and
+Android and adds real app icons, server-driven OS actions, Windows session
+switching and a polished Settings page.
+
+- **Angular 22 client (React removed):** standalone/zoneless UI with signals,
+  typed forms, lazy routes and 75 Vitest tests; collapsible sticky chooser
+  categories; redesigned **Settings** page with a centred two-column layout,
+  connection/page details, device info (name, platform, app version) and the
+  Android keep-screen-on control.
+- **Installed apps with real icons:** searchable launcher tiles with 64×64 PNG
+  icons extracted by the PC (monogram fallback); 123 real icons on the
+  validation PC.
+- **OS actions:** server-selected **Lock, Sleep, Sign out, Restart, Shut down**
+  on Windows (plus macOS/Linux equivalents). The old generic `tsdiscon`
+  “Switch user” action that only reached the sign-in screen was removed.
+- **Windows User accounts (signed-in switching only):** the key chooser lists
+  only accounts that currently have a signed-in Windows session; **Switch**
+  creates a password-less `switch_session` key (`tscon`, both sessions keep
+  running), and **Use toggle** creates a one-key **Switch user** action for the
+  other signed-in account. Passwords, credentials and auto-login were
+  **removed** after the 2026-12-20 lockout incident; a missing session only
+  returns an error and never signs the current user out. The helper also keeps
+  the Windows 11 25H2 account chooser enabled and logs every request to
+  `C:\ProgramData\StreamDeckSwitch\worker.log`.
+- **Icons and Windows install:** `streamdeck-server.exe` now embeds the
+  server-rack icon (glowing StreamDeck key in a rack) for its shortcuts,
+  taskbar and Installed-apps entry. The server installs with `--install` as
+  before; the desktop UI is installed with
+  `Install-StreamDeck-Client.cmd` + `install-windows-client.ps1` (Desktop/Start
+  Menu **StreamDeck** shortcuts) or the attached NSIS installer.
+- **Fixes:** blank-`SESSIONNAME` `qwinsta` rows (disconnected local sessions)
+  are parsed correctly; key-editor dirty discard is deterministic; the hidden
+  Windows 11 account chooser is re-applied by the helper every ~10 s.
+
+Protocol stays **v6**; all additions are optional fields keyed off
+`hello_accepted` (see [docs/protocol.md](docs/protocol.md)). Full release notes,
+checksums and known limitations are on the
+[v0.2.0 release page](https://github.com/AnassAzeroual/StreamDeckv2/releases/tag/v0.2.0);
+validation history is in [docs/angular-migration-audit.md](docs/angular-migration-audit.md)
+and [docs/device-validation.md](docs/device-validation.md).
 
 ---
 
@@ -275,7 +320,7 @@ acceptance criteria.
 | Bash script + visible Git Bash console | **Implemented and validated** | Inline bash/sh now resolves Git for Windows' bash (instead of the WSL stub), passes Git-Bash-safe script paths, and opens a Git Bash console at run start that shows waiting, exit code, duration and stdout/stderr and stays open. `My Script Hello` (`echo "Hello, World!"`, sleep 3) exited 0 and its console showed `Hello, World!`. See [bash console validation](docs/device-validation.md#follow-up-bash-scripts-and-visible-console-2026-12-18). |
 | Installed application picker | **Implemented and validated** | Launch step ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ **Choose from installed applicationsÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦** shows a searchable list reported by the PC (Start-menu shortcuts + packaged apps); picking an app fills target/arguments and the saved step launches it. See [app picker validation](docs/device-validation.md#follow-up-installed-application-picker-2026-12-18). |
 | Key chooser apps + real OS icons | **Implemented and validated (Windows + Android)** | Installed apps appear as a searchable, collapsible/sticky launcher in the New key / Change action chooser; selecting one creates a Launch action. The server exposes optional 64x64 PNG icons (`hello_accepted.applications[].icon`, bounded, additive; protocol stays v6): Windows extracts shell icons for desktop shortcuts and packaged apps; macOS uses a best-effort AppKit batch (not locally validated); Linux falls back to monograms. Tauri fetches icons separately from snapshots (`get_application_icons`), cached per app set. Windows and Android both showed 123 real icons with no monograms; verified 2026-12-19 (audit log). |
-| OS actions chooser (shutdown, sleep, ...) | **Implemented and validated (Windows + Android)** | The server advertises its platform-appropriate OS actions in `hello_accepted.system_actions` (Windows: lock, switch user, sleep, sign out, restart, shut down; macOS: lock, sleep, log out, restart, shut down; Linux: lock, sleep, restart, shut down). The key chooser shows them as the first collapsible/sticky **OS actions** category; choosing one creates a Launch custom action with the server target/args (nothing runs until the bound key is pressed). Additive protocol field (v6 unchanged); older servers simply omit the category. Verified 2026-12-19: Windows chooser showed 5 actions and prefilled `shutdown.exe`/`rundll32.exe` steps; also fixed dirty key-editor close/discard history so Discard returns to the deck/folder. |
+| OS actions chooser (shutdown, sleep, ...) | **Implemented and validated (Windows + Android)** | The server advertises its platform-appropriate OS actions in `hello_accepted.system_actions` (Windows: lock, sleep, sign out, restart, shut down; macOS: lock, sleep, log out, restart, shut down; Linux: lock, sleep, restart, shut down). The key chooser shows them as the first collapsible/sticky **OS actions** category; choosing one creates a Launch custom action with the server target/args (nothing runs until the bound key is pressed). Additive protocol field (v6 unchanged); older servers simply omit the category. Verified 2026-12-19: Windows chooser showed 5 actions and prefilled `shutdown.exe`/`rundll32.exe` steps; also fixed dirty key-editor close/discard history so Discard returns to the deck/folder. |
 | Windows Switch user + user accounts | **Implemented; signed-in switching + toggle only; auto-login removed** | Fixed hidden account chooser on Windows 11 25H2 (`LogonUI\UserSwitch\Enabled` and `FaceLogon\UserSwitchEnabled`; helper re-applies every ~10 s; one-time UAC, not bypassed). The generic `tsdiscon` action was removed (it only reached the sign-in screen). The **User accounts** chooser lists only accounts that currently have a signed-in Windows session: **Switch** creates a password-less `switch_session` key (`tscon`, both sessions keep running), and with two or more signed-in accounts **Use toggle** creates the one-key **Switch user** action (`toggle_session`). **Auto-login, password inputs, stored credentials and `set_user_credential` were removed on 2026-12-20** after an automated live switch test plus a `switch_session` press while KOCO was signed out hit the old auto-login fallback, signed out devtips and left Windows auto-logging into KOCO across a reboot (see [incident](docs/angular-migration-audit.md)). A missing target session now only returns `No signed-in session for <user>. Nothing was changed.` — no key can sign the current user out. Never run switch tests from automation. `worker.log` records every request with `ok`/message. See [helper README](apps/server/windows/README.md). |
 | Click-to-add action grid + right-click editing | **Implemented and validated** | Header Edit button removed; clicking an empty key opens a categorized action grid (Create tiles + Your actions); right-click/long-press opens Edit key; Change action, Remove key and Delete action work; Placeholder/Empty choices and the placeholder tile removed. See [key UX validation](docs/device-validation.md#follow-up-click-to-add-grid-and-right-click-editing-2026-12-18). |
 | Live PC rename | **Implemented and validated** | Switch PC ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ Rename PC on the connected server. Server validates/persists `[identity] name` (preserving config comments), re-registers mDNS, broadcasts `ServerRenamed`; Windows and Android headers/lists and stored pairing names update live; new Hello sees the new name; pairings/server ID preserved. Protocol v6. See [PC rename validation](docs/device-validation.md#follow-up-live-pc-rename-2026-12-18). |
@@ -354,11 +399,11 @@ per-user Windows app that is easy to find and starts at sign-in:
 # Release download: put the server exe and Install-StreamDeck-Server.cmd in one folder
 .\Install-StreamDeck-Server.cmd
 # or directly:
-.\StreamDeck-Server-0.1.0-windows-x64.exe --install
+.\StreamDeck-Server-0.2.0-windows-x64.exe --install
 
 # Migrate an existing setup (config + data + scripts are copied; identity,
 # pairings and profiles are preserved):
-.\StreamDeck-Server-0.1.0-windows-x64.exe --install --config config\server2.local.toml --data-dir .streamdeck-device2
+.\StreamDeck-Server-0.2.0-windows-x64.exe --install --config config\server2.local.toml --data-dir .streamdeck-device2
 ```
 
 `--install` does the following for the current user (no admin required):
@@ -423,7 +468,7 @@ build folder), creates **StreamDeck** on the Desktop and Start Menu, and starts
 the UI. Re-run it after rebuilding the client to update the installed copy;
 pass `-NoStart` to install shortcuts without opening the window. Shortcuts
 survive reboots. The Tauri NSIS installer
-(`target\release\bundle\nsis\StreamDeck_0.1.0_x64-setup.exe`) is an alternative
+(`target\release\bundle\nsis\StreamDeck_0.2.0_x64-setup.exe`) is an alternative
 that also creates shortcuts and an uninstaller.
 
 The server remains the only piece that auto-starts at sign-in. To also open the
@@ -452,8 +497,8 @@ built, launched, driven via WebView2/CDP, and screenshot-verified (PrintWindow) 
 the profile-sync and action-builder tests in [device-validation.md](docs/device-validation.md);
 at handoff it runs as a clean relaunch without remote debugging.
 The `--no-bundle` build produces standalone `.exe` files only; run
-`npm run tauri build` in `apps/client` if you also want NSIS/MSI installers
-(installer tooling not built/tested here).
+`npm run tauri build -- --bundles nsis` in `apps/client` to also produce the
+NSIS installer used for the v0.2.0 Windows client release (MSI is not built).
 
 ### Pairing, PIN, and removing/reconnecting
 
@@ -718,8 +763,10 @@ Full threat model and residual risks: [architecture Ãƒâ€šÃ‚Â§8](docs/
   (`.desktop` launchers on Linux, `.app` bundles on macOS), so console tools,
   drivers and apps without launchers are not listed. The list is cached for up
   to 60 seconds; reconnect after that or restart the server to refresh after
-  installing apps. App icons are not extracted; manual path entry remains
-  available for anything missing.
+  installing apps. Icons are extracted on Windows (64×64 shell PNGs; validated
+  on 123 apps) and best-effort on macOS (untested); apps without a usable icon
+  fall back to generated monograms. Manual path entry remains available for
+  anything missing.
 - Inline script language must match the code and an installed interpreter. On
   Windows, inline `sh`/`bash` prefer Git for Windows' bash (auto-detected via the
   `git` executable/standard install locations) and fall back to PATH `bash`/`sh`
@@ -741,7 +788,19 @@ Full threat model and residual risks: [architecture Ãƒâ€šÃ‚Â§8](docs/
   after the QUIC idle window (~20 s); the default client name is ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œAndroid PhoneÃƒÂ¢Ã¢â€šÂ¬Ã‚Â.
   None block the validated flows; details are in the device-validation report.
 - The Windows desktop client exe was built, launched, driven via CDP, and
-  screenshot-verified for profile sync; NSIS/MSI installers were not built.
+  screenshot-verified for profile sync and key editing; v0.2.0 also ships an
+  NSIS installer for the desktop UI. MSI installers are not built.
+- **Windows session switching / removal of auto-login:** switch keys use the
+  optional SYSTEM helper (one-time UAC install; no UAC bypass). Signed-in
+  session switching (`tscon`) was live-tested; **password auto-login, saved
+  credentials, password inputs and the `set_user_credential` RPC were removed**
+  on 2026-12-20 after an automated switch test and a saved-password fallback
+  locked the user out of the current session across a reboot (see
+  [audit](docs/angular-migration-audit.md)). Both accounts must be signed in to
+  Windows; after a reboot/sign-out sign in to the second account once. Accounts
+  not signed in are not listed and cannot be switched to. Accounts/session
+  switching are Windows-only; profiles are shared per server, not per OS
+  account.
 - First-pair MITM/TOFU risk: QR/PAKE pairing and token encryption at rest are
   Phase 5 hardening. Tokens/pins currently live in app-private JSON (`0600` on
   Unix), not Android Keystore/DPAPI/Keychain.
