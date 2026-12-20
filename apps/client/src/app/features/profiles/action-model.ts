@@ -36,6 +36,48 @@ export function emptyKey(slot: number): ProfileKey {
   return { slot, actionId: null, label: null, icon: null, color: null };
 }
 
+/** Auto-generated duration suffix at the end of an action name. */
+const DELAY_NAME_SUFFIX = /\s+\d+\s*(?:s|sec|secs|min|mins)(?:\s+\d+\s*s)?$/i;
+
+/** Sum every delay in an action: Wait-before on any step plus Wait steps. */
+export function totalDelayMs(steps: readonly CustomActionStep[]): number {
+  let total = 0;
+  for (const step of steps) {
+    if (step.type === 'wait') total += Math.max(0, step.ms);
+    else if ('delayMs' in step) total += Math.max(0, step.delayMs);
+  }
+  return total;
+}
+
+/** Human-readable duration: "30 s", "20 min", "1 min 30 s" (seconds rounded up). */
+export function formatDelayDuration(ms: number): string {
+  const seconds = Math.ceil(Math.max(0, ms) / 1000);
+  if (seconds <= 0) return '';
+  if (seconds < 60) return `${seconds} s`;
+  const minutes = Math.floor(seconds / 60);
+  const rest = seconds % 60;
+  return rest === 0 ? `${minutes} min` : `${minutes} min ${rest} s`;
+}
+
+/**
+ * Keep the action name (and therefore the key label) in sync with its waits:
+ * "Shutdown" + 1,200,000 ms → "Shutdown 20 min". An existing duration suffix is
+ * replaced, so repeated edits do not stack "20 min 20 min".
+ */
+export function withAutoDelayName(action: CustomAction): CustomAction {
+  const suffix = formatDelayDuration(totalDelayMs(action.steps));
+  const stripped = action.name.replace(DELAY_NAME_SUFFIX, '').trimEnd();
+  const base = stripped.length > 0 ? stripped : action.name.trimEnd();
+  const maxBase = suffix.length > 0 ? Math.max(0, 48 - suffix.length - 1) : 48;
+  const trimmed = base.slice(0, maxBase).trimEnd();
+  const name = (suffix.length > 0 ? `${trimmed} ${suffix}` : trimmed).slice(0, 48);
+  return name === action.name ? action : { ...action, name };
+}
+
+export const DELAY_NAME_FORMAT = {
+  suffix: DELAY_NAME_SUFFIX,
+};
+
 export const STEP_TYPES = [
   { value: 'script', label: 'Script (inline code)' },
   { value: 'hotkey', label: 'Hotkey' },

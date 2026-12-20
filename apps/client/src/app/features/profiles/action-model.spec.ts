@@ -10,7 +10,10 @@ import {
   createUserToggleTemplate,
   defaultStep,
   emptyKey,
+  formatDelayDuration,
   parseNumber,
+  totalDelayMs,
+  withAutoDelayName,
 } from './action-model';
 
 const profiles: ProfileSummaryDto[] = [
@@ -168,6 +171,55 @@ describe('action model', () => {
     expect(toggleArgs.slice(-2)).toEqual(['-Action', 'toggle_session']);
     expect(toggleArgs).not.toContain('-User');
     expect(toggleArgs.join(' ')).not.toContain('auto_login');
+  });
+
+  it('formats waits and keeps the action name in sync with any delay', () => {
+    expect(formatDelayDuration(30_000)).toBe('30 s');
+    expect(formatDelayDuration(90_000)).toBe('1 min 30 s');
+    expect(formatDelayDuration(1_200_000)).toBe('20 min');
+    expect(formatDelayDuration(3_600_000)).toBe('60 min');
+    expect(formatDelayDuration(750)).toBe('1 s');
+
+    const withWaitBefore = {
+      id: 'custom.1',
+      name: 'Shutdown',
+      icon: 'terminal',
+      feedback: 'momentary',
+      concurrency: 'drop',
+      initialActive: false,
+      steps: [
+        {
+          type: 'script',
+          language: 'powershell',
+          code: 'shutdown.exe /s /f /t 0',
+          timeoutMs: 30_000,
+          delayMs: 1_200_000,
+        },
+      ],
+    } as unknown as Parameters<typeof withAutoDelayName>[0];
+    expect(totalDelayMs(withWaitBefore.steps)).toBe(1_200_000);
+    expect(withAutoDelayName(withWaitBefore).name).toBe('Shutdown 20 min');
+
+    // An existing suffix is replaced, never stacked; Wait steps count too.
+    const renamed = { ...withWaitBefore, name: 'Shutdown 20 min' } as typeof withWaitBefore;
+    expect(withAutoDelayName(renamed).name).toBe('Shutdown 20 min');
+    const waits = {
+      ...withWaitBefore,
+      name: 'Turn off PC 20 min',
+      steps: [
+        { type: 'wait', ms: 30_000 },
+        { type: 'script', language: 'powershell', code: 'exit', timeoutMs: null, delayMs: 60_000 },
+      ],
+    } as unknown as typeof withWaitBefore;
+    expect(withAutoDelayName(waits).name).toBe('Turn off PC 1 min 30 s');
+
+    // Removing all waits removes the suffix.
+    const noDelay = {
+      ...withWaitBefore,
+      name: 'Shutdown 20 min',
+      steps: [{ type: 'script', language: 'powershell', code: 'exit', timeoutMs: null, delayMs: 0 }],
+    } as unknown as typeof withWaitBefore;
+    expect(withAutoDelayName(noDelay).name).toBe('Shutdown');
   });
 
   it('parses numeric step fields safely', () => {

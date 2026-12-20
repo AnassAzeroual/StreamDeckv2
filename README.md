@@ -1,4 +1,4 @@
-# StreamDeck v2
+﻿# StreamDeck v2
 
 A local-first, cross-platform **virtual Stream Deck**: a native Rust PC server
 (Windows, Linux, macOS) + an Android client (Tauri v2 + Rust core, optimized for
@@ -36,6 +36,18 @@ Prebuilt downloads are attached to the latest GitHub Release:
 Each release also includes `SHA256SUMS.txt` and a macOS `.dmg.sha256`. Server,
 Windows client, Android APK and macOS DMG speak **protocol v6**; download matching
 versions together. This repository is private, so sign in to GitHub to download.
+
+## What's new in v0.3.0
+
+- **Key-press feedback:** clicking a key plays the bundled click sound on Windows and Android normal ringer mode; Android vibrate mode gives a quick haptic tick with no sound; Android silent mode does nothing. Long-press/right-click edits are silent.
+- **Automatic delay names:** every Wait-before/Wait total is appended to the action/key name — `Shutdown` + `1200000` ms becomes **`Shutdown 20 min`**; suffixes update automatically when delays change (30 s, 1 min 30 s, 60 min, …).
+- **Unbounded waits:** Wait-before and Wait steps have **no upper cap** (1 h, 24 h, … allowed). Script **Timeout** stays capped at 120 s as an execution safety cutoff.
+- **Wide-screen layouts:** chooser, Edit key, Edit profile, Profiles, Import/Export/Delete, app picker and hotkey recorder are centred/width-adapted for large windows (Settings keeps its two-column layout); mobile collapses to one column.
+- **Server icon:** the rack artwork is embedded in the exe and installed as `server.ico`; Desktop/Start Menu/Startup and Installed apps point at it so Explorer refreshes immediately.
+- **Shutdown fix:** countdown is engine-driven (Wait before) and the script is PowerShell `shutdown.exe /s /f /t 0` (a Git Bash `cmd.exe /c` script silently opened an interactive shell instead).
+
+Release notes/checksums: [docs/release-v0.3.0.md](docs/release-v0.3.0.md) and the
+[v0.3.0 release page](https://github.com/AnassAzeroual/StreamDeckv2/releases/tag/v0.3.0).
 
 ## What's new in v0.2.0
 
@@ -310,7 +322,7 @@ acceptance criteria.
 | `streamdeck-engine` | **Implemented** | 47 tests: steps/delays, fail-fast, toggle, concurrency, dedupe, cancellation, state ordering |
 | `streamdeck-server` | **Implemented (PC server)** | 54 unit + 9 QUIC loopback + 1 console-approval e2e tests; `--check`, mDNS, QUIC, pairing/token, fixed/no-PIN modes, remove/re-pair, `--unpair`, shared deck state (profiles + custom actions), live catalog recompile/broadcast, inline script execution, `--import-profiles`, execute, state, logs, shutdown |
 | `streamdeck-client-core` | **Implemented** | 37 tests: shared deck cache/apply/bootstrap, online mutation gating, custom action export/import, storage/pairing, discovery cache, state projection, supervisor |
-| Tauri shell + Angular 22 UI + typed IPC | **Implemented; phone and Windows UI validated** | 25 commands, 7 events, generated bindings; `npm run build` + 80 Vitest tests green; Windows release exe/NSIS built and launched (`target\release\streamdeck-client.exe`); server picker, deck/folders, settings, profiles/import/export, key editor, ActionBuilder, app picker/hotkey recorder, dirty guard and delete confirmation validated on S25 Ultra + Windows. React UI removed; see [Angular migration audit](docs/angular-migration-audit.md). |
+| Tauri shell + Angular 22 UI + typed IPC | **Implemented; phone and Windows UI validated** | 25 commands, 7 events, generated bindings; `npm run build` + 81 Vitest tests green; Windows release exe/NSIS built and launched (`target\release\streamdeck-client.exe`); server picker, deck/folders, settings, profiles/import/export, key editor, ActionBuilder, app picker/hotkey recorder, dirty guard and delete confirmation validated on S25 Ultra + Windows. React UI removed; see [Angular migration audit](docs/angular-migration-audit.md). |
 | Android `gen/android` + overlay + release APK | **Built and validated on S25 Ultra (Android 17)** | targetSdk 37, API 37 `ACCESS_LOCAL_NETWORK` prompt/denial verified, MulticastLock lifecycle, 16 KB-aligned native lib; minimal header, **keep-screen-on**, and landscape deck reflow (header unchanged, keys 8ÃƒÆ’Ã¢â‚¬â€5 for a 5ÃƒÆ’Ã¢â‚¬â€8 profile) validated on device (screenshots 66ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“67; [keep-screen-on](docs/device-validation.md#android-keep-screen-on-2026-12-19), [landscape](docs/device-validation.md#header-and-android-landscape-2026-12-19)) |
 | Full live phone ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬Â PC session | **Validated** | Discover ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ pair ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ execute ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ live state/feedback ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ profiles export/import ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ multi-PC switch ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ reconnect, over Wi-Fi/QUIC; see [device-validation](docs/device-validation.md) |
 | Real-time profile sync (Windows ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬Â Android) | **Implemented and validated** | Protocol v2 shared profiles: Windows-added key migrated to Android; Android key appeared live on Windows; Windows key appeared live on Android; shared active profile switched both ways; server restart persistence; per-server set in `shared_profiles.json`; see [profile-sync validation](docs/device-validation.md#follow-up-profile-sync-2026-12-17) |
@@ -402,11 +414,11 @@ per-user Windows app that is easy to find and starts at sign-in:
 # Release download: put the server exe and Install-StreamDeck-Server.cmd in one folder
 .\Install-StreamDeck-Server.cmd
 # or directly:
-.\StreamDeck-Server-0.2.0-windows-x64.exe --install
+.\StreamDeck-Server-0.3.0-windows-x64.exe --install
 
 # Migrate an existing setup (config + data + scripts are copied; identity,
 # pairings and profiles are preserved):
-.\StreamDeck-Server-0.2.0-windows-x64.exe --install --config config\server2.local.toml --data-dir .streamdeck-device2
+.\StreamDeck-Server-0.3.0-windows-x64.exe --install --config config\server2.local.toml --data-dir .streamdeck-device2
 ```
 
 `--install` does the following for the current user (no admin required):
@@ -473,7 +485,7 @@ build folder), creates **StreamDeck** on the Desktop and Start Menu, and starts
 the UI. Re-run it after rebuilding the client to update the installed copy;
 pass `-NoStart` to install shortcuts without opening the window. Shortcuts
 survive reboots. The Tauri NSIS installer
-(`target\release\bundle\nsis\StreamDeck_0.2.0_x64-setup.exe`) is an alternative
+(`target\release\bundle\nsis\StreamDeck_0.3.0_x64-setup.exe`) is an alternative
 that also creates shortcuts and an uninstaller.
 
 The server remains the only piece that auto-starts at sign-in. To also open the

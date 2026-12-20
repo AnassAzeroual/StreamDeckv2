@@ -3325,7 +3325,7 @@ checksum = "ff7589a1859b09232522bb9edf076ca7fcf14ded96685d3fa629db73023ffbb7"
 
 [[package]]
 name = "streamdeck-client"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -3346,7 +3346,7 @@ dependencies = [
 
 [[package]]
 name = "streamdeck-client-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "directories",
  "serde",
@@ -3363,7 +3363,7 @@ dependencies = [
 
 [[package]]
 name = "streamdeck-discovery"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "mdns-sd",
  "streamdeck-protocol",
@@ -3374,7 +3374,7 @@ dependencies = [
 
 [[package]]
 name = "streamdeck-engine"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "async-trait",
  "serde",
@@ -3390,7 +3390,7 @@ dependencies = [
 
 [[package]]
 name = "streamdeck-input"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "enigo",
  "serde",
@@ -3403,7 +3403,7 @@ dependencies = [
 
 [[package]]
 name = "streamdeck-protocol"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "hex",
  "serde",
@@ -3414,7 +3414,7 @@ dependencies = [
 
 [[package]]
 name = "streamdeck-script"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "process-wrap",
  "serde",
@@ -3430,7 +3430,7 @@ dependencies = [
 
 [[package]]
 name = "streamdeck-server"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -3464,7 +3464,7 @@ dependencies = [
 
 [[package]]
 name = "streamdeck-transport"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "hex",
  "quinn",

@@ -1,4 +1,4 @@
-﻿// Editor for app-authored actions: inline scripts, hotkeys, text, websites,
+// Editor for app-authored actions: inline scripts, hotkeys, text, websites,
 // applications, waits, profile switches, and multi-action sequences. Emits
 // immutable updated actions; the parent draft owns persistence.
 
@@ -30,6 +30,7 @@ import {
   STEP_TYPES,
   defaultStep,
   parseNumber,
+  withAutoDelayName,
   type StepType,
 } from './action-model';
 import { Icon } from '../../core/ui/icon';
@@ -757,7 +758,9 @@ export class ActionBuilder {
   }
 
   private emit(next: CustomAction): void {
-    this.changed.emit(next);
+    // Every delay (Wait-before or Wait step) is reflected in the action/key
+    // name automatically, e.g. "Shutdown" + 1,200,000 ms → "Shutdown 20 min".
+    this.changed.emit(withAutoDelayName(next));
   }
 
   protected setName(event: Event): void {
