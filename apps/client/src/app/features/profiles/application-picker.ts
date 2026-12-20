@@ -95,7 +95,9 @@ import { PageFrame } from '../../core/ui/page-frame';
       display: flex;
       flex-direction: column;
       gap: 2px;
-      max-width: 760px;
+      width: 100%;
+      max-width: 860px;
+      margin: 0 auto;
     }
 
     .app-picker-search {

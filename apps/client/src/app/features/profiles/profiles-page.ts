@@ -61,7 +61,12 @@ import {
           <app-banner kind="error">{{ message }}</app-banner>
         }
 
-        <ul class="profile-list" aria-label="Local profiles">
+        <div class="manager-columns">
+          <div class="manager-column">
+            <h3 class="section-title">
+              <app-icon name="layout-grid" [size]="16" /> Profiles
+            </h3>
+            <ul class="profile-list" aria-label="Local profiles">
           @for (profile of profiles(); track profile.id) {
             <li class="profile-row" [class.profile-active]="profile.active">
               <div class="profile-info">
@@ -116,10 +121,12 @@ import {
               </div>
             </li>
           }
-        </ul>
+            </ul>
+          </div>
 
-        <h3 class="section-title"><app-icon name="plus" [size]="16" /> New profile</h3>
-        <form class="create-profile" [formGroup]="createForm" (submit)="create($event)">
+          <div class="manager-column">
+            <h3 class="section-title"><app-icon name="plus" [size]="16" /> New profile</h3>
+            <form class="create-profile" [formGroup]="createForm" (submit)="create($event)">
           <label class="field">
             <span>Name</span>
             <input
@@ -162,19 +169,21 @@ import {
               {{ totalSlots() }} slots{{ isCustom() ? ' · custom' : '' }}
             </span>
           </div>
-          <button
-            type="submit"
-            class="primary-button create-submit"
-            [disabled]="creating() || !canCreate()"
-          >
-            @if (creating()) {
-              <app-spinner [size]="15" />
-            } @else {
-              <app-icon name="plus" [size]="16" />
-            }
-            Create and edit
-          </button>
-        </form>
+              <button
+                type="submit"
+                class="primary-button create-submit"
+                [disabled]="creating() || !canCreate()"
+              >
+                @if (creating()) {
+                  <app-spinner [size]="15" />
+                } @else {
+                  <app-icon name="plus" [size]="16" />
+                }
+                Create and edit
+              </button>
+            </form>
+          </div>
+        </div>
       </div>
     </app-page-frame>
   `,
@@ -182,8 +191,24 @@ import {
     .manager-page {
       display: flex;
       flex-direction: column;
-      gap: 10px;
-      max-width: 820px;
+      gap: 12px;
+      width: 100%;
+      max-width: 1120px;
+      margin: 0 auto;
+    }
+
+    .manager-columns {
+      display: grid;
+      grid-template-columns: minmax(0, 1.2fr) minmax(330px, 0.8fr);
+      gap: 18px;
+      align-items: start;
+    }
+
+    .manager-column {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-width: 0;
     }
 
     .manager-toolbar {
@@ -200,18 +225,18 @@ import {
     .profile-list {
       display: flex;
       flex-direction: column;
-      gap: 7px;
-      margin: 4px 0 8px;
+      gap: 8px;
+      margin: 0;
     }
 
     .profile-row {
       display: flex;
       align-items: center;
       gap: 10px;
-      padding: 10px 12px;
-      border-radius: 13px;
+      padding: 12px 14px;
+      border-radius: 14px;
       border: 1px solid var(--border);
-      background: rgba(10, 17, 32, 0.7);
+      background: linear-gradient(180deg, rgba(15, 26, 46, 0.8), rgba(8, 15, 29, 0.68));
     }
 
     .profile-active {
@@ -275,11 +300,12 @@ import {
     .create-profile {
       display: flex;
       flex-direction: column;
-      gap: 9px;
-      padding: 12px;
-      border-radius: 14px;
+      gap: 11px;
+      padding: 15px;
+      border-radius: 16px;
       border: 1px solid var(--border);
-      background: rgba(8, 13, 25, 0.55);
+      background: linear-gradient(180deg, rgba(15, 26, 46, 0.82), rgba(8, 15, 29, 0.72));
+      box-shadow: 0 12px 32px rgba(2, 6, 23, 0.18);
     }
 
     .preset-row {
@@ -329,6 +355,16 @@ import {
 
     .create-submit {
       align-self: flex-start;
+    }
+
+    @media (max-width: 900px) {
+      .manager-page {
+        max-width: 760px;
+      }
+
+      .manager-columns {
+        grid-template-columns: minmax(0, 1fr);
+      }
     }
 
     @media (max-width: 560px) {

@@ -76,8 +76,10 @@ import { ToastService } from '../../core/ui/toast';
     .delete-page {
       display: flex;
       flex-direction: column;
-      gap: 10px;
-      max-width: 620px;
+      gap: 12px;
+      width: 100%;
+      max-width: 720px;
+      margin: 0 auto;
     }
 
     .delete-page p {

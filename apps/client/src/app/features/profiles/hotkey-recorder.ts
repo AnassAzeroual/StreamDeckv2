@@ -106,7 +106,9 @@ import {
       display: flex;
       flex-direction: column;
       gap: 10px;
-      max-width: 640px;
+      width: 100%;
+      max-width: 700px;
+      margin: 0 auto;
     }
 
     .hotkey-listening {

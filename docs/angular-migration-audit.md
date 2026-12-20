@@ -937,6 +937,32 @@ the whole stack, not just the fallback:
   NSIS), Android APK rebuilt at `target/android-signedin.apk` (no ADB device
   attached). Validated in the maximized 2560×1440 Windows client at `/settings`.
 
+### Wide-screen layout pass — all pages (2026-12-20)
+
+The Settings redesign exposed the same problem on the other pages: several page
+roots had a `max-width` but no horizontal centering, so on a 2560-wide desktop
+window they hugged the left edge with most of the screen empty (the New key
+chooser was the worst case). Applied a consistent layout pass:
+
+- **New key / Change action chooser:** `.key-editor-page.chooser-mode` is
+  1120px wide and centred; edit-key stays 860px. Action/create grids use
+  `auto-fill` (`minmax(148px, 1fr)`) and installed apps `minmax(210px, 1fr)` so
+  OS actions fit one row and apps render five across at 1120px; mobile keeps
+  two columns. Footer actions are right-aligned.
+- **Profile editor / confirmations:** `.editor-page` 1180px centred;
+  `.confirm-page` 720px centred; page containers get `width:100%; margin:0 auto`.
+- **Profiles:** two-column centred manager (max 1120px): profile list left, New
+  profile card right; responsive single column below 900px (max 760px).
+- **Import / Export / Delete:** 960px / 960px / 720px, centred.
+- **Application picker / hotkey recorder:** 860px / 700px, centred.
+- Settings (already centred/two-column), server picker (already centred 760px)
+  and the deck (centred grid) were left as-is.
+- Verified Angular 75 tests + build; rebuilt/installed the Windows client and
+  captured 2560×1369 screenshots: chooser (collapsed and expanded with 124
+  icons), Profiles, Edit profile, Import, server picker, deck and Settings.
+- Release note: these layout commits came after the published v0.2.0 release
+  (`v0.2.0` assets do not include them); nothing was pushed or re-released here.
+
 ## 7. Goal
 
 A persisted session goal drives this migration: replace every React page and

@@ -12,12 +12,26 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.editor-page {
   max-width: 1180px;
 }
 
 .key-editor-page,
 .confirm-page {
   max-width: 860px;
+}
+
+/* The chooser uses the full wide-screen canvas; the edit form stays compact. */
+.key-editor-page.chooser-mode {
+  max-width: 1120px;
+}
+
+.confirm-page {
+  max-width: 720px;
 }
 
 .loading-row {
@@ -373,7 +387,7 @@
 
 .action-chooser-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
   gap: 8px;
 }
 
@@ -481,7 +495,7 @@
 
 .apps-chooser-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
   gap: 8px;
   padding-top: 2px;
 }
@@ -788,6 +802,11 @@
 .swatch-default {
   background: transparent;
   border: 1px dashed var(--border-strong);
+}
+
+.editor-footer {
+  justify-content: flex-end;
+  padding-top: 2px;
 }
 
 @media (max-width: 760px) {

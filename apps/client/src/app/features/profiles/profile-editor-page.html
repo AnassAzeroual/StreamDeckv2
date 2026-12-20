@@ -67,7 +67,11 @@
     [subtitle]="'Slot ' + (effectiveFocusSlot() + 1)"
     (close)="requestCloseKeyEditor()"
   >
-    <div class="key-editor-page" data-testid="key-editor">
+    <div
+      class="key-editor-page"
+      [class.chooser-mode]="effectiveKeyMode() === 'chooser'"
+      data-testid="key-editor"
+    >
       @if (error(); as message) {
         <app-banner kind="error">{{ message }}</app-banner>
       }

@@ -119,8 +119,10 @@ import { ToastService } from '../../core/ui/toast';
     .import-page {
       display: flex;
       flex-direction: column;
-      gap: 10px;
-      max-width: 820px;
+      gap: 12px;
+      width: 100%;
+      max-width: 960px;
+      margin: 0 auto;
     }
 
     form {
