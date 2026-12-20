@@ -1,8 +1,8 @@
-"""Generate the StreamDeck Server icon.
+"""Generate the StreamDeck Server icon from the server-rack artwork.
 
-The server icon is the StreamDeck client icon with a database-cylinder badge in
-the lower-right corner, so the server and UI are recognisably the same product
-while remaining distinguishable on the Desktop / Start Menu / taskbar.
+Source art: `apps/server/assets/server-icon-source.png` — a 1024x1024 RGBA
+illustration of a server rack with the glowing StreamDeck key in the centre
+(transparent rounded corners). It is the server counterpart to the client icon.
 
 Run from the repository root (requires Pillow):
 
@@ -19,93 +19,22 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PIL import Image, ImageDraw
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
-BASE_ICON = ROOT / "apps" / "client" / "src-tauri" / "icons" / "icon.png"
+SOURCE = ROOT / "apps" / "server" / "assets" / "server-icon-source.png"
 OUT_DIR = ROOT / "apps" / "server" / "assets"
-
-# Draw the badge at 2x the 512px master, then downsample for clean edges.
-CANVAS = 1024
-BADGE_CENTER = (762, 762)
-BADGE_RADIUS = 192
-CYAN = (56, 189, 248, 255)
-CYAN_LIGHT = (224, 242, 254, 255)
-CYAN_MID = (125, 211, 252, 255)
-CYAN_DEEP = (14, 165, 233, 255)
-NAVY = (8, 20, 38, 255)
-RING_DARK = (30, 64, 96, 255)
-
-
-def draw_database_badge(image: Image.Image) -> None:
-    badge = Image.new("RGBA", image.size, (0, 0, 0, 0))
-    draw = ImageDraw.Draw(badge)
-    cx, cy = BADGE_CENTER
-    radius = BADGE_RADIUS
-
-    # Soft shadow lift so the badge separates from the key grid.
-    draw.ellipse(
-        (cx - radius - 10, cy - radius - 2, cx + radius + 10, cy + radius + 18),
-        fill=(2, 6, 23, 170),
-    )
-    # Dark disc with a cyan rim and a subtle inner ring.
-    draw.ellipse(
-        (cx - radius, cy - radius, cx + radius, cy + radius),
-        fill=NAVY,
-        outline=CYAN,
-        width=18,
-    )
-    draw.ellipse(
-        (cx - radius + 30, cy - radius + 30, cx + radius - 30, cy + radius - 30),
-        outline=RING_DARK,
-        width=6,
-    )
-
-    # Classic database cylinder: stacked discs with two lower arcs.
-    half_width = 92
-    top = cy - 112
-    bottom = cy + 112
-    cap_radius_y = 34
-    x0, x1 = cx - half_width, cx + half_width
-    body_top = top + cap_radius_y
-    body_bottom = bottom - cap_radius_y
-
-    # Bottom disc, body and top cap.
-    draw.ellipse((x0, bottom - 2 * cap_radius_y, x1, bottom), fill=CYAN_DEEP)
-    draw.rectangle((x0, body_top, x1, body_bottom), fill=CYAN_DEEP)
-    draw.ellipse((x0, top, x1, top + 2 * cap_radius_y), fill=CYAN_MID)
-
-    # Cylinder bands.
-    for band_y in (cy - 18, cy + 40):
-        draw.arc(
-            (x0, band_y - cap_radius_y, x1, band_y + cap_radius_y),
-            start=0,
-            end=180,
-            fill=CYAN_LIGHT,
-            width=13,
-        )
-    # Highlight arcs on the top cap.
-    draw.ellipse(
-        (x0 + 20, top + 11, x1 - 20, top + 2 * cap_radius_y - 11),
-        fill=CYAN_LIGHT,
-    )
-    draw.ellipse(
-        (x0 + 44, top + 22, x1 - 44, top + 2 * cap_radius_y - 22),
-        fill=CYAN_MID,
-    )
-    # Side edge highlights to keep the cylinder readable at small sizes.
-    draw.line((x0 + 3, body_top + 6, x0 + 3, body_bottom - 6), fill=CYAN_LIGHT, width=8)
-    draw.line((x1 - 3, body_top + 6, x1 - 3, body_bottom - 6), fill=(2, 132, 199, 255), width=8)
-
-    image.alpha_composite(badge)
 
 
 def main() -> None:
-    base = Image.open(BASE_ICON).convert("RGBA")
-    canvas = base.resize((CANVAS, CANVAS), Image.Resampling.LANCZOS)
-    draw_database_badge(canvas)
-    master = canvas.resize((512, 512), Image.Resampling.LANCZOS)
+    source = Image.open(SOURCE).convert("RGBA")
+    if source.width != source.height:
+        side = min(source.width, source.height)
+        left = (source.width - side) // 2
+        top = (source.height - side) // 2
+        source = source.crop((left, top, left + side, top + side))
 
+    master = source.resize((512, 512), Image.Resampling.LANCZOS)
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     master.save(OUT_DIR / "server-icon.png")
     master.resize((128, 128), Image.Resampling.LANCZOS).save(OUT_DIR / "server-icon-128.png")

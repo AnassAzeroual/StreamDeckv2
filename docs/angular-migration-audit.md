@@ -900,17 +900,21 @@ the whole stack, not just the fallback:
 
 ### StreamDeck Server icon (2026-12-20)
 
-- `tools/generate-server-icon.py` derives a server icon from the client icon
-  (`apps/client/src-tauri/icons/icon.png`) by adding a cyan database-cylinder
-  badge in the lower-right; outputs `apps/server/assets/server-icon.png`,
-  `server-icon-128.png`, multi-size `server-icon.ico` and `server.rc`.
+- The server icon is the user-provided **server-rack artwork** (dark rounded
+  frame, rack-mounted servers and a glowing StreamDeck key in the centre; 1024px
+  RGBA with transparent corners), stored as
+  `apps/server/assets/server-icon-source.png`. It replaces the earlier
+  client+cylinder-badge draft.
+- `tools/generate-server-icon.py` converts the source to
+  `apps/server/assets/server-icon.png` (512), `server-icon-128.png`, multi-size
+  `server-icon.ico` (16–256) and `server.rc`.
 - `apps/server/build.rs` embeds the icon into the Windows server executable with
   `embed-resource` (target-specific build-dependency); shortcuts/Installed-apps
   already use `$target,0`, so they pick it up automatically.
 - Rebuilt the server (icon resource present; `ExtractAssociatedIcon` shows the
-  keys + database badge), replaced the installed binary and restarted it, then
-  touched the Desktop/Start Menu/Startup **StreamDeck Server** shortcuts and
-  refreshed the icon cache. The **StreamDeck** client icon is unchanged.
+  server-rack artwork in the exe), replaced the installed binary and restarted
+  it, then touched the Desktop/Start Menu/Startup **StreamDeck Server** shortcuts
+  and refreshed the icon cache. The **StreamDeck** client icon is unchanged.
 - `tools/generate-server-icon.py` is reproducible with the bundled Python +
   Pillow; re-run it and rebuild to regenerate the icon.
 
