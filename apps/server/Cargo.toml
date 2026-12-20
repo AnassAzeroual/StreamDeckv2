@@ -53,3 +53,7 @@ subtle.workspace = true
 # Feature unification: tests build a loopback client while the binary only needs
 # the server side. `client` adds no rcgen; `server` adds no client verifier.
 streamdeck-transport = { workspace = true, features = ["client"] }
+
+[target.'cfg(windows)'.build-dependencies]
+# Embeds assets/server-icon.ico into the server exe (Windows resource).
+embed-resource = "3"

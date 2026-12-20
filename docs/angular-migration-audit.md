@@ -898,6 +898,22 @@ the whole stack, not just the fallback:
 - **Release:** still paused. Nothing pushed, tagged, or published; the v0.2.0
   prep patch remains at `target/release-prep-v0.2.0.patch`.
 
+### StreamDeck Server icon (2026-12-20)
+
+- `tools/generate-server-icon.py` derives a server icon from the client icon
+  (`apps/client/src-tauri/icons/icon.png`) by adding a cyan database-cylinder
+  badge in the lower-right; outputs `apps/server/assets/server-icon.png`,
+  `server-icon-128.png`, multi-size `server-icon.ico` and `server.rc`.
+- `apps/server/build.rs` embeds the icon into the Windows server executable with
+  `embed-resource` (target-specific build-dependency); shortcuts/Installed-apps
+  already use `$target,0`, so they pick it up automatically.
+- Rebuilt the server (icon resource present; `ExtractAssociatedIcon` shows the
+  keys + database badge), replaced the installed binary and restarted it, then
+  touched the Desktop/Start Menu/Startup **StreamDeck Server** shortcuts and
+  refreshed the icon cache. The **StreamDeck** client icon is unchanged.
+- `tools/generate-server-icon.py` is reproducible with the bundled Python +
+  Pillow; re-run it and rebuild to regenerate the icon.
+
 ## 7. Goal
 
 A persisted session goal drives this migration: replace every React page and
