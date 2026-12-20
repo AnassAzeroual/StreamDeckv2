@@ -3,7 +3,7 @@
 # install-switch-helper.ps1. No elevation is required to call this script.
 param(
   [Parameter(Mandatory = $true)]
-  [ValidateSet('switch_session', 'auto_login', 'list_sessions')]
+  [ValidateSet('switch_session', 'toggle_session', 'auto_login', 'list_sessions')]
   [string]$Action,
   [string]$User = ''
 )

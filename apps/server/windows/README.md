@@ -43,6 +43,42 @@ and runs `tscon`, or (only when no session exists) configures autologon and logs
 off the current console. Passwords are stored separately by the helper and are
 never part of the action/profile.
 
+### One-key toggle (`toggle_session`)
+
+A single key can switch to **the other** signed-in account without knowing which
+account is currently active:
+
+```text
+powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass ^
+  -File C:\ProgramData\StreamDeckSwitch\request.ps1 -Action toggle_session
+```
+
+The worker reads the active console session, picks another signed-in session
+(skipping `services`/listeners), and runs `tscon`. If no other account is signed
+in it replies with an error explaining that. This is the least error-prone key
+for phone use: press it once to go to the other account and again to come back.
+The `Switch user` key shipped in the local deck uses `toggle_session`.
+
+## Logs and troubleshooting
+
+Two logs show what happened when a key is pressed:
+
+- `C:\ProgramData\StreamDeckSwitch\worker.log` — every helper request, including
+  no-ops and failures. Example no-op:
+  `switch_session ok=True msg=devtips is already the active console session.`
+  (pressing “Switch to devtips” while already in devtips). A real switch:
+  `toggle_session ok=True msg=Switched console from devtips to KOCO (session 2).`
+  or `switch_session ok=True msg=Switched console to KOCO (session 2).`
+- `%LOCALAPPDATA%\StreamDeck\data\logs\server.log` — the server logs the key
+  action run (`action_id=custom.…`), and Windows'
+  `Microsoft-Windows-TerminalServices-LocalSessionManager/Operational` log
+  records the actual session reconnection (`Session reconnection succeeded …`).
+- If a switch key seems to “do nothing”, check whether its label is the
+  **current** account (a no-op by design) and read the last `worker.log` line.
+  A real switch disconnects the current desktop and reconnects the target; both
+  sessions stay logged in. The generic `tsdiscon` action is gone — it only
+  reached the lock/sign-in screen.
+
 ## User accounts, passwords and auto-login
 
 The current helper also supports password-based keys and keeps the Windows 11

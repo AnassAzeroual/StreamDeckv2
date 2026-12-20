@@ -105,7 +105,7 @@ function Get-UserSessions {
       # "         KOCO                      2  Disc"
       # tokens[0] is the user; skip services/listeners that share this shape.
       $name = ''
-      $user = $tokens[0]
+      $user = $tokens[0].TrimStart('>')
       $state = if ($tokens.Count -gt 2) { $tokens[2] } else { '' }
       if ($user -ieq 'services' -or $user -ieq 'rdp-tcp') { continue }
     } else {
@@ -195,6 +195,27 @@ while ($true) {
                   throw "tscon exited $code : " + ($output -join ' ')
                 }
               }
+            }
+          }
+          'toggle_session' {
+            # Single-key workflow: switch to the other signed-in account,
+            # whichever account is currently on the console.
+            $sessions = @(Get-UserSessions)
+            $active = $sessions | Where-Object { $_.Name -ieq 'console' -and $_.State -eq 'Active' } | Select-Object -First 1
+            if (-not $active) { throw 'No active console session was found.' }
+            $match = $sessions | Where-Object {
+              $_.User -ine $active.User -and $_.Id -ne 0 -and
+              $_.User -notin @('services', 'rdp-tcp') -and
+              $_.State -in @('Active', 'Disc')
+            } | Select-Object -First 1
+            if (-not $match) { throw "No other signed-in account is available to switch to (active: $($active.User)). Sign in once to the other account, or use password auto-login." }
+            $output = & "$env:WINDIR\System32\tscon.exe" ([string]$match.Id) '/dest:console' 2>&1
+            $code = $LASTEXITCODE
+            if ($code -eq 0) {
+              $response.ok = $true
+              $response.message = "Switched console from $($active.User) to $($match.User) (session $($match.Id)). " + ($output -join ' ')
+            } else {
+              throw "tscon exited $code : " + ($output -join ' ')
             }
           }
           'auto_login' {

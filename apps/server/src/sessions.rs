@@ -58,7 +58,7 @@ pub fn parse_qwinsta(text: &str) -> Vec<UserSession> {
         // user sessions.
         let (session_name, user, state) = if id_index == 1 {
             let state = tokens.get(2).copied().unwrap_or_default();
-            let user = tokens[0];
+            let user = tokens[0].trim_start_matches('>');
             if user.eq_ignore_ascii_case("services") || user.eq_ignore_ascii_case("rdp-tcp") {
                 continue;
             }
@@ -324,7 +324,7 @@ mod tests {
     fn parses_qwinsta_user_rows_and_skips_services_and_listeners() {
         let text = "\
  SESSIONNAME       USERNAME                 ID  STATE   TYPE        DEVICE
- services                                            0  Disc
+>services                                           0  Disc
 >console           devtips                   1  Active
                            KOCO                      2  Disc
  rdp-tcp#0         KOCO                      3  Disc

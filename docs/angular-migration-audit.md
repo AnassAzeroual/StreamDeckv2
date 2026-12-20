@@ -545,6 +545,47 @@ Changes:
 - Limitation (resolved next): the server's `InstalledApplication` payload had no
   icon data (`name`, `path`, `args` only); the UI initially used monograms.
 
+### Switch key diagnosis + one-key toggle (2026-12-20)
+
+The user reported the switch "still does nothing / nothing is fixed". Existing
+logs identified the cause exactly:
+
+- Server log at 00:51:30 and 00:51:36: the pressed action was
+  `custom.da44c0c7b67c43ed` = **Switch to devtips** (twice), while the active
+  console session was already devtips. The working `Switch to KOCO` key
+  (`custom.9c91450244ff4e39`) was not pressed.
+- `worker.log` for both requests:
+  `switch_session ok=True msg=devtips is already the active console session.`
+  So the helper received and answered the key; it was the **no-op direction**,
+  not a lock. (The earlier `Switch user` lock was the removed `tsdiscon` action.)
+- **Live switch test (performed during diagnosis):** sent
+  `toggle_session` at 00:53:32. Worker log:
+  `Switched console from devtips to KOCO (session 2).` Windows
+  `TerminalServices-LocalSessionManager/Operational` shows Session 2 KOCO
+  reconnected to the console at 00:53:33. A return request at 00:53:44 found
+  devtips already active; the event log shows Session 1 devtips reconnected at
+  00:53:44 via `StartMenuExperienceHost` (the user switched back manually in
+  Windows). This proves `tscon` switching works in both directions; the helper
+  was not broken after the parser fix.
+- **Fix:** added a one-key toggle action:
+  - `toggle_session` in `switch-request.ps1` + `switch-worker.ps1` (worker
+    picks the other signed-in console session, skips `services`/`rdp-tcp` and
+    session 0; logs active user → target).
+  - Reinstalled the helper (worker restarted 00:53:23; verified the test above).
+  - Changed key slot 7 (previously "Switch to devtips") to **Switch user** with
+    `-Action toggle_session`; slot 1 remains the explicit **Switch to KOCO**.
+    Pressing **Switch user** now always goes to the other signed-in account and
+    pressing it again returns.
+  - `switch-worker.ps1` now trims `>` from the `services` row seen under SYSTEM,
+    and the server parser does the same.
+  - Documented `worker.log`/`server.log`/event-log troubleshooting in the helper
+    README. Every request is logged with id, action, `ok` and message; no-op
+    requests are explicit.
+- **Tests/builds:** helper reinstalled and exercised live (toggle success + auto
+  return); server parser test suite re-run; server binary rebuilt for the `>`
+  trim; docs updated. No client code change was needed for the toggle key (it is
+  a normal Launch action); Angular/Android builds remain valid.
+
 ### Windows desktop client install + shortcuts (2026-12-19)
 
 After a PC restart the server auto-started but the UI had no Desktop/Start Menu
