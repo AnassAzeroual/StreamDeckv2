@@ -28,6 +28,10 @@ use crate::AppError;
 pub const SHORTCUT_NAME: &str = "StreamDeck Server";
 /// Clean example configuration embedded as the installer default.
 const EMBEDDED_CONFIG: &str = include_str!("../../../config/server.example.toml");
+/// StreamDeck Server icon (server-rack artwork), written next to the installed
+/// exe and used by shortcuts / Installed apps. A standalone `.ico` path avoids
+/// Explorer's stale icon cache for a replaced executable.
+const SERVER_ICON: &[u8] = include_bytes!("../assets/server-icon.ico");
 
 const CREATE_SHORTCUTS_PS: &str = r#"
 $ErrorActionPreference = 'Stop'
@@ -36,6 +40,7 @@ $target = $env:SD_TARGET
 $arguments = $env:SD_ARGS
 $work = $env:SD_WORK
 $description = $env:SD_DESC
+$icon = $env:SD_ICON
 function New-Sc([string]$path, [int]$style) {
   $sc = $ws.CreateShortcut($path)
   $sc.TargetPath = $target
@@ -43,7 +48,7 @@ function New-Sc([string]$path, [int]$style) {
   $sc.WorkingDirectory = $work
   $sc.Description = $description
   $sc.WindowStyle = $style
-  $sc.IconLocation = "$target,0"
+  $sc.IconLocation = "$icon,0"
   $sc.Save()
 }
 $programs = [Environment]::GetFolderPath('Programs')
@@ -58,7 +63,7 @@ Set-ItemProperty -Path $key -Name DisplayName -Value 'StreamDeck Server'
 Set-ItemProperty -Path $key -Name DisplayVersion -Value $env:SD_VERSION
 Set-ItemProperty -Path $key -Name Publisher -Value 'StreamDeck v2'
 Set-ItemProperty -Path $key -Name InstallLocation -Value $env:SD_APP_DIR
-Set-ItemProperty -Path $key -Name DisplayIcon -Value $env:SD_TARGET
+Set-ItemProperty -Path $key -Name DisplayIcon -Value $env:SD_ICON
 Set-ItemProperty -Path $key -Name UninstallString -Value ('"' + $env:SD_TARGET + '" --uninstall')
 Set-ItemProperty -Path $key -Name NoModify -Value 1 -Type DWord
 Set-ItemProperty -Path $key -Name NoRepair -Value 1 -Type DWord
@@ -118,6 +123,7 @@ struct InstallPaths {
     base: PathBuf,
     app_dir: PathBuf,
     exe: PathBuf,
+    icon: PathBuf,
     config: PathBuf,
     data_dir: PathBuf,
     scripts_dir: PathBuf,
@@ -131,6 +137,7 @@ impl InstallPaths {
         let base = local.join("StreamDeck");
         let app_dir = base.join("Server");
         let exe = app_dir.join("streamdeck-server.exe");
+        let icon = app_dir.join("server.ico");
         let config = app_dir.join("server.toml");
         let data_dir = base.join("data");
         let scripts_dir = base.join("scripts");
@@ -138,6 +145,7 @@ impl InstallPaths {
             base,
             app_dir,
             exe,
+            icon,
             config,
             data_dir,
             scripts_dir,
@@ -332,6 +340,13 @@ fn install_impl(config: &Path, data_dir: Option<&Path>, start: bool) -> Result<(
         }
     }
 
+    // --- icon --------------------------------------------------------------
+    // Shortcuts and Installed apps point at this standalone file (not at the
+    // exe) so Explorer refreshes the icon even after an upgrade replaces the
+    // executable at the same path.
+    fs::write(&paths.icon, SERVER_ICON)
+        .map_err(|error| format!("could not write {} ({error})", paths.icon.display()))?;
+
     // --- shortcuts + Installed-apps entry ----------------------------------
     run_powershell(
         CREATE_SHORTCUTS_PS,
@@ -342,12 +357,14 @@ fn install_impl(config: &Path, data_dir: Option<&Path>, start: bool) -> Result<(
             ("SD_DESC", "StreamDeck PC server".to_owned()),
             ("SD_VERSION", env!("CARGO_PKG_VERSION").to_owned()),
             ("SD_APP_DIR", paths.app_dir.display().to_string()),
+            ("SD_ICON", paths.icon.display().to_string()),
         ],
     )?;
 
     println!();
     println!("StreamDeck Server installed for this Windows user:");
     println!("  program:   {}", paths.exe.display());
+    println!("  icon:      {}", paths.icon.display());
     println!("  config:    {}", paths.config.display());
     println!("  data:      {}", paths.data_dir.display());
     println!("  shortcuts: Start Menu, Desktop, and Startup (minimized at sign-in)");

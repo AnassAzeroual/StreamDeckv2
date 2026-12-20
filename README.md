@@ -423,7 +423,9 @@ artwork of a server rack with the glowing StreamDeck key in the centre — so it
 Desktop, Start Menu, Startup and Installed-apps entries are recognisable next to
 the **StreamDeck** client icon. The icon is generated from
 `apps/server/assets/server-icon-source.png` by `tools/generate-server-icon.py`
-and embedded at build time.
+and embedded at build time. `--install` also writes `%LOCALAPPDATA%\StreamDeck\Server\server.ico`
+and points the shortcuts and Installed-apps entry at that file, so Windows
+Explorer refreshes the icon immediately after an upgrade replaces the exe.
 
 At sign-in the server runs in a minimized console in the taskbar; click it (or
 open **StreamDeck Server** from the Start Menu) to see the pairing PIN and live

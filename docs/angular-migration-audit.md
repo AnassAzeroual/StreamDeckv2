@@ -915,6 +915,18 @@ the whole stack, not just the fallback:
   server-rack artwork in the exe), replaced the installed binary and restarted
   it, then touched the Desktop/Start Menu/Startup **StreamDeck Server** shortcuts
   and refreshed the icon cache. The **StreamDeck** client icon is unchanged.
+- **Follow-up (stale Desktop icon):** the user still saw the previous
+  database-badge icon on the Desktop after the rack icon was embedded. The exe
+  and console window did have the new icon (`WM_GETICON` returned the rack
+  bitmap), but shortcuts pointed at `streamdeck-server.exe,0` and Explorer's
+  icon cache (`iconcache_*.db`, last written before the icon change) kept the
+  old shortcut icon. Fix: `install.rs` now embeds `server.ico`
+  (`include_bytes!`), writes `%LOCALAPPDATA%\StreamDeck\Server\server.ico` on
+  install, and points the Start Menu/Desktop/Startup shortcuts and Installed-apps
+  `DisplayIcon` at that standalone file. Rebuilt and ran `--install`; the new
+  icon file path bypassed the stale cache and the Desktop **StreamDeck Server**
+  icon now shows the rack artwork (verified by screenshot). Local only — the
+  published v0.2.0 server installer still points shortcuts at the exe.
 - `tools/generate-server-icon.py` is reproducible with the bundled Python +
   Pillow; re-run it and rebuild to regenerate the icon.
 
