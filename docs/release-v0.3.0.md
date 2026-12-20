@@ -59,7 +59,7 @@ Allow **UDP 41920/41921** (QUIC) and **UDP 5353** (mDNS) on Private networks if 
 - Angular **81/81** tests; Rust: protocol **49**, engine **47**, server library **54**, client-core **37**; loopback integration suite compiles.
 - Windows: server `0.3.0` built with embedded rack icon; client built (Tauri + NSIS) and installed; wide layouts and Settings validated at 2560×1369; key-click playback confirmed via CDP (`sounds/key-click.mp3`, volume 0.55); auto-delay naming covered by tests (Shutdown 1200000 → `Shutdown 20 min`).
 - Android: `0.3.0` / versionCode `3000` APK built, zipaligned, signed (v2+v3), `VIBRATE` permission present; not installed on a phone in this pass.
-- macOS: workflow run MACOS_RUN_LINK built the universal DMG and checksum: MACOS_SUMMARY
+- macOS: workflow run [50574001327](https://github.com/AnassAzeroual/StreamDeckv2/actions/runs/50574001327) built the universal DMG and checksum: run [50574001327](https://github.com/AnassAzeroual/StreamDeckv2/actions/runs/50574001327) built and attached the 9.3 MB DMG and checksum (hash `8a525e8e…2c21`).
 - Full history and incident notes: [docs/angular-migration-audit.md](docs/angular-migration-audit.md); device validation: [docs/device-validation.md](docs/device-validation.md).
 
 ## Checksums
@@ -79,7 +79,7 @@ a44d635596e2db0694a030afb3cbc7ec35f64804805ce2fa6a9ef4cffa260b07  StreamDeck-0.3
 macOS DMG checksum (`StreamDeck-0.3.0-macos-universal.dmg.sha256`):
 
 ```
-MACOS_SHA_LINE
+8a525e8e921c23f0065829eb161c79807628a54dc9badb03cf5808245f702c21  StreamDeck-0.3.0-macos-universal.dmg
 ```
 
 Full documentation: [README](https://github.com/AnassAzeroual/StreamDeckv2/blob/main/README.md) · [device validation](https://github.com/AnassAzeroual/StreamDeckv2/blob/main/docs/device-validation.md) · [protocol](https://github.com/AnassAzeroual/StreamDeckv2/blob/main/docs/protocol.md).

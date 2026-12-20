@@ -1494,6 +1494,37 @@ Android APK is debug-key signed and arm64-only; the macOS DMG is unsigned/ad-hoc
 protocol **v6** requires matching server/client versions; GitHub release assets
 are private to repository collaborators. Full notes are on the release page.
 
+## Release v0.3.0 (2026-12-20)
+
+**Release page:** https://github.com/AnassAzeroual/StreamDeckv2/releases/tag/v0.3.0
+(tag `v0.3.0` at commit `bf97e97`).
+
+Adds key-click sound + Android vibrate/silent-aware haptics, automatic delay
+suffixes in action/key names, unbounded Wait/Wait-before (1 h+ countdowns),
+centred wide-screen layouts on every page, the server-rack icon/shortcut fix,
+and the Git Bash/PowerShell shutdown fixes. Protocol stays **v6**.
+
+| Asset | Notes |
+|---|---|
+| `StreamDeck-0.3.0-windows-x64-client.exe` | Angular 22 + Tauri client (`a44d6355…0b07`). |
+| `StreamDeck_0.3.0_x64-setup.exe` | NSIS client installer (`b14467ec…8410`). |
+| `StreamDeck-Server-0.3.0-windows-x64.exe` | Server with embedded rack icon (`1532df54…b247`). |
+| `StreamDeck-0.3.0-android.apk` | arm64-v8a, versionName 0.3.0, versionCode 3000, v2+v3 signed, `VIBRATE` permission (`40ba8c3e…4cc5`). |
+| `Install-StreamDeck-Client.cmd`, `install-windows-client.ps1`, `Install-StreamDeck-Server.cmd` | Install helpers (unchanged hashes). |
+| `StreamDeck-0.3.0-macos-universal.dmg` (+ `.dmg.sha256`) | Universal DMG built by run [50574001327](https://github.com/AnassAzeroual/StreamDeckv2/actions/runs/50574001327) (success); SHA-256 `8a525e8e921c23f0065829eb161c79807628a54dc9badb03cf5808245f702c21` (9,779,367 bytes). Not runtime-tested on macOS. |
+| `SHA256SUMS.txt` | Hashes for the Windows + Android assets and helpers. |
+
+**Validation:** Angular **81/81**; protocol **49**; engine **47**; server **54**;
+client-core **37**. Server/client/Android built from the version bump; Windows
+client installed and validated at 2560×1369 (Settings, chooser, Profiles, Edit
+profile, Import, pickers); key-click playback confirmed via CDP; 20-minute
+`Shutdown 20 min` action saved with `delay_ms: 1200000` and PowerShell
+`shutdown.exe /s /f /t 0` (not pressed). Auto-delay naming covered by unit tests
+(`Shutdown` + 1,200,000 ms → `Shutdown 20 min`; existing suffix replaced; Wait
+steps summed). Android haptics were built and `VIBRATE` verified in the APK, but
+no ADB device was attached for a live phone test. Release assets uploaded and
+verified; release body finalised with the macOS run/hash.
+
 ## Release v0.2.0 (2026-12-20)
 
 **Release page:** https://github.com/AnassAzeroual/StreamDeckv2/releases/tag/v0.2.0
