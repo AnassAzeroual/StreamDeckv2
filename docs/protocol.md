@@ -40,8 +40,8 @@ portable profile JSON. Server configuration and action/script definitions are in
 | `MAX_CUSTOM_ACTIONS` | `64` | App-authored actions per server/bundle |
 | `MAX_CUSTOM_ACTION_STEPS` | `32` | Steps per custom action (multi-action) |
 | `MAX_SCRIPT_CODE_BYTES` | `64 KiB` | Inline script source per step |
-| `MAX_SCRIPT_TIMEOUT_MS` | `120000` | Inline script timeout cap |
-| `MAX_STEP_DELAY_MS` / `MAX_WAIT_MS` / `MAX_TOTAL_DELAY_MS` | `60000` / `600000` / `600000` | Same delay bounds as config actions |
+| `MAX_SCRIPT_TIMEOUT_MS` | `120000` | Inline script execution timeout cap (safety cutoff) |
+| Wait before / Wait step | **unbounded** | `delay_ms` and `wait.ms` are `u64` with **no upper cap** (hour-long or longer countdowns are allowed); only script execution timeouts are bounded |
 | `MAX_HOTKEY_CHARS` / `MAX_ACTION_TEXT_CHARS` | `128` / `4096` | Hotkey chord / typed-text bounds |
 | `MAX_URL_CHARS` / `MAX_LAUNCH_TARGET_CHARS` / `MAX_LAUNCH_ARGS` / `MAX_LAUNCH_ARG_CHARS` | `2048` / `512` / `16` / `512` | Website / application step bounds |
 | `MAX_ERROR_MESSAGE_CHARS` | `240` | Sanitized server-authored messages |
@@ -892,7 +892,7 @@ Step types (`tag = "type"`):
 | `text` | `text` (1..=4096 chars, no NUL); optional `delay_ms` | Compiled to macro `text`. |
 | `open_url` | `url` (`http://` or `https://`, ≤2048, no whitespace/quotes/controls); optional `delay_ms` | Server opens it with the OS default handler (`cmd /C start`, `open`, or `xdg-open`). |
 | `launch` | `target` (≤512), optional `args` (≤16 × 512); optional `delay_ms` | Server spawns the application/file directly (no shell); the process runs independently. |
-| `wait` | `ms` (0..=600000) | Cancellation-aware delay. |
+| `wait` | `ms` (`u64`, no upper cap) | Cancellation-aware delay. |
 | `switch_profile` | `profile_id` (must exist in shared profiles); optional `delay_ms` | Server switches the shared active profile; all clients follow via `profiles_changed`. |
 | `folder` | `profile_id` (must exist in shared profiles) | Navigation-only: clients open that profile as a folder page with a client-rendered Back button in the first grid cell (and a Home button in the second cell when the page is nested more than one level deep); the action must contain exactly this one step. The server compiles it as a no-op (a direct `execute` succeeds without OS/input effects). Folder pages are profiles in the shared set; they open from the folder key rather than appearing in the root profile picker. |
 

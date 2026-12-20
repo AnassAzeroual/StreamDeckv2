@@ -33,13 +33,6 @@ pub const MAX_CUSTOM_ACTION_STEPS: usize = 32;
 pub const MAX_SCRIPT_CODE_BYTES: usize = 64 * 1024;
 /// Maximum script timeout accepted from an app-authored action (120 s).
 pub const MAX_SCRIPT_TIMEOUT_MS: u64 = 120_000;
-/// Maximum wait-before delay for a non-wait step (60 s). App-authored step
-/// `delay_ms` values wait **before** the step runs.
-pub const MAX_STEP_DELAY_MS: u64 = 60_000;
-/// Maximum duration of one wait step (10 minutes).
-pub const MAX_WAIT_MS: u64 = 600_000;
-/// Maximum total declared delay (delays + waits) in one action (10 minutes).
-pub const MAX_TOTAL_DELAY_MS: u64 = 600_000;
 /// Maximum hotkey/chord string length.
 pub const MAX_HOTKEY_CHARS: usize = 128;
 /// Maximum literal text length for a text step.
@@ -288,15 +281,11 @@ impl CustomAction {
                 "action \"{id}\": folder actions must contain exactly one folder step"
             )));
         }
-        let mut total_delay: u64 = 0;
+        // Wait-before delays and Wait steps have no upper bound: users may want
+        // countdowns of an hour or more (e.g. a delayed shutdown). Only script
+        // execution timeout remains bounded.
         for (index, step) in self.steps.iter().enumerate() {
             validate_step(id, index + 1, step)?;
-            total_delay = total_delay.saturating_add(step.delay_ms());
-        }
-        if total_delay > MAX_TOTAL_DELAY_MS {
-            return Err(err(format!(
-                "action \"{id}\": total delay {total_delay} ms exceeds {MAX_TOTAL_DELAY_MS} ms"
-            )));
         }
         Ok(())
     }
@@ -325,21 +314,12 @@ fn validate_step(
     step_value: &CustomActionStep,
 ) -> Result<(), CustomActionError> {
     let prefix = format!("action \"{action_id}\" step {step}");
-    let delay_ok = |delay_ms: u64| -> Result<(), CustomActionError> {
-        if delay_ms > MAX_STEP_DELAY_MS {
-            Err(err(format!(
-                "{prefix}: delay_ms {delay_ms} exceeds maximum {MAX_STEP_DELAY_MS}"
-            )))
-        } else {
-            Ok(())
-        }
-    };
     match step_value {
         CustomActionStep::Script {
             language: _,
             code,
             timeout_ms,
-            delay_ms,
+            delay_ms: _,
         } => {
             if code.trim().is_empty() {
                 return Err(err(format!("{prefix}: script code must not be empty")));
@@ -357,9 +337,9 @@ fn validate_step(
                     "{prefix}: timeout_ms must be 1-{MAX_SCRIPT_TIMEOUT_MS}"
                 )));
             }
-            delay_ok(*delay_ms)
+            Ok(())
         }
-        CustomActionStep::Hotkey { key, delay_ms } => {
+        CustomActionStep::Hotkey { key, delay_ms: _ } => {
             if key.trim().is_empty()
                 || key.chars().count() > MAX_HOTKEY_CHARS
                 || key.chars().any(char::is_control)
@@ -368,9 +348,9 @@ fn validate_step(
                     "{prefix}: hotkey must be 1-{MAX_HOTKEY_CHARS} printable characters"
                 )));
             }
-            delay_ok(*delay_ms)
+            Ok(())
         }
-        CustomActionStep::Text { text, delay_ms } => {
+        CustomActionStep::Text { text, delay_ms: _ } => {
             if text.is_empty()
                 || text.chars().count() > MAX_ACTION_TEXT_CHARS
                 || text.contains('\0')
@@ -379,9 +359,9 @@ fn validate_step(
                     "{prefix}: text must be 1-{MAX_ACTION_TEXT_CHARS} characters with no NUL"
                 )));
             }
-            delay_ok(*delay_ms)
+            Ok(())
         }
-        CustomActionStep::OpenUrl { url, delay_ms } => {
+        CustomActionStep::OpenUrl { url, delay_ms: _ } => {
             if url.is_empty()
                 || url.chars().count() > MAX_URL_CHARS
                 || !(url.starts_with("http://") || url.starts_with("https://"))
@@ -393,12 +373,12 @@ fn validate_step(
                     "{prefix}: url must start with http:// or https://, be at most {MAX_URL_CHARS} characters, and contain no spaces/quotes/control characters"
                 )));
             }
-            delay_ok(*delay_ms)
+            Ok(())
         }
         CustomActionStep::Launch {
             target,
             args,
-            delay_ms,
+            delay_ms: _,
         } => {
             if target.trim().is_empty()
                 || target.chars().count() > MAX_LAUNCH_TARGET_CHARS
@@ -417,20 +397,13 @@ fn validate_step(
                     "{prefix}: at most {MAX_LAUNCH_ARGS} arguments of at most {MAX_LAUNCH_ARG_CHARS} characters with no NUL"
                 )));
             }
-            delay_ok(*delay_ms)
-        }
-        CustomActionStep::Wait { ms } => {
-            if *ms > MAX_WAIT_MS {
-                return Err(err(format!(
-                    "{prefix}: wait {ms} ms exceeds maximum {MAX_WAIT_MS} ms"
-                )));
-            }
             Ok(())
         }
+        CustomActionStep::Wait { ms: _ } => Ok(()),
         CustomActionStep::SwitchProfile {
             profile_id: _,
-            delay_ms,
-        } => delay_ok(*delay_ms),
+            delay_ms: _,
+        } => Ok(()),
         CustomActionStep::Folder { profile_id: _ } => Ok(()),
     }
 }
@@ -552,9 +525,38 @@ mod tests {
             delay_ms: 0,
         }];
         assert!(action.validate().is_err());
+    }
+
+    #[test]
+    fn long_waits_and_wait_before_delays_are_allowed() {
+        // No upper cap: hour-long (or longer) countdowns are intentional.
         let mut action = script_action("print(1)");
-        action.steps = vec![CustomActionStep::Wait {
-            ms: MAX_WAIT_MS + 1,
+        action.steps = vec![CustomActionStep::Wait { ms: 3_600_000 }];
+        assert!(action.validate().is_ok());
+
+        let mut action = script_action("print(1)");
+        action.steps = vec![
+            CustomActionStep::Wait { ms: 7_200_000 },
+            CustomActionStep::Wait { ms: 86_400_000 },
+        ];
+        assert!(action.validate().is_ok());
+
+        let mut action = script_action("print(1)");
+        action.steps = vec![CustomActionStep::Script {
+            language: ScriptLanguage::Bash,
+            code: "echo ok".to_owned(),
+            timeout_ms: Some(30_000),
+            delay_ms: 1_200_000,
+        }];
+        assert!(action.validate().is_ok());
+
+        // Script execution timeout stays bounded (it is a safety cutoff, not a wait).
+        let mut action = script_action("print(1)");
+        action.steps = vec![CustomActionStep::Script {
+            language: ScriptLanguage::Bash,
+            code: "sleep 10".to_owned(),
+            timeout_ms: Some(MAX_SCRIPT_TIMEOUT_MS + 1),
+            delay_ms: 0,
         }];
         assert!(action.validate().is_err());
     }

@@ -27,13 +27,6 @@ use thiserror::Error;
 
 /// Maximum number of steps in one action.
 pub const MAX_STEPS: usize = 32;
-/// Maximum `delay_ms` after a single `script`/`macro` step (60 seconds).
-pub const MAX_STEP_DELAY_MS: u64 = 60_000;
-/// Maximum duration of a single `wait` step (10 minutes).
-pub const MAX_WAIT_MS: u64 = 600_000;
-/// Maximum total declared step delay (sum of `delay_ms` and `wait.ms`) for one
-/// action (10 minutes).
-pub const MAX_TOTAL_DELAY_MS: u64 = 600_000;
 /// Maximum characters in an action description.
 pub const MAX_DESCRIPTION_CHARS: usize = 160;
 /// Maximum macro operations in one `macro` step.
@@ -244,40 +237,6 @@ pub enum ActionConfigError {
         /// Referenced script ID.
         script: ScriptId,
     },
-    /// A `script`/`macro` step delay exceeds the per-step limit.
-    #[error("action \"{id}\" step {step}: delay_ms {delay_ms} exceeds maximum {max}")]
-    StepDelayTooLarge {
-        /// Action ID.
-        id: ActionId,
-        /// One-based step number.
-        step: usize,
-        /// Configured delay.
-        delay_ms: u64,
-        /// Maximum permitted delay.
-        max: u64,
-    },
-    /// A `wait` step exceeds the maximum wait.
-    #[error("action \"{id}\" step {step}: wait {ms} ms exceeds maximum {max} ms")]
-    WaitTooLarge {
-        /// Action ID.
-        id: ActionId,
-        /// One-based step number.
-        step: usize,
-        /// Configured wait.
-        ms: u64,
-        /// Maximum permitted wait.
-        max: u64,
-    },
-    /// The sum of declared delays exceeds the per-action limit.
-    #[error("action \"{id}\": total declared delay {total_ms} ms exceeds maximum {max} ms")]
-    TotalDelayTooLarge {
-        /// Action ID.
-        id: ActionId,
-        /// Sum of all step delays and waits.
-        total_ms: u64,
-        /// Maximum permitted total.
-        max: u64,
-    },
     /// A macro step has zero operations or too many operations.
     #[error("action \"{id}\" step {step}: macro must contain 1..={max} operations, found {count}")]
     MacroOpCount {
@@ -487,11 +446,16 @@ fn validate_definition(
         return Err(ActionConfigError::InitialActiveOnMomentary { id: id.clone() });
     }
 
-    let mut total_delay_ms: u64 = 0;
+    // Wait-before delays and Wait steps have no upper bound (hour-long or
+    // longer countdowns are intentional); script execution timeouts remain
+    // bounded by the script runner.
     for (offset, step) in definition.steps.iter().enumerate() {
         let step_number = offset + 1;
         match step {
-            ActionStep::Script { script, delay_ms } => {
+            ActionStep::Script {
+                script,
+                delay_ms: _,
+            } => {
                 if !known_scripts.contains(script) {
                     return Err(ActionConfigError::UnknownScript {
                         id: id.clone(),
@@ -499,10 +463,8 @@ fn validate_definition(
                         script: script.clone(),
                     });
                 }
-                validate_delay(id, step_number, *delay_ms)?;
-                total_delay_ms = total_delay_ms.saturating_add(*delay_ms);
             }
-            ActionStep::Macro { ops, delay_ms } => {
+            ActionStep::Macro { ops, delay_ms: _ } => {
                 if ops.is_empty() || ops.len() > MAX_MACRO_OPS_PER_STEP {
                     return Err(ActionConfigError::MacroOpCount {
                         id: id.clone(),
@@ -516,51 +478,25 @@ fn validate_definition(
                     step: step_number,
                     reason: err.to_string(),
                 })?;
-                validate_delay(id, step_number, *delay_ms)?;
-                total_delay_ms = total_delay_ms.saturating_add(*delay_ms);
             }
-            ActionStep::OpenUrl { url, delay_ms } => {
+            ActionStep::OpenUrl { url, delay_ms: _ } => {
                 validate_open_url(id, step_number, url)?;
-                validate_delay(id, step_number, *delay_ms)?;
-                total_delay_ms = total_delay_ms.saturating_add(*delay_ms);
             }
             ActionStep::Launch {
                 target,
                 args,
-                delay_ms,
+                delay_ms: _,
             } => {
                 validate_launch(id, step_number, target, args)?;
-                validate_delay(id, step_number, *delay_ms)?;
-                total_delay_ms = total_delay_ms.saturating_add(*delay_ms);
             }
             ActionStep::SwitchProfile {
                 profile_id: _,
-                delay_ms,
-            } => {
-                validate_delay(id, step_number, *delay_ms)?;
-                total_delay_ms = total_delay_ms.saturating_add(*delay_ms);
-            }
-            ActionStep::Wait { ms } => {
-                if *ms > MAX_WAIT_MS {
-                    return Err(ActionConfigError::WaitTooLarge {
-                        id: id.clone(),
-                        step: step_number,
-                        ms: *ms,
-                        max: MAX_WAIT_MS,
-                    });
-                }
-                total_delay_ms = total_delay_ms.saturating_add(*ms);
-            }
+                delay_ms: _,
+            } => {}
+            ActionStep::Wait { ms: _ } => {}
         }
     }
 
-    if total_delay_ms > MAX_TOTAL_DELAY_MS {
-        return Err(ActionConfigError::TotalDelayTooLarge {
-            id: id.clone(),
-            total_ms: total_delay_ms,
-            max: MAX_TOTAL_DELAY_MS,
-        });
-    }
     Ok(())
 }
 
@@ -614,18 +550,6 @@ fn validate_launch(
         return Err(invalid(
             "launch arguments must be at most 512 characters and contain no NUL",
         ));
-    }
-    Ok(())
-}
-
-fn validate_delay(id: &ActionId, step: usize, delay_ms: u64) -> Result<(), ActionConfigError> {
-    if delay_ms > MAX_STEP_DELAY_MS {
-        return Err(ActionConfigError::StepDelayTooLarge {
-            id: id.clone(),
-            step,
-            delay_ms,
-            max: MAX_STEP_DELAY_MS,
-        });
     }
     Ok(())
 }
@@ -836,44 +760,15 @@ mod tests {
     }
 
     #[test]
-    fn delay_bounds_are_enforced() {
-        let mut delay_too_large = minimal("multi.demo");
-        delay_too_large["steps"] = json!([
-            {"type": "wait", "ms": 60_000},
-            {"type": "script", "script": "hello_python", "delay_ms": 60_001}
+    fn long_waits_and_delays_have_no_upper_cap() {
+        // One hour, one day, and a wait-before delay above the old 60 s cap.
+        let mut large = minimal("multi.demo");
+        large["steps"] = json!([
+            {"type": "wait", "ms": 3_600_000},
+            {"type": "script", "script": "hello_python", "delay_ms": 86_400_000},
+            {"type": "wait", "ms": 7_200_000}
         ]);
-        assert!(matches!(
-            registry_from(vec![delay_too_large]).expect_err("delay"),
-            ActionConfigError::StepDelayTooLarge { .. }
-        ));
-
-        let mut wait_too_large = minimal("multi.demo");
-        wait_too_large["steps"] = json!([{"type": "wait", "ms": 600_001}]);
-        assert!(matches!(
-            registry_from(vec![wait_too_large]).expect_err("wait"),
-            ActionConfigError::WaitTooLarge { .. }
-        ));
-
-        // 10 minutes total is allowed; one more millisecond is not.
-        let allowed: Vec<serde_json::Value> = vec![
-            json!({"type": "wait", "ms": 300_000}),
-            json!({"type": "wait", "ms": 300_000}),
-        ];
-        let mut at_limit = minimal("multi.demo");
-        at_limit["steps"] = json!(allowed);
-        assert!(registry_from(vec![at_limit]).is_ok());
-
-        let over: Vec<serde_json::Value> = vec![
-            json!({"type": "wait", "ms": 300_000}),
-            json!({"type": "wait", "ms": 300_000}),
-            json!({"type": "wait", "ms": 1}),
-        ];
-        let mut over_limit = minimal("multi.demo");
-        over_limit["steps"] = json!(over);
-        assert!(matches!(
-            registry_from(vec![over_limit]).expect_err("total delay"),
-            ActionConfigError::TotalDelayTooLarge { .. }
-        ));
+        assert!(registry_from(vec![large]).is_ok());
     }
 
     #[test]

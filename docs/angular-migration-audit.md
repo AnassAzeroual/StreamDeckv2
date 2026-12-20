@@ -1037,6 +1037,36 @@ Fixed the action in place (saved to the shared profile):
   again during validation. For bash on Windows use `cmd.exe //c "shutdown /s /f /t 0"`
   (double slash) or `MSYS_NO_PATHCONV=1 cmd.exe /c ...`.
 
+### Unbounded wait/countdown limits (2026-12-20)
+
+The user wanted long shutdown countdowns (1 hour or more), e.g. setting
+`WAIT BEFORE = 1200000` (20 min). That exceeded the old caps (60 s per step /
+10 min total) and would be rejected on save. Removed the caps:
+
+- **Protocol** (`CustomAction::validate`): removed `MAX_STEP_DELAY_MS`,
+  `MAX_WAIT_MS`, `MAX_TOTAL_DELAY_MS` and their checks; waits and wait-before
+  delays are `u64` with no upper bound. `MAX_SCRIPT_TIMEOUT_MS` (120 s) remains
+  the only time bound, as a script execution safety cutoff.
+- **Engine** (`action.rs`): removed the same constants, the
+  `StepDelayTooLarge` / `WaitTooLarge` / `TotalDelayTooLarge` errors, the
+  per-step/total validation and `validate_delay`; wait steps and step delays
+  accept any `u64`.
+- **Client:** removed `max="60000"` from all Wait-before inputs and
+  `max="600000"` from the Wait step; Timeout still has `max="120000"`.
+- **Docs:** protocol/config/README now state waits have no upper cap while
+  script Timeout stays bounded; macro **operation** delays in `streamdeck-input`
+  keep their own 60 s / 10 min validation.
+- **Tests:** protocol 49, engine 47 (new tests accept 1 h / 24 h waits and a
+  1,200,000 ms wait-before; timeout > 120 s still rejected), server 54
+  (rebuilt/restarted), Angular 80/80 (rebuilt/installed; Android APK rebuilt).
+- **Live:** server + Windows client updated; the `Shutdown 20 min` action
+  (previously "Shutdown 30s") was saved through the UI with
+  `delay_ms: 1_200_000` and `timeout_ms: 30_000` without error, confirming the
+  server accepts it. It was not pressed (would shut down after 20 min);
+  countdown display uses the existing seconds countdown (1200→1) and protocol
+  `remaining_ms` is `u32` (≈49.7 days practical ceiling).
+- Post-release, local only; `main` ahead of `origin/main` and not pushed.
+
 ## 7. Goal
 
 A persisted session goal drives this migration: replace every React page and

@@ -200,7 +200,10 @@ flowchart LR
   > 0, or config `delay_ms`), the key's icon is replaced by a live countdown
   (5, 4, 3, 2, 1) on every connected client. The server broadcasts countdown
   events (protocol v4) and snapshots include remaining time on reconnect; the
-  countdown clears as soon as the wait ends and the icon returns.
+  countdown clears as soon as the wait ends and the icon returns. Wait-before
+  and Wait steps have **no upper cap** — hour-long (or longer) countdowns work;
+  only the script **Timeout** remains bounded (max 120 000 ms) as an execution
+  safety cutoff.
 - **Hotkey recorder:** the Hotkey step's **Key chord** is a button that opens a
   listening modal; press the combination instead of typing it. The modal shows
   the held modifiers/captured chord and a **Save** button; clicking Save (or

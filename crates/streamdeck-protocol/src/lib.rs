@@ -50,8 +50,7 @@ pub use deck::{
     CustomAction, CustomActionError, CustomActionStep, MAX_ACTION_DESCRIPTION_CHARS,
     MAX_ACTION_TEXT_CHARS, MAX_CUSTOM_ACTION_STEPS, MAX_CUSTOM_ACTIONS, MAX_HOTKEY_CHARS,
     MAX_LAUNCH_ARG_CHARS, MAX_LAUNCH_ARGS, MAX_LAUNCH_TARGET_CHARS, MAX_SCRIPT_CODE_BYTES,
-    MAX_SCRIPT_TIMEOUT_MS, MAX_STEP_DELAY_MS, MAX_TOTAL_DELAY_MS, MAX_URL_CHARS, MAX_WAIT_MS,
-    ScriptLanguage, validate_custom_actions,
+    MAX_SCRIPT_TIMEOUT_MS, MAX_URL_CHARS, ScriptLanguage, validate_custom_actions,
 };
 pub use discovery::{
     CertificateFingerprint, ClientPlatform, DiscoveryTxt, DiscoveryTxtError,

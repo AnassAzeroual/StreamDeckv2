@@ -375,9 +375,9 @@ delay_ms = 0
 
 | `type` | Fields | Behavior |
 |---|---|---|
-| `script` | `script` (required `ScriptId`), `delay_ms` (optional 0–60000) | Run the referenced server-side script (preflight → spawn → bounded capture → outcome). |
-| `macro` | `ops` (required non-empty, 1–128 typed macro operations), `delay_ms` | Send the whole batch to the input worker atomically, then optionally wait. |
-| `wait` | `ms` (required 0–600000) | Sleep, cancellation-aware. No `delay_ms` on wait. |
+| `script` | `script` (required `ScriptId`), `delay_ms` (optional; **no upper cap**) | Run the referenced server-side script (preflight → spawn → bounded capture → outcome). |
+| `macro` | `ops` (required non-empty, 1–128 typed macro operations), `delay_ms` (optional; **no upper cap**) | Send the whole batch to the input worker atomically, then optionally wait. Macro **operation** delays still obey `streamdeck-input`'s 60 s / 10 min bounds. |
+| `wait` | `ms` (required; **no upper cap**) | Sleep, cancellation-aware. No `delay_ms` on wait. |
 | `open_url` | `url` (http/https, ≤2048), optional `delay_ms` | Open in the OS default browser (v3; also used by app-authored actions). |
 | `launch` | `target` (≤512), optional `args` (≤16×512), optional `delay_ms` | Spawn an application/file directly (no shell); it keeps running independently (v3). |
 | `switch_profile` | `profile_id` (must exist in shared profiles), optional `delay_ms` | Switch the shared active profile; every connected client follows (v3). |

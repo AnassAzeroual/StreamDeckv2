@@ -1,4 +1,4 @@
-// Editor for app-authored actions: inline scripts, hotkeys, text, websites,
+﻿// Editor for app-authored actions: inline scripts, hotkeys, text, websites,
 // applications, waits, profile switches, and multi-action sequences. Emits
 // immutable updated actions; the parent draft owns persistence.
 
@@ -181,7 +181,6 @@ type FolderStep = Extract<CustomActionStep, { type: 'folder' }>;
                       <input
                         type="number"
                         min="0"
-                        max="60000"
                         [value]="script.delayMs"
                         [attr.data-testid]="'step-' + $index + '-delay'"
                         title="Wait this long before running this step. Add a separate Wait step to pause after an action."
@@ -250,7 +249,6 @@ type FolderStep = Extract<CustomActionStep, { type: 'folder' }>;
                       <input
                         type="number"
                         min="0"
-                        max="60000"
                         [value]="hotkey.delayMs"
                         [attr.data-testid]="'step-' + $index + '-delay'"
                         (input)="setDelay($index, hotkey, $event)"
@@ -276,7 +274,6 @@ type FolderStep = Extract<CustomActionStep, { type: 'folder' }>;
                     <input
                       type="number"
                       min="0"
-                      max="60000"
                       [value]="text.delayMs"
                       [attr.data-testid]="'step-' + $index + '-delay'"
                       (input)="setDelay($index, text, $event)"
@@ -303,7 +300,6 @@ type FolderStep = Extract<CustomActionStep, { type: 'folder' }>;
                       <input
                         type="number"
                         min="0"
-                        max="60000"
                         [value]="url.delayMs"
                         [attr.data-testid]="'step-' + $index + '-delay'"
                         (input)="setDelay($index, url, $event)"
@@ -342,7 +338,6 @@ type FolderStep = Extract<CustomActionStep, { type: 'folder' }>;
                       <input
                         type="number"
                         min="0"
-                        max="60000"
                         [value]="launch.delayMs"
                         [attr.data-testid]="'step-' + $index + '-delay'"
                         (input)="setDelay($index, launch, $event)"
@@ -369,7 +364,6 @@ type FolderStep = Extract<CustomActionStep, { type: 'folder' }>;
                     <input
                       type="number"
                       min="0"
-                      max="600000"
                       [value]="wait.ms"
                       [attr.data-testid]="'step-' + $index + '-ms'"
                       (input)="setWaitMs($index, $event)"
@@ -407,7 +401,6 @@ type FolderStep = Extract<CustomActionStep, { type: 'folder' }>;
                       <input
                         type="number"
                         min="0"
-                        max="60000"
                         [value]="target.delayMs"
                         [attr.data-testid]="'step-' + $index + '-delay'"
                         (input)="setDelay($index, target, $event)"
