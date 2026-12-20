@@ -1,6 +1,7 @@
-// Settings page: connection + live PC rename, current page access, Android
-// keep-screen toggle. Uses a typed reactive FormControl; navigation is router
-// based; the keep-screen state is persisted by the native bridge.
+// Settings page: connection + live PC rename, current page access, device
+// information and Android keep-screen toggle. Uses a typed reactive
+// FormControl; navigation is router based; the keep-screen state is persisted
+// by the native bridge.
 
 import {
   ChangeDetectionStrategy,
@@ -34,211 +35,255 @@ import { ToastService } from '../../core/ui/toast';
       (close)="back()"
     >
       <div class="settings-page" data-testid="settings-content">
-        <section class="settings-section" aria-labelledby="settings-connection">
-          <h3 class="section-title" id="settings-connection">
-            <app-icon name="monitor-smartphone" [size]="14" /> Connection
-          </h3>
-          <div class="settings-card">
-            <div class="settings-rows">
-              <span class="settings-row-label">PC</span>
-              <span class="settings-row-value" data-testid="settings-server-name">
-                {{ server()?.name ?? connection()?.serverName ?? '—' }}
-              </span>
-              <span class="settings-row-label">Status</span>
-              <span class="settings-row-value settings-status">
-                <span [class]="'status-dot ' + statusDotClass()"></span>
-                {{ phaseLabel() }}
-                @if (rttMs() != null && connected()) {
-                  <span class="chip chip-rtt">{{ rttMs() }} ms</span>
-                }
-              </span>
-              <span class="settings-row-label">Address</span>
-              <span class="settings-row-value">{{ address() }}</span>
-              <span class="settings-row-label">Server ID</span>
-              <span class="settings-row-value settings-mono">{{ serverId() ?? '—' }}</span>
-              <span class="settings-row-label">Protocol</span>
-              <span class="settings-row-value">{{ protocol() }}</span>
-            </div>
-
-            <form class="settings-rename" (submit)="submitRename($event)">
-              <label class="field" for="settings-pc-name">
-                <span>PC name</span>
-                <input
-                  id="settings-pc-name"
-                  [formControl]="nameControl"
-                  maxlength="48"
-                  placeholder="PC name"
-                  autocomplete="off"
-                />
-              </label>
-              <button
-                type="submit"
-                class="primary-button"
-                [disabled]="!canRename() || renameBusy() || renameDisabled()"
-              >
-                @if (renameBusy()) {
-                  <app-spinner [size]="14" />
-                } @else {
-                  <app-icon name="pencil" [size]="14" />
-                }
-                {{ renameBusy() ? 'Saving…' : 'Rename PC' }}
-              </button>
-            </form>
-            @if (renameError(); as error) {
-              <p class="settings-error" role="alert">{{ error }}</p>
-            } @else {
-              <p class="settings-help">
-                The new name is saved on the PC and pushed to every connected client (1–48
-                characters).
-              </p>
-            }
-            <div class="dialog-actions">
-              <a class="ghost-button" routerLink="/connect">
-                <app-icon name="monitor-smartphone" [size]="15" /> Switch PC
-              </a>
-            </div>
-          </div>
-        </section>
-
-        <section class="settings-section" aria-labelledby="settings-page">
-          <h3 class="section-title" id="settings-page">
-            <app-icon name="layout-grid" [size]="14" /> Current page
-          </h3>
-          <div class="settings-card">
-            <div class="settings-rows">
-              <span class="settings-row-label">Active page</span>
-              <span class="settings-row-value">{{ activeProfile()?.name ?? 'No page selected' }}</span>
-              <span class="settings-row-label">Grid</span>
-              <span class="settings-row-value">
-                @if (activeProfile(); as profile) {
-                  {{ profile.layout.columns }} × {{ profile.layout.rows }} · {{ profile.keyCount }}
-                  key{{ profile.keyCount === 1 ? '' : 's' }}
-                } @else {
-                  —
-                }
-              </span>
-            </div>
-            <p class="settings-help">
-              Switch pages, create or rename pages, change the grid, drag &amp; drop keys, and
-              import/export layouts in the Profiles page.
-            </p>
-            <div class="dialog-actions">
-              <a class="primary-button" routerLink="/profiles">
-                <app-icon name="layout-grid" [size]="15" /> Profiles &amp; layout
-              </a>
-            </div>
-          </div>
-        </section>
-
-        <section class="settings-section" aria-labelledby="settings-screen">
-          <h3 class="section-title" id="settings-screen">
-            <app-icon name="smartphone" [size]="14" /> Screen
-          </h3>
-          <div class="settings-card">
-            <div class="settings-toggle-row">
-              <div class="settings-toggle-copy">
-                <div class="settings-row-value">Keep screen on</div>
-                <p class="settings-help">{{ keepScreenHelp() }}</p>
+        <div class="settings-column">
+          <section class="settings-section" aria-labelledby="settings-connection">
+            <h3 class="section-title" id="settings-connection">
+              <app-icon name="monitor-smartphone" [size]="14" /> Connection
+            </h3>
+            <div class="settings-card">
+              <div class="settings-rows">
+                <span class="settings-row-label">PC</span>
+                <span class="settings-row-value" data-testid="settings-server-name">
+                  {{ server()?.name ?? connection()?.serverName ?? '—' }}
+                </span>
+                <span class="settings-row-label">Status</span>
+                <span class="settings-row-value settings-status">
+                  <span [class]="'status-dot ' + statusDotClass()"></span>
+                  {{ phaseLabel() }}
+                  @if (rttMs() != null && connected()) {
+                    <span class="chip chip-rtt">{{ rttMs() }} ms</span>
+                  }
+                </span>
+                <span class="settings-row-label">Address</span>
+                <span class="settings-row-value">{{ address() }}</span>
+                <span class="settings-row-label">Server ID</span>
+                <span class="settings-row-value">
+                  <span class="settings-mono" [title]="serverId() ?? ''">{{ serverId() ?? '—' }}</span>
+                </span>
+                <span class="settings-row-label">Protocol</span>
+                <span class="settings-row-value">{{ protocol() }}</span>
               </div>
-              @if (isAndroid()) {
-                <div class="toggle-group" role="group" aria-label="Keep screen on">
-                  <button
-                    type="button"
-                    class="toggle-option"
-                    [class.toggle-option-active]="native.keepScreenOn()"
-                    [attr.aria-pressed]="native.keepScreenOn()"
-                    data-testid="keep-screen-on"
-                    (click)="native.setKeepScreenOn(true)"
-                  >
-                    On
-                  </button>
-                  <button
-                    type="button"
-                    class="toggle-option"
-                    [class.toggle-option-active]="!native.keepScreenOn()"
-                    [attr.aria-pressed]="!native.keepScreenOn()"
-                    data-testid="keep-screen-off"
-                    (click)="native.setKeepScreenOn(false)"
-                  >
-                    Off
-                  </button>
-                </div>
+
+              <form class="settings-rename" (submit)="submitRename($event)">
+                <label class="field" for="settings-pc-name">
+                  <span>PC name</span>
+                  <input
+                    id="settings-pc-name"
+                    [formControl]="nameControl"
+                    maxlength="48"
+                    placeholder="PC name"
+                    autocomplete="off"
+                  />
+                </label>
+                <button
+                  type="submit"
+                  class="primary-button"
+                  [disabled]="!canRename() || renameBusy() || renameDisabled()"
+                >
+                  @if (renameBusy()) {
+                    <app-spinner [size]="14" />
+                  } @else {
+                    <app-icon name="pencil" [size]="14" />
+                  }
+                  {{ renameBusy() ? 'Saving…' : 'Rename PC' }}
+                </button>
+              </form>
+              @if (renameError(); as error) {
+                <p class="settings-error" role="alert">{{ error }}</p>
               } @else {
-                <span class="chip">Android only</span>
+                <p class="settings-help">
+                  The new name is saved on the PC and pushed to every connected client (1–48
+                  characters).
+                </p>
               }
+              <div class="settings-actions">
+                <a class="ghost-button" routerLink="/connect">
+                  <app-icon name="monitor-smartphone" [size]="15" /> Switch PC
+                </a>
+              </div>
             </div>
-          </div>
-        </section>
+          </section>
+
+          <section class="settings-section" aria-labelledby="settings-page">
+            <h3 class="section-title" id="settings-page">
+              <app-icon name="layout-grid" [size]="14" /> Current page
+            </h3>
+            <div class="settings-card">
+              <div class="settings-rows">
+                <span class="settings-row-label">Active page</span>
+                <span class="settings-row-value">{{ activeProfile()?.name ?? 'No page selected' }}</span>
+                <span class="settings-row-label">Grid</span>
+                <span class="settings-row-value">
+                  @if (activeProfile(); as profile) {
+                    {{ profile.layout.columns }} × {{ profile.layout.rows }} · {{ profile.keyCount }}
+                    key{{ profile.keyCount === 1 ? '' : 's' }}
+                  } @else {
+                    —
+                  }
+                </span>
+              </div>
+              <p class="settings-help">
+                Switch pages, create or rename pages, change the grid, drag &amp; drop keys, and
+                import or export layouts from the Profiles page.
+              </p>
+              <div class="settings-actions">
+                <a class="primary-button" routerLink="/profiles">
+                  <app-icon name="layout-grid" [size]="15" /> Profiles &amp; layout
+                </a>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <div class="settings-column">
+          <section class="settings-section" aria-labelledby="settings-device">
+            <h3 class="section-title" id="settings-device">
+              <app-icon name="monitor" [size]="14" /> Device
+            </h3>
+            <div class="settings-card">
+              <div class="settings-rows">
+                <span class="settings-row-label">This device</span>
+                <span class="settings-row-value" data-testid="settings-client-name">
+                  {{ client()?.name ?? '—' }}
+                </span>
+                <span class="settings-row-label">Platform</span>
+                <span class="settings-row-value" data-testid="settings-client-platform">
+                  {{ client()?.platform ?? '—' }}
+                </span>
+                <span class="settings-row-label">App version</span>
+                <span class="settings-row-value" data-testid="settings-client-version">
+                  {{ client()?.appVersion ?? '—' }}
+                </span>
+              </div>
+              <div class="settings-divider" role="presentation"></div>
+              <div class="settings-toggle-row">
+                <div class="settings-toggle-copy">
+                  <div class="settings-row-value">Keep screen on</div>
+                  <p class="settings-help">{{ keepScreenHelp() }}</p>
+                </div>
+                @if (isAndroid()) {
+                  <div class="toggle-group" role="group" aria-label="Keep screen on">
+                    <button
+                      type="button"
+                      class="toggle-option"
+                      [class.toggle-option-active]="native.keepScreenOn()"
+                      [attr.aria-pressed]="native.keepScreenOn()"
+                      data-testid="keep-screen-on"
+                      (click)="native.setKeepScreenOn(true)"
+                    >
+                      On
+                    </button>
+                    <button
+                      type="button"
+                      class="toggle-option"
+                      [class.toggle-option-active]="!native.keepScreenOn()"
+                      [attr.aria-pressed]="!native.keepScreenOn()"
+                      data-testid="keep-screen-off"
+                      (click)="native.setKeepScreenOn(false)"
+                    >
+                      Off
+                    </button>
+                  </div>
+                } @else {
+                  <span class="chip">Android only</span>
+                }
+              </div>
+            </div>
+          </section>
+        </div>
       </div>
     </app-page-frame>
   `,
   styles: `
     .settings-page {
+      display: grid;
+      grid-template-columns: minmax(0, 1.1fr) minmax(320px, 0.9fr);
+      gap: 18px;
+      align-items: start;
+      width: 100%;
+      max-width: 1140px;
+      margin: 0 auto;
+    }
+
+    .settings-column {
       display: flex;
       flex-direction: column;
-      gap: 14px;
-      max-width: 760px;
+      gap: 18px;
+      min-width: 0;
     }
 
     .settings-section {
       display: flex;
       flex-direction: column;
-      gap: 4px;
+      gap: 8px;
+      min-width: 0;
     }
 
     .section-title {
       display: flex;
       align-items: center;
       gap: 6px;
-      font-size: 0.8rem;
+      font-size: 0.78rem;
       font-weight: 700;
-      letter-spacing: 0.04em;
+      letter-spacing: 0.055em;
       text-transform: uppercase;
       color: var(--muted);
-      margin: 0 0 2px;
+      margin: 0;
+      padding-left: 2px;
     }
 
     .settings-card {
       display: flex;
       flex-direction: column;
-      gap: 9px;
-      padding: 11px 13px;
+      gap: 12px;
+      padding: 16px 18px;
       border: 1px solid var(--border);
-      border-radius: 13px;
-      background: rgba(10, 17, 32, 0.7);
+      border-radius: 16px;
+      background:
+        linear-gradient(180deg, rgba(15, 26, 46, 0.82), rgba(8, 15, 29, 0.72));
+      box-shadow: 0 12px 32px rgba(2, 6, 23, 0.18);
     }
 
     .settings-rows {
       display: grid;
-      grid-template-columns: minmax(92px, 124px) minmax(0, 1fr);
-      gap: 7px 12px;
+      grid-template-columns: 96px minmax(0, 1fr);
+      gap: 9px 14px;
       align-items: start;
     }
 
     .settings-row-label {
       color: var(--muted);
-      font-size: 0.8rem;
+      font-size: 0.82rem;
+      line-height: 1.45;
       padding-top: 1px;
     }
 
     .settings-row-value {
       min-width: 0;
-      font-size: 0.88rem;
+      font-size: 0.9rem;
       font-weight: 600;
+      line-height: 1.45;
       overflow-wrap: anywhere;
     }
 
     .settings-status {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
+      gap: 7px;
       flex-wrap: wrap;
     }
 
     .settings-mono {
+      display: inline-block;
+      max-width: 100%;
+      padding: 3px 8px;
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      border-radius: 8px;
+      background: rgba(4, 9, 18, 0.55);
       font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
-      font-size: 0.78rem;
+      font-size: 0.76rem;
       font-weight: 500;
+      line-height: 1.4;
       word-break: break-all;
     }
 
@@ -246,12 +291,14 @@ import { ToastService } from '../../core/ui/toast';
       display: flex;
       align-items: flex-end;
       flex-wrap: wrap;
-      gap: 8px;
-      padding-top: 2px;
+      gap: 10px;
+      margin-top: 2px;
+      padding-top: 13px;
+      border-top: 1px solid rgba(148, 163, 184, 0.12);
     }
 
     .settings-rename .field {
-      flex: 1 1 200px;
+      flex: 1 1 220px;
       margin: 0;
     }
 
@@ -268,27 +315,37 @@ import { ToastService } from '../../core/ui/toast';
     }
 
     .settings-help {
-      display: flex;
-      align-items: flex-start;
-      gap: 5px;
       margin: 0;
       color: var(--muted);
-      font-size: 0.78rem;
-      line-height: 1.45;
+      font-size: 0.8rem;
+      line-height: 1.5;
     }
 
     .settings-error {
       margin: 0;
       color: #fca5a5;
-      font-size: 0.78rem;
-      line-height: 1.4;
+      font-size: 0.8rem;
+      line-height: 1.45;
+    }
+
+    .settings-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 1px;
+    }
+
+    .settings-divider {
+      height: 1px;
+      margin: 2px 0;
+      background: rgba(148, 163, 184, 0.12);
     }
 
     .settings-toggle-row {
       display: flex;
       align-items: flex-start;
       justify-content: space-between;
-      gap: 12px;
+      gap: 16px;
     }
 
     .settings-toggle-copy {
@@ -344,19 +401,34 @@ import { ToastService } from '../../core/ui/toast';
       text-decoration: none;
     }
 
+    @media (max-width: 980px) {
+      .settings-page {
+        grid-template-columns: minmax(0, 1fr);
+        max-width: 760px;
+      }
+    }
+
     @media (max-width: 560px) {
+      .settings-card {
+        padding: 13px 14px;
+      }
+
       .settings-rows {
         grid-template-columns: minmax(0, 1fr);
         gap: 1px;
       }
 
       .settings-row-value {
-        margin-bottom: 7px;
+        margin-bottom: 8px;
       }
 
       .settings-rename .primary-button {
         flex: 1 1 auto;
         justify-content: center;
+      }
+
+      .settings-toggle-row {
+        flex-wrap: wrap;
       }
     }
   `,
@@ -387,6 +459,7 @@ export class SettingsPage {
   protected readonly phase = this.store.phase;
   protected readonly connected = this.store.isConnected;
   protected readonly rttMs = computed(() => this.connection()?.rttMs ?? null);
+  protected readonly client = computed(() => this.snapshot()?.client ?? null);
 
   protected readonly selectedId = computed(
     () => this.connection()?.serverId ?? this.snapshot()?.selectedServerId ?? null,

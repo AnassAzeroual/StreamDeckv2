@@ -918,6 +918,25 @@ the whole stack, not just the fallback:
 - `tools/generate-server-icon.py` is reproducible with the bundled Python +
   Pillow; re-run it and rebuild to regenerate the icon.
 
+### Settings page UI redesign (2026-12-20)
+
+- Replaced the left-aligned 760px single column (which left ~70% of a wide
+  desktop window empty and squeezed the Server ID label) with a centred,
+  two-column layout: max-width 1140px; **Connection** + **Current page** on the
+  left, **Device** on the right. Below 980px it collapses to one column
+  (max-width 760px), and below 560px rows stack.
+- **Device** now shows This device, Platform and App version from
+  `snapshot.client` plus the existing Android keep-screen-on control, so the
+  page subtitle (“device and app information”) is accurate and the right column
+  is balanced.
+- Server ID is a wrapping monospace pill (no clipping/overflow); the rename
+  form has a divider, consistent 16–18px card padding, subtle card gradient and
+  a dedicated actions row. All existing test ids/behaviour (rename, Switch PC,
+  Profiles & layout, keep-screen toggle) are unchanged.
+- Angular build + 75 tests pass; Windows client rebuilt and installed (Tauri +
+  NSIS), Android APK rebuilt at `target/android-signedin.apk` (no ADB device
+  attached). Validated in the maximized 2560×1440 Windows client at `/settings`.
+
 ## 7. Goal
 
 A persisted session goal drives this migration: replace every React page and
