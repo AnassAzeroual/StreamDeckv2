@@ -1672,6 +1672,15 @@ is signed with the same debug key; release asset SHA-256 is
 `d489420227138411e72efb1c3b3d67ce862cc47c569cde92905134f076a3b5a1`.
 Sound credits/source links: [sound-credits.md](sound-credits.md).
 
+## Release v0.4.3 (2026-12-21)
+
+**Release page:** https://github.com/AnassAzeroual/StreamDeckv2/releases/tag/v0.4.3
+Patch version bump only. Local installed apps were intentionally left at
+**0.4.2** (Android versionCode 4002, Windows client FileVersion 0.4.2, server
+app hashes matching the 0.4.2 assets) so the user can manually verify that the
+update buttons in all three apps show v0.4.3. No local installer was run for
+this release.
+
 ## Release v0.4.2 (2026-12-21)
 
 **Release page:** https://github.com/AnassAzeroual/StreamDeckv2/releases/tag/v0.4.2
