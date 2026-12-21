@@ -21,6 +21,7 @@ pub mod commands;
 pub mod dto;
 pub mod ipc;
 pub mod state;
+pub mod update;
 
 use std::sync::Arc;
 

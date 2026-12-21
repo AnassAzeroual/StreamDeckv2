@@ -37,7 +37,7 @@ Each release also includes `SHA256SUMS.txt` and a macOS `.dmg.sha256`. Server,
 Windows client, Android APK and macOS DMG speak **protocol v6**; download matching
 versions together. The repository and releases are public.
 
-## What's new in v0.4.1
+## What's new in v0.4.2
 
 - **Native Rust server app:** `streamdeck-server-app` is a pure-Rust egui/eframe
   desktop control center (egui_glow renderer, tray-icon; **no WebView/HTML/JS**)
@@ -65,15 +65,19 @@ versions together. The repository and releases are public.
   “Switch PC”, or any manual picker action suppresses auto-enter for the rest of
   that app session — so after disconnecting, even a single-PC list stays on the
   list. Reopening/relaunching the app enables the one-shot again.
-- **Android update button:** the deck header shows a download icon only when the
-  latest public GitHub release is **newer than the installed app**. Tapping it
-  downloads the release's Android APK, verifies the asset SHA-256 digest (when
-  GitHub provides it), package name, version and signing certificate against the
-  installed app, then opens the Android package installer (the system asks for
-  install-from-this-source permission on first use and always asks confirmation).
-  If the latest release is the same or older, no icon is shown. The repository
-  is public so the phone can read releases anonymously; v0.4.1 is the first
-  release containing the update button. See
+- **Update button in all apps:** the Android deck header, the Windows desktop
+  client deck header and the native server app header all check the latest public
+  GitHub release and show a download/update button only when it is **newer than
+  the installed app**.
+  - Android downloads the APK, verifies SHA-256/signing/version and opens the
+    system package installer (permission + confirmation required).
+  - Windows client downloads the release client exe, verifies SHA-256 against
+    `SHA256SUMS.txt`, then a detached helper waits for the app to exit, replaces
+    the installed exe and relaunches it.
+  - Server app shows **↓ Update X.Y.Z** between the connected-clients count and
+    the Online pill; it downloads both server executables, verifies their
+    SHA-256 and runs the new server installer, keeping config/data.
+  If the latest release is the same or older, no button is shown. See
   [docs/device-validation.md](docs/device-validation.md).
 - **Key click sounds:** Settings → **Key click sound** lists the five bundled
   clips (humordome “Soft UI Pop · Light Minimal Click”, freesoundeffects
@@ -96,7 +100,7 @@ versions together. The repository and releases are public.
 Build/run: `cargo build --release -p streamdeck-server-app -p streamdeck-server`
 then `target\release\streamdeck-server-app.exe --config <server.toml> --data-dir <data-dir>`.
 Full usage and PIN semantics: [docs/server-app.md](docs/server-app.md).
-Release notes and checksums: [docs/release-v0.4.1.md](docs/release-v0.4.1.md).
+Release notes and checksums: [docs/release-v0.4.2.md](docs/release-v0.4.2.md).
 
 ## What's new in v0.3.0
 

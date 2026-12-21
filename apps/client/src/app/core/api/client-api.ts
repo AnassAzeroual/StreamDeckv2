@@ -11,6 +11,7 @@ import {
   type ActionFeedbackEvent_Deserialize,
   type AppSnapshotDto_Serialize as AppSnapshot,
   type ApplicationIconDto,
+  type ClientUpdateDto_Serialize as ClientUpdateDto,
   type CustomActionDto_Serialize as CustomAction,
   type ImportModeDto,
   type ImportReportDto,
@@ -28,6 +29,14 @@ export type ExportOutcome = 'saved' | 'cancelled' | 'failed';
 export class ClientApi {
   getAppSnapshot(): Promise<AppSnapshot> {
     return this.call(commands.getAppSnapshot());
+  }
+
+  checkClientUpdate(): Promise<ClientUpdateDto> {
+    return this.call(commands.checkClientUpdate());
+  }
+
+  installClientUpdate(): Promise<void> {
+    return this.callVoid(commands.installClientUpdate());
   }
 
   /** Icons for the connected PC's installed apps (fetched separately from snapshots). */

@@ -345,6 +345,18 @@ async fn write_text_file(path: &Path, contents: &str) -> std::io::Result<()> {
     tokio::fs::write(path, contents.as_bytes()).await
 }
 
+/// Check the latest public GitHub release for a newer Windows desktop build.
+#[tauri::command]
+pub fn check_client_update() -> Result<crate::update::ClientUpdateDto, IpcError> {
+    Ok(crate::update::check_for_update())
+}
+
+/// Download, verify and install the available Windows desktop update.
+#[tauri::command]
+pub fn install_client_update() -> Result<(), IpcError> {
+    crate::update::install_update().map_err(|message| IpcError::new("update", message))
+}
+
 /// Collect all commands for tauri-specta.
 ///
 /// This lives next to the command definitions because `#[tauri::command]`
@@ -378,5 +390,7 @@ pub fn collected_commands() -> tauri_specta::Commands<tauri::Wry> {
         export_profiles,
         import_profiles_file,
         export_profiles_file,
+        check_client_update,
+        install_client_update,
     ]
 }

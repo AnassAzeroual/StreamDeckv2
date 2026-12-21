@@ -6,14 +6,14 @@ name: Build macOS app
 #
 # Trigger it manually (Actions â†’ Build macOS app â†’ Run workflow) with the tag of
 # an existing release, or from the API/CLI:
-#   gh workflow run release-macos.yml -f tag=v0.4.1
+#   gh workflow run release-macos.yml -f tag=v0.4.2
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing release tag to attach the DMG to (e.g. v0.4.1)
+        description: Existing release tag to attach the DMG to (e.g. v0.4.2)
         required: true
-        default: v0.4.1
+        default: v0.4.2
 
 permissions:
   contents: write

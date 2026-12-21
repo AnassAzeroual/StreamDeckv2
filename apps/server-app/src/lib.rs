@@ -14,6 +14,7 @@ mod runtime;
 mod settings;
 mod theme;
 mod tray;
+mod update;
 
 use std::{path::PathBuf, sync::Arc};
 

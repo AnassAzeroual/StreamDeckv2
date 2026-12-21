@@ -79,6 +79,10 @@ export const commands = {
 	 * chosen in the save dialog.
 	 */
 	exportProfilesFile: (path: string, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("export_profiles_file", { path }, options)),
+	/** Check the latest public GitHub release for a newer Windows desktop build. */
+	checkClientUpdate: (options?: InvokeOptions) => typedError<ClientUpdateDto_Serialize, IpcError>(__TAURI_INVOKE("check_client_update", undefined, options)),
+	/** Download, verify and install the available Windows desktop update. */
+	installClientUpdate: (options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("install_client_update", undefined, options)),
 };
 
 /** Events */
@@ -412,6 +416,34 @@ export type ClientDto = {
 	platform: string,
 	/**  App version. */
 	appVersion: string,
+};
+
+export type ClientUpdateDto = ClientUpdateDto_Serialize | ClientUpdateDto_Deserialize;
+
+export type ClientUpdateDto_Deserialize = {
+	phase: string,
+	currentVersion: string,
+	latestVersion?: string | null,
+	releaseName?: string | null,
+	releaseUrl?: string | null,
+	assetName?: string | null,
+	bytesDownloaded: number,
+	totalBytes: number,
+	error?: string | null,
+	message?: string | null,
+};
+
+export type ClientUpdateDto_Serialize = {
+	phase: string,
+	currentVersion: string,
+	latestVersion: string | null,
+	releaseName: string | null,
+	releaseUrl: string | null,
+	assetName: string | null,
+	bytesDownloaded: number,
+	totalBytes: number,
+	error: string | null,
+	message: string | null,
 };
 
 /**  Concurrency policy for a custom action. */

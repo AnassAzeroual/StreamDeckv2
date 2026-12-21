@@ -24,6 +24,7 @@ use crate::{
     settings::{self, GuiSettings},
     theme,
     tray::{TrayAction, TrayState},
+    update::{UpdateHandle, UpdateState},
 };
 
 /// Minimum client app version compatible with protocol v6 in this release.
@@ -137,6 +138,7 @@ pub struct ServerApp {
     revealed_pin: Option<RevealedPin>,
     toasts: Vec<Toast>,
     capture: Option<UiCapture>,
+    update: UpdateHandle,
 }
 
 impl ServerApp {
@@ -175,6 +177,11 @@ impl ServerApp {
                 tracing::warn!(%error, "tray icon unavailable");
                 None
             }
+        };
+        let update = if capture_ui.is_none() {
+            UpdateHandle::new(config_path.clone(), data_dir.clone())
+        } else {
+            UpdateHandle::disabled()
         };
         Self {
             config_path,
@@ -222,6 +229,7 @@ impl ServerApp {
                 seeded: false,
                 started: None,
             }),
+            update,
         }
     }
 
@@ -478,6 +486,8 @@ impl ServerApp {
                     .color(theme::MUTED),
                 );
             });
+            let update_state = self.update.state();
+            let mut install_update = false;
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let (live, label) = if self.server.is_some() {
                     (true, "Online".to_owned())
@@ -492,6 +502,35 @@ impl ServerApp {
                     theme::BG,
                     if live { theme::GREEN } else { theme::AMBER },
                 );
+                match &update_state {
+                    UpdateState::Available(candidate) => {
+                        let response = ui
+                            .add(
+                                egui::Button::new(
+                                    RichText::new(format!("↓ Update {}", candidate.version))
+                                        .strong()
+                                        .color(theme::BG),
+                                )
+                                .fill(theme::CYAN)
+                                .corner_radius(8),
+                            )
+                            .on_hover_text(format!(
+                                "Download and install StreamDeck Server {} from {}",
+                                candidate.version, candidate.release_url
+                            ));
+                        if response.clicked() {
+                            install_update = true;
+                        }
+                    }
+                    UpdateState::Downloading => {
+                        ui.label(
+                            RichText::new("Downloading update…")
+                                .size(12.0)
+                                .color(theme::AMBER),
+                        );
+                    }
+                    _ => {}
+                }
                 if let Some(server) = self.server.as_ref() {
                     let count = server.presence.len();
                     ui.label(
@@ -508,6 +547,13 @@ impl ServerApp {
                     }
                 }
             });
+            if install_update {
+                self.update.start_install();
+                self.toast(
+                    ToastKind::Info,
+                    "Downloading the server update… The app will restart when installation is ready.",
+                );
+            }
         });
     }
 
