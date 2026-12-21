@@ -927,11 +927,14 @@ the dashboard table has every goal marked `DONE`.
     (`device_pin_pairing_overrides_legacy_and_uses_gui_approval`), console
     approval/timeout tests, `server-picker-page.spec.ts` /
     `startup-auto-connect.spec.ts` auto-enter & disconnect tests,
-    `profile-editor-page.spec.ts`, `deck-page.spec.ts`, `long-press.spec.ts`,
+    `profile-editor-page.spec.ts`, `profile-editor-drag.spec.ts`,
+    `deck-page.spec.ts`, `long-press.spec.ts`, `client-update.spec.ts`,
     `status-dot.spec.ts`.
   - 13.4 before/after metrics:
     - `run_session` (was 1,048 lines in `supervisor.rs` 938–1985) is now a
-      43-line orchestrator; longest function in `supervisor.rs` is 58 lines.
+      43-line orchestrator; longest function in `supervisor.rs` is
+      `run_connected` at 73 lines (71 code lines) per the re-audit at
+      `73d6cb9` (the earlier 58-line figure was stale).
     - `server-app/src/app.rs` 2,589 → 620 lines; pages split: overview 192,
       clients 201, access 485, logs 121, compatibility 157, settings 140;
       plus `state.rs` 238, `widgets.rs` 277, `modals.rs` 590, `capture.rs` 175.
@@ -951,3 +954,39 @@ the dashboard table has every goal marked `DONE`.
       comparable).
   - 13.5: G1–G12 are all DONE; the gate stays open only for the manual smoke
     check in 13.3 (dashboard keeps G13 as TODO).
+
+- **2026-12-21 — G13 re-verification at HEAD `73d6cb9` (13.1, 13.2, 13.4
+  re-run; 13.3 still awaits the human smoke check).**
+  - 13.1: `cargo clippy --workspace --exclude streamdeck-client
+    --all-targets --message-format=short` — 0 warnings (also passes with
+    `-D warnings`). `cargo test --workspace --exclude streamdeck-client` —
+    315 passed, 0 failed, 3 ignored (2 discovery multicast, 1 loopback).
+    `cargo check -p streamdeck-client` — ok (11 pre-existing missing-docs
+    warnings).
+  - 13.2: `npm run test:ci` — 27 files / 124 tests passed; `npm run build` —
+    succeeded.
+  - 13.4 metrics re-audited and confirmed: baseline `run_session` 1,048 lines
+    at `bb85b20` (938–1985) → 43 lines; longest `supervisor.rs` function is
+    `run_connected` at 73 lines (71 code lines) — correcting the earlier
+    stale 58-line figure. `server-app` sizes unchanged (`app.rs` 620, pages
+    192/201/485/121/157/140, `state.rs` 238, `widgets.rs` 277, `modals.rs`
+    590, `capture.rs` 175). Client sizes unchanged (`deck-page` 288 ts +
+    251 html + 642 css, `settings-page` 203/211/343, `server-picker-page`
+    254/238/321, `profile-editor-page.ts` 1,056, `action-builder.ts` 274).
+    `overflow-wrap: anywhere` = 2 declarations in `styles/base.css` only;
+    `statusDotClass` single definition; `ps_quote`, `allowed_asset_url`,
+    `normalize_version` single definitions in `streamdeck-update`;
+    `PROFILE_PRESETS` single definition in `profile-utils.ts`. Production
+    `let _ =` / `.ok()` totals 149 (server 66, server-app 18, client-core 23,
+    engine 11, discovery 10, input 6, script 8, transport 6, update 1,
+    protocol 0) — matches the recorded figures.
+  - 13.3: not performed (human with devices/GUI required). A `--capture-ui`
+    run of the refactored server-app could not start because the
+    already-running server app holds the per-user single-instance lock; the
+    harness was left untouched. Automated coverage for the affected flows is
+    green in 13.1/13.2 (device-PIN loopback test, console approval e2e,
+    `server-picker-page.spec.ts`, `startup-auto-connect.spec.ts`,
+    `profile-editor-page.spec.ts`, `profile-editor-drag.spec.ts`,
+    `deck-page.spec.ts`, `long-press.spec.ts`, `client-update.spec.ts`,
+    `status-dot.spec.ts`).
+  - 13.5: remains open until 13.3 is signed off; G1–G12 are DONE.
