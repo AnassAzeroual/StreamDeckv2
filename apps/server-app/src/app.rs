@@ -74,6 +74,7 @@ struct PinForm {
     entry_id: Uuid,
     label: String,
     pin: String,
+    expected_platform: ExpectedPlatform,
 }
 
 enum Modal {
@@ -1317,8 +1318,56 @@ impl ServerApp {
             entry_id: entry.id,
             label: entry.label.clone(),
             pin: random_device_pin(),
+            expected_platform: entry.expected_platform,
         });
         self.modal_error = None;
+    }
+
+    /// Log out every device affected by a newly set/changed PIN scope.
+    ///
+    /// Connected clients are matched by their reported platform; offline paired
+    /// clients are matched through a linked access entry whose scope overlaps.
+    /// Each target loses its bearer token, any access link and its live session,
+    /// so it must pair again with the PIN.
+    fn logout_access_scope(&mut self, scope: ExpectedPlatform) -> (usize, usize) {
+        let Some(server) = self.server.as_ref() else {
+            return (0, 0);
+        };
+        let mut targets: Vec<ClientId> = Vec::new();
+        for client in server.presence.snapshot() {
+            if let Some(platform) = client_platform_from_label(&client.platform)
+                && scope.matches(platform)
+                && !targets.contains(&client.client_id)
+            {
+                targets.push(client.client_id);
+            }
+        }
+        for entry in server.access.snapshot() {
+            if scopes_overlap(entry.expected_platform, scope)
+                && let Some(client_id) = entry.paired_client_id
+                && !targets.contains(&client_id)
+            {
+                targets.push(client_id);
+            }
+        }
+        let mut revoked = 0;
+        let mut disconnected = 0;
+        for client_id in targets {
+            if server.paired.remove(&client_id).unwrap_or(false) {
+                revoked += 1;
+            }
+            let _ = server.access.unlink_client(&client_id);
+            if server.presence.disconnect(&client_id) {
+                disconnected += 1;
+            }
+        }
+        tracing::info!(
+            scope = ?scope,
+            revoked,
+            disconnected,
+            "setting a device PIN logged out matching devices"
+        );
+        (revoked, disconnected)
     }
 
     fn logs_page(&mut self, ui: &mut egui::Ui) {
@@ -1819,6 +1868,8 @@ impl ServerApp {
                     ui.add_space(4.0);
                     ui.label(RichText::new(error).color(theme::RED));
                 }
+                ui.add_space(2.0);
+                ui.label(RichText::new("Setting this PIN logs out matching connected devices (and revokes their tokens); they must pair again with this PIN. Other device types are not affected.").size(11.5).color(theme::AMBER));
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
                     if ui.button("Cancel").clicked() {
@@ -1859,14 +1910,27 @@ impl ServerApp {
                             &pin,
                         )
                     }) {
-                        Some(Ok(_)) => {
+                        Some(Ok(entry)) => {
+                            let (revoked, disconnected) =
+                                self.logout_access_scope(entry.expected_platform);
                             self.revealed_pin = Some(RevealedPin {
                                 label: label.clone(),
                                 pin: self.new_device.pin.trim().to_owned(),
                             });
                             self.modal = Modal::None;
                             self.modal_error = None;
-                            self.ok_toast(format!("Added device PIN for “{label}”"));
+                            let logged_out = disconnected.max(revoked);
+                            let suffix = if logged_out > 0 {
+                                format!(
+                                    " Logged out {} matching {}; they must pair with this PIN.",
+                                    logged_out,
+                                    if logged_out == 1 { "device" } else { "devices" }
+                                )
+                            } else {
+                                " Existing sessions of this type are now required to log in with a PIN."
+                                    .to_owned()
+                            };
+                            self.ok_toast(format!("Added device PIN for “{label}”.{suffix}"));
                         }
                         Some(Err(error)) => self.modal_error = Some(error.to_string()),
                         None => {}
@@ -1882,6 +1946,7 @@ impl ServerApp {
             entry_id,
             label,
             pin,
+            expected_platform,
         }) = (match &mut self.modal {
             Modal::ChangePin(form) => Some(form),
             _ => None,
@@ -1891,6 +1956,7 @@ impl ServerApp {
         };
         let entry_id = *entry_id;
         let label = label.clone();
+        let expected_platform = *expected_platform;
         let mut pin_value = pin.clone();
         let mut close = false;
         let mut submit = false;
@@ -1902,7 +1968,7 @@ impl ServerApp {
             .fixed_size(Vec2::new(460.0, 0.0))
             .show(ctx, |ui| {
                 ui.label(RichText::new(format!("New PIN for “{label}”")).size(18.0).strong().color(theme::TEXT));
-                ui.label(RichText::new("The old PIN stops working immediately. This also revokes the linked device's token and disconnects it; it must pair again with the new PIN.").size(12.0).color(theme::AMBER));
+                ui.label(RichText::new("The old PIN stops working immediately. Connected devices of this type are logged out and their tokens revoked; they must pair again with the new PIN.").size(12.0).color(theme::AMBER));
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
                     ui.add(egui::TextEdit::singleline(&mut pin_value).hint_text("000000").desired_width(130.0).char_limit(6));
@@ -1948,16 +2014,29 @@ impl ServerApp {
                             if let Some(client_id) = previous {
                                 if let Some(server) = self.server.as_ref() {
                                     let _ = server.paired.remove(&client_id);
+                                    let _ = server.access.unlink_client(&client_id);
                                     server.presence.disconnect(&client_id);
                                 }
                             }
+                            let (revoked, disconnected) =
+                                self.logout_access_scope(expected_platform);
                             self.revealed_pin = Some(RevealedPin {
                                 label: label.clone(),
                                 pin: pin_value.trim().to_owned(),
                             });
                             self.modal = Modal::None;
                             self.modal_error = None;
-                            self.ok_toast(format!("PIN changed for “{label}”"));
+                            let logged_out = disconnected.max(revoked);
+                            let suffix = if logged_out > 0 {
+                                format!(
+                                    " Logged out {} matching device{}; pair again with the new PIN.",
+                                    logged_out,
+                                    if logged_out == 1 { "" } else { "s" }
+                                )
+                            } else {
+                                String::new()
+                            };
+                            self.ok_toast(format!("PIN changed for “{label}”.{suffix}"));
                         }
                         Some(Err(error)) => self.modal_error = Some(error.to_string()),
                         None => {}
@@ -2331,6 +2410,22 @@ fn platform_label(platform: &str) -> &'static str {
         "linux" => "Linux",
         _ => "Other",
     }
+}
+
+fn client_platform_from_label(label: &str) -> Option<ClientPlatform> {
+    match label.to_ascii_lowercase().as_str() {
+        "android" => Some(ClientPlatform::Android),
+        "ios" => Some(ClientPlatform::Ios),
+        "windows" => Some(ClientPlatform::Windows),
+        "macos" => Some(ClientPlatform::Macos),
+        "linux" => Some(ClientPlatform::Linux),
+        "other" => Some(ClientPlatform::Other),
+        _ => None,
+    }
+}
+
+fn scopes_overlap(left: ExpectedPlatform, right: ExpectedPlatform) -> bool {
+    left == ExpectedPlatform::Any || right == ExpectedPlatform::Any || left == right
 }
 
 fn short_id(id: &ClientId) -> String {

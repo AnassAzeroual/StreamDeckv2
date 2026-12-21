@@ -288,6 +288,22 @@ impl DeviceAccessStore {
         })
     }
 
+    /// Whether an authenticated token belongs to a device entry that is still
+    /// allowed to sign in for `platform`.
+    ///
+    /// When device-PIN pairing governs a platform, a legacy token that is not
+    /// linked to an enabled entry of a matching type must not bypass the PIN.
+    #[must_use]
+    pub fn allows_device_token(&self, client_id: &ClientId, platform: ClientPlatform) -> bool {
+        self.inner.lock().is_ok_and(|inner| {
+            inner.entries.iter().any(|entry| {
+                entry.enabled
+                    && entry.paired_client_id.as_ref() == Some(client_id)
+                    && entry.expected_platform.matches(platform)
+            })
+        })
+    }
+
     /// Whether `client_id` is linked to an entry that is currently disabled.
     ///
     /// Disabling an entry also revokes/unlinks the device in the server UI; this
@@ -903,6 +919,42 @@ mod tests {
             .set_enabled(phone_entry.id, false)
             .expect("disable phone");
         assert!(store.requires_device_pin(ClientPlatform::Android));
+        fs::remove_dir_all(path.parent().unwrap()).ok();
+    }
+
+    #[test]
+    fn legacy_tokens_cannot_bypass_scoped_device_pin() {
+        let path = temp_path("token-link");
+        let store =
+            DeviceAccessStore::load(path.clone(), 5, Duration::from_secs(30)).expect("load");
+        let entry = store
+            .add(
+                "phones",
+                ExpectedPlatform::Phone,
+                DeviceApproval::AskOnPc,
+                &pin("778899"),
+            )
+            .expect("add");
+        let phone = ClientId::new();
+        let pc = ClientId::new();
+        // A legacy token not linked to an access entry must not sign in.
+        assert!(!store.allows_device_token(&phone, ClientPlatform::Android));
+        let claim = store
+            .begin_pairing(&pin("778899"), ClientPlatform::Android, now_ms())
+            .expect("claim");
+        store
+            .complete_pairing(claim.entry_id, phone, "Phone", "android", "0.3.0")
+            .expect("complete");
+        assert!(store.allows_device_token(&phone, ClientPlatform::Android));
+        // A phone entry never authorizes a PC or another client.
+        assert!(!store.allows_device_token(&phone, ClientPlatform::Windows));
+        assert!(!store.allows_device_token(&pc, ClientPlatform::Android));
+        store.set_enabled(entry.id, false).expect("disable");
+        assert!(!store.allows_device_token(&phone, ClientPlatform::Android));
+        store.set_enabled(entry.id, true).expect("enable");
+        assert!(store.allows_device_token(&phone, ClientPlatform::Android));
+        store.unlink_client(&phone).expect("unlink");
+        assert!(!store.allows_device_token(&phone, ClientPlatform::Android));
         fs::remove_dir_all(path.parent().unwrap()).ok();
     }
 }

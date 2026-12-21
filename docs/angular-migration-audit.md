@@ -1145,6 +1145,16 @@ config when only a phone entry exists. GUI policy card/Overview show both type
 rows, counts and fallback. New unit test + loopback assertion that Windows
 connects without PIN under a Phone-only entry; server lib 62, loopback 10.
 
+**Follow-up — immediate logout when setting a PIN:** user asked that logged-in
+PCs/phones be logged out immediately when a PIN is set. The GUI's Add device PIN
+and Change PIN handlers now call `logout_access_scope(ExpectedPlatform)`: it
+matches connected clients by platform and linked clients by overlapping scope,
+revokes their paired tokens, unlinks entries and cancels sessions, then reports
+the count in toast/log. Hello auth now demands a linked enabled matching entry
+for device-PIN-governed platforms (`allows_device_token`), closing the gap for
+offline/legacy tokens; unaffected types stay on legacy pairing. Unit test
+`legacy_tokens_cannot_bypass_scoped_device_pin`; server lib 63.
+
 ## 7. Goal
 
 A persisted session goal drives this migration: replace every React page and
@@ -1152,4 +1162,3 @@ component with Angular 22.3.4 best-practice implementations (standalone,
 zoneless, signals, new control flow, typed forms, lazy router, tests), preserve
 protocol/server and all features, validate on Android and Windows, switch Tauri
 at parity, remove React, and do not sync/release until the user says **sync**.
-

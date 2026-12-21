@@ -1580,6 +1580,18 @@ asserts a Windows PC gets `HelloAccepted` without a token while a Phone entry
 exists. Server library 62, loopback 10 (+1 ignored). UI policy card/Overview now
 show Phone and PC policy separately (Phone PIN required · PC legacy etc.).
 
+**Follow-up — setting a PIN logs out existing devices (2026-12-21 12:30):** the
+user asked that a PC/phone already logged in be logged out immediately when a
+PIN is set. Adding an entry (and changing a PIN) now calls the GUI
+`logout_access_scope(expected_platform)`: matching connected clients (by
+reported platform) and clients linked to overlapping-scope entries have their
+tokens revoked, access links cleared and sessions cancelled. Hello auth now
+requires a device-PIN-governed platform's token to be linked to an enabled
+matching entry (`DeviceAccessStore::allows_device_token`), so old/offline legacy
+tokens cannot bypass a newly set PIN; unaffected types keep legacy pairing.
+Add/Change PIN dialogs and docs explain the immediate logout. Unit test
+`legacy_tokens_cannot_bypass_scoped_device_pin`; server library 63.
+
 ## Release v0.3.0 (2026-12-20)
 
 **Release page:** https://github.com/AnassAzeroual/StreamDeckv2/releases/tag/v0.3.0

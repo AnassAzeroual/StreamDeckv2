@@ -91,13 +91,24 @@ Example: adding only a **Phone** PIN means Android/iOS must enter that PIN,
 while the Windows PC can still connect with the legacy setting (for
 `pairing = "disabled"`, that means no PIN for PCs). Add a **PC** entry to require
 a PIN on PCs as well, or use **Any** to cover both types. Existing paired tokens
-continue to work until revoked or until their entry is disabled.
+only keep working for types that are not governed by device PINs; once a PIN
+governs a type, a token must be linked to an enabled entry of that type.
+
+**Setting a PIN logs out matching devices immediately.** When a Phone/PC/Any
+entry is added or its PIN changed, every connected device matched by that scope
+is disconnected, its bearer token is revoked and its access link cleared; other
+device types are untouched. On reconnect the affected app is asked for the
+PIN (and PC approval if configured) and pairs again. The server also refuses
+unlinked legacy tokens for a PIN-governed type, so an offline device can never
+bypass the new PIN.
 
 **Add a device:** Access & PINs → **Add device PIN** → name, expected type
 (Any / Phone / PC), approval (Ask on PC recommended, or auto-approve), and a
 6-digit PIN (generated or typed). The plaintext PIN is shown once in a highlighted
 card with Copy; only an Argon2id PHC hash is stored. Add the entry and give the
-PIN to the phone.
+PIN to the phone. **Adding it logs out matching connected devices immediately**
+(the phone for Phone, the PC for PC, both for Any); they must pair again with the
+new PIN. Other device types are not affected.
 
 **Pair a phone:** the phone taps the PC, enters that PIN, and (for Ask on PC) the
 server window comes forward with a pairing-request dialog showing the client

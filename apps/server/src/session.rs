@@ -367,15 +367,19 @@ async fn run_handshake(
                 }
 
                 // Device PIN entries (managed in the server GUI) take precedence
-                // over the legacy config pairing mode: once any entry exists, a
-                // valid paired token is required even if config pairing is
-                // `disabled`, and Pair must use one of the device PINs.
+                // over the legacy config pairing mode for its device type: a
+                // client needs a valid token linked to an enabled entry of that
+                // type, and Pair must use one of that type's device PINs.
                 let device_pin_required = ctx.access.requires_device_pin(client.platform);
                 let token_valid = token
                     .as_ref()
                     .is_some_and(|token| ctx.paired.verify_token(&client.client_id, token));
                 let blocked_by_access =
                     token_valid && ctx.access.client_is_blocked(&client.client_id);
+                let allowed_device_token = token_valid
+                    && ctx
+                        .access
+                        .allows_device_token(&client.client_id, client.platform);
                 if blocked_by_access {
                     tracing::info!(
                         client_id = %client.client_id,
@@ -383,7 +387,7 @@ async fn run_handshake(
                     );
                 }
                 let authenticated = if device_pin_required {
-                    token_valid && !blocked_by_access
+                    allowed_device_token && !blocked_by_access
                 } else {
                     match ctx.pairing.mode() {
                         PairingMode::Disabled => true,
