@@ -68,3 +68,29 @@ dea9d31f91ea04c5a5f329b318d3dee9122ef75153880e48d16d9ce5c6b44606  StreamDeck_0.4
 c8a9d55f0f64b0be18617e0c8f4587bb094cb34b0a6cfeaea09f8ae7fac97a1a  StreamDeck-Server-0.4.2-windows-x64.exe
 ee29ef8501866446a23cb32523ca379625ed4974e03408d0d647d74f715f823e  StreamDeck-Server-App-0.4.2-windows-x64.exe
 ```
+
+## Validation (S25 Ultra + this Windows machine)
+
+The Windows client and server app installed locally before this release were
+built from the new updater code at 0.4.1 and installed; the public 0.4.1 builds
+predate these updaters. After publishing v0.4.2:
+
+- **Windows client 0.4.1:** relaunching showed the download icon in the deck
+  header before the signal icon. Clicking it downloaded the 0.4.2 client,
+  verified SHA-256, exited, replaced the installed exe and relaunched. File
+  version is now 0.4.2 and the download icon is hidden.
+- **Server app 0.4.1:** the header showed **↓ Update 0.4.2** between the
+  connected-clients label and the Online pill. Clicking downloaded both 0.4.2
+  server executables + SHA256SUMS.txt, verified and installed them; the installed
+  `streamdeck-server.exe` and `streamdeck-server-cli.exe` now match the 0.4.2
+  asset hashes and the header reads v0.4.2 with no update button.
+- **Android 0.4.1:** the existing in-app updater logged
+  `update check: current=0.4.1 latest=0.4.2 -> available
+  (StreamDeck-0.4.2-android.apk)` and the deck header showed the blue download
+  icon. The phone was still on 0.4.1 when this pass ended (it was locked/using
+  another app), so its final tap-to-0.4.2 step is left for the user; the same
+  Android path was exercised end-to-end in the v0.4.1 release pass.
+
+Angular 92 tests pass; Rust `streamdeck-client` update tests 2, server-app
+tests 5 pass. The macOS DMG workflow was dispatched for v0.4.2 (run
+50819843203).

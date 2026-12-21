@@ -1188,6 +1188,19 @@ macOS workflow. Device-validated the update button end-to-end from 0.4.0 →
 0.4.1 (download, permission screen, installer/Play Protect, version check,
 up_to_date/no icon) and the sound picker list/preview/select on the S25 Ultra.
 
+**Release v0.4.2 — updater in all apps:** added Windows desktop updater
+(`apps/client/src-tauri/src/update.rs` Tauri commands + Angular `ClientUpdate`
+desktop branch using `ClientApi`; PowerShell GitHub check, SHA256SUMS verify,
+detached wait/replace/relaunch helper) and server-app updater
+(`apps/server-app/src/update.rs`, header button between connected count and
+Online pill; downloads both server exes + verifies + runs installer). Bumped to
+0.4.2, built Android/Windows/server assets, pushed tag and published public
+release v0.4.2. Device-validated local 0.4.1 updater builds: Windows client →
+0.4.2 (relaunch, version 0.4.2, button hidden); server app button visible in the
+requested header position and updated to 0.4.2 (both exe hashes match); Android
+0.4.1 showed the update icon (logcat available) but final tap left to user.
+Angular 92, client update tests 2, server-app tests 5.
+
 ## 7. Goal
 
 A persisted session goal drives this migration: replace every React page and

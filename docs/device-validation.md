@@ -1672,6 +1672,33 @@ is signed with the same debug key; release asset SHA-256 is
 `d489420227138411e72efb1c3b3d67ce862cc47c569cde92905134f076a3b5a1`.
 Sound credits/source links: [sound-credits.md](sound-credits.md).
 
+## Release v0.4.2 (2026-12-21)
+
+**Release page:** https://github.com/AnassAzeroual/StreamDeckv2/releases/tag/v0.4.2
+(tag at commit `24a2d52`). Patch release adding the update button to all three
+apps. Windows client and server app were built with the new updater code at
+0.4.1 and installed locally before the version bump (public 0.4.1 predates the
+updaters), then v0.4.2 was built, tagged and released with 9 assets.
+
+- **Windows client:** 0.4.1 header showed the blue download icon; clicking it
+  downloaded `StreamDeck-0.4.2-windows-x64-client.exe`, verified SHA-256, exited,
+  replaced the exe and relaunched. `FileVersion`/`ProductVersion` now 0.4.2; the
+  button is hidden on the updated deck.
+- **Server app:** 0.4.1 showed **↓ Update 0.4.2** exactly between
+  “0 clients connected” and **Online**. Clicking fetched both v0.4.2 server
+  executables + SHA256SUMS; the installed GUI and CLI now match the 0.4.2 asset
+  hashes (`ee29ef85…f823e`, `c8a9d55f…97a1a`) and the header reads v0.4.2 with no
+  button. Data/PINs remained intact, phone + Windows clients reconnected.
+- **Android:** 0.4.1 logged `update check: current=0.4.1 latest=0.4.2 ->
+  available (StreamDeck-0.4.2-android.apk)` after unlock and the deck header
+  showed the blue download icon. The phone moved to another foreground app
+  before the tap, so it remains on 0.4.1; open StreamDeck and tap the icon to
+  finish the 0.4.2 update. The Android 0.4.0→0.4.1 update path (download,
+  permission, installer, Play Protect, version check) was validated earlier.
+
+Windows client update Rust tests 2, server-app tests 5, Angular tests 92 pass.
+`release-macos.yml` was dispatched for v0.4.2 (run 50819843203).
+
 ## Release v0.3.0 (2026-12-20)
 
 **Release page:** https://github.com/AnassAzeroual/StreamDeckv2/releases/tag/v0.3.0
