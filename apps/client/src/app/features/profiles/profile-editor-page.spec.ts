@@ -13,6 +13,7 @@ import { ClientApi } from '../../core/api/client-api';
 import { ClientStore } from '../../core/state/client-store';
 import { applicationIconKey } from '../../core/state/application-icons';
 import { ProfileEditorPage } from './profile-editor-page';
+import { layoutErrorMessage } from './profile-utils';
 
 const action: CustomAction = {
   id: 'custom.1',
@@ -174,7 +175,30 @@ describe('ProfileEditorPage', () => {
     expect(root.querySelectorAll('.editor-grid .editor-cell').length).toBe(4);
     expect(root.querySelector('.editor-cell-label')?.textContent).toContain('My Script');
     expect(root.querySelector('[data-testid="action-builder"]')).not.toBeNull();
-    expect(root.querySelector<HTMLInputElement>('[data-testid="profile-name"]')?.value).toBe('Main');
+    expect(root.querySelector<HTMLInputElement>('[data-testid="profile-name"]')?.value).toBe(
+      'Main',
+    );
+  });
+
+  it('applies shared grid presets and rejects out-of-range dimensions with the shared message', async () => {
+    const fixture = await create();
+    const root = fixture.nativeElement as HTMLElement;
+    const presets = [...root.querySelectorAll<HTMLButtonElement>('.preset-button')];
+    const preset = presets.find((button) => button.textContent?.includes('4×8'))!;
+    expect(preset.textContent).toContain('32 keys');
+    preset.click();
+    fixture.detectChanges();
+
+    expect(preset.getAttribute('aria-pressed')).toBe('true');
+    expect(root.querySelectorAll('.editor-grid .editor-cell').length).toBe(32);
+
+    const columns = root.querySelector<HTMLInputElement>('[data-testid="profile-columns"]')!;
+    columns.value = '9';
+    columns.dispatchEvent(new Event('input', { bubbles: true }));
+    fixture.detectChanges();
+
+    expect(root.textContent).toContain(layoutErrorMessage(9, 8)!);
+    expect(root.querySelectorAll('.editor-grid .editor-cell').length).toBe(32);
   });
 
   it('saves the edited profile after renaming', async () => {
@@ -232,9 +256,7 @@ describe('ProfileEditorPage', () => {
     const back = vi.spyOn(TestBed.inject(Location), 'back');
     const navigateByUrl = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
     discard!.click();
-    expect(
-      back.mock.calls.length > 0 || navigateByUrl.mock.calls.length > 0,
-    ).toBe(true);
+    expect(back.mock.calls.length > 0 || navigateByUrl.mock.calls.length > 0).toBe(true);
   });
 
   it('prompts before closing a dirty key editor and navigates explicitly on discard', async () => {
@@ -254,7 +276,10 @@ describe('ProfileEditorPage', () => {
     fixture.detectChanges();
     expect(root.textContent).toContain('Discard unsaved changes?');
     expect(root.querySelector('[data-testid="key-editor"]')).toBeNull();
-    expect(navigate).toHaveBeenCalledWith([], expect.objectContaining({ queryParams: { mode: 'edit' } }));
+    expect(navigate).toHaveBeenCalledWith(
+      [],
+      expect.objectContaining({ queryParams: { mode: 'edit' } }),
+    );
 
     const discard = [...root.querySelectorAll<HTMLButtonElement>('button')].find((button) =>
       button.textContent?.includes('Discard changes'),
@@ -290,7 +315,10 @@ describe('ProfileEditorPage', () => {
     root.querySelector<HTMLButtonElement>('[data-testid="use-user-account-devtips"]')!.click();
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(navigate).toHaveBeenCalledWith([], expect.objectContaining({ queryParams: { mode: 'edit' } }));
+    expect(navigate).toHaveBeenCalledWith(
+      [],
+      expect.objectContaining({ queryParams: { mode: 'edit' } }),
+    );
     fixture.componentRef.setInput('mode', 'edit');
     fixture.detectChanges();
     await fixture.whenStable();
@@ -304,9 +332,9 @@ describe('ProfileEditorPage', () => {
     expect(root.querySelector<HTMLInputElement>('[data-testid="step-0-args"]')?.value).toContain(
       'switch_session, -User, devtips',
     );
-    expect(root.querySelector<HTMLInputElement>('[data-testid="step-0-args"]')?.value).not.toContain(
-      'auto_login',
-    );
+    expect(
+      root.querySelector<HTMLInputElement>('[data-testid="step-0-args"]')?.value,
+    ).not.toContain('auto_login');
 
     // One-key toggle for the other signed-in account.
     fixture.componentRef.setInput('mode', 'chooser');
@@ -464,7 +492,8 @@ describe('ProfileEditorPage', () => {
   it('collapses and expands chooser categories and remembers the state', async () => {
     const fixture = await create({ slot: '1', mode: 'chooser', depth: '0' });
     const root = fixture.nativeElement as HTMLElement;
-    const appsToggle = () => root.querySelector<HTMLButtonElement>('[data-testid="chooser-toggle-apps"]')!;
+    const appsToggle = () =>
+      root.querySelector<HTMLButtonElement>('[data-testid="chooser-toggle-apps"]')!;
 
     expect(appsToggle().getAttribute('aria-expanded')).toBe('true');
     expect(root.querySelector('[data-testid="use-app-0"]')).not.toBeNull();

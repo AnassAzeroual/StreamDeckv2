@@ -75,7 +75,6 @@ pub fn configure(ctx: &egui::Context) {
 }
 
 /// Fill/stroke for a rounded card.
-#[must_use]
 pub fn card_frame() -> egui::Frame {
     egui::Frame::new()
         .fill(CARD)

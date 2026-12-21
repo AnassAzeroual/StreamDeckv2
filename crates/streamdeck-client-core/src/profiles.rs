@@ -98,10 +98,9 @@ fn seed_profiles() -> Vec<Profile> {
         Ok(bundle) => bundle.profiles,
         Err(error) => {
             tracing::error!(%error, "bundled starter profiles are invalid; using an empty preset");
-            vec![Profile::new(
-                ProfileName::new("Streaming 15").expect("hard-coded fallback name is valid"),
-                GridLayout::KEYS_15,
-            )]
+            ProfileName::new("Streaming 15")
+                .map(|name| vec![Profile::new(name, GridLayout::KEYS_15)])
+                .unwrap_or_default()
         }
     }
 }
@@ -433,6 +432,8 @@ impl ProfileStore {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
     use super::*;
     use streamdeck_protocol::{
         ActionId, ColorHex, GridLayout, IconName, KeyBinding, KeyLabel, PROFILE_SCHEMA_VERSION,

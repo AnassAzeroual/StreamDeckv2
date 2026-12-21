@@ -1437,7 +1437,7 @@ mod tests {
     ) -> ServerEvent {
         loop {
             match next_event(rx).await {
-                ServerEvent::ActionCountdown { .. } => continue,
+                ServerEvent::ActionCountdown { .. } => {}
                 event => return event,
             }
         }
@@ -1777,7 +1777,7 @@ mod tests {
             "name": "Wait",
             "steps": [{"type": "wait", "ms": 400}],
         });
-        let mut h = harness(vec![action], &[]);
+        let h = harness(vec![action], &[]);
         let (mut events, _) = h.handle.subscribe().await.expect("subscribe");
         let admission = h
             .handle

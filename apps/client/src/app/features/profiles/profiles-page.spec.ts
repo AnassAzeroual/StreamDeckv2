@@ -9,6 +9,7 @@ import type {
 import { ClientApi } from '../../core/api/client-api';
 import { ClientStore } from '../../core/state/client-store';
 import { ProfilesPage } from './profiles-page';
+import { layoutErrorMessage } from './profile-utils';
 
 const profiles: ProfileSummaryDto[] = [
   { id: 'main', name: 'Main', layout: { columns: 5, rows: 8 }, keyCount: 5, active: true },
@@ -29,13 +30,15 @@ describe('ProfilesPage', () => {
 
   beforeEach(async () => {
     api = {
-      createProfile: vi.fn().mockImplementation(async (name: string, columns: number, rows: number) => ({
-        id: 'created-1',
-        name,
-        layout: { columns, rows },
-        keys: [],
-        customActions: [],
-      })),
+      createProfile: vi
+        .fn()
+        .mockImplementation(async (name: string, columns: number, rows: number) => ({
+          id: 'created-1',
+          name,
+          layout: { columns, rows },
+          keys: [],
+          customActions: [],
+        })),
       activateProfile: vi.fn().mockResolvedValue(undefined),
     };
     refresh = vi.fn().mockResolvedValue(undefined);
@@ -106,6 +109,7 @@ describe('ProfilesPage', () => {
     )!;
     preset.click();
     fixture.detectChanges();
+    expect(preset.getAttribute('aria-pressed')).toBe('true');
 
     const form = root.querySelector<HTMLFormElement>('form')!;
     form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
@@ -114,6 +118,25 @@ describe('ProfilesPage', () => {
     expect(api.createProfile).toHaveBeenCalledWith('Editing 32', 4, 8);
     expect(refresh).toHaveBeenCalledWith(true);
     expect(navigate).toHaveBeenCalledWith('/profiles/created-1/edit');
+  });
+
+  it('surfaces the shared grid validation message and disables create for invalid grids', async () => {
+    const fixture = TestBed.createComponent(ProfilesPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const root = fixture.nativeElement as HTMLElement;
+    const nameInput = root.querySelector<HTMLInputElement>('input[formcontrolname="name"]')!;
+    nameInput.value = 'Bad grid';
+    nameInput.dispatchEvent(new Event('input', { bubbles: true }));
+    const columnsInput = root.querySelector<HTMLInputElement>('input[formcontrolname="columns"]')!;
+    columnsInput.value = '9';
+    columnsInput.dispatchEvent(new Event('input', { bubbles: true }));
+    fixture.detectChanges();
+
+    expect(root.querySelector('[data-testid="grid-error"]')?.textContent).toContain(
+      layoutErrorMessage(9, 5)!,
+    );
+    expect(root.querySelector<HTMLButtonElement>('.create-submit')?.disabled).toBe(true);
   });
 
   it('navigates to the full-page delete confirmation and editor', async () => {

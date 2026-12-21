@@ -82,10 +82,10 @@ pub fn installed_applications() -> Vec<InstalledApplication> {
 /// starting their own process, and the cache mutex is never held while the OS
 /// command runs.
 pub async fn installed_applications_async() -> Vec<InstalledApplication> {
+    static REFRESH: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
     if let Some(apps) = cached_applications() {
         return apps;
     }
-    static REFRESH: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
     let _refresh = REFRESH
         .get_or_init(|| tokio::sync::Mutex::new(()))
         .lock()
@@ -139,7 +139,7 @@ fn clean(apps: Vec<InstalledApplication>) -> Vec<InstalledApplication> {
             break;
         }
     }
-    out.sort_by(|left, right| left.name.to_lowercase().cmp(&right.name.to_lowercase()));
+    out.sort_by_key(|app| app.name.to_lowercase());
     out
 }
 

@@ -55,6 +55,8 @@ fn parse_unpair_target(value: &str) -> Result<UnpairTarget, String> {
 
 /// StreamDeck v2 PC server: mDNS identity, QUIC sessions, action engine, and
 /// script/input execution.
+// CLI switches are independent flags, not a mode enum.
+#[allow(clippy::struct_excessive_bools)]
 #[derive(Debug, Parser)]
 #[command(name = "streamdeck-server", version, about, long_about = None)]
 struct Cli {

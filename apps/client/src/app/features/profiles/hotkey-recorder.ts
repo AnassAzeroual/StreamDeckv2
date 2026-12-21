@@ -51,12 +51,12 @@ import {
             <span>{{ captured() !== null ? 'Combination captured' : 'Listening for keys…' }}</span>
           </div>
           @if (previewLabel()) {
-            <div class="hotkey-preview" data-testid="hotkey-preview">
+            <div class="hotkey-preview wrap-anywhere" data-testid="hotkey-preview">
               <app-icon name="keyboard" [size]="18" />
               <span>{{ previewLabel() }}</span>
             </div>
           } @else {
-            <div class="hotkey-preview muted" data-testid="hotkey-preview">
+            <div class="hotkey-preview muted wrap-anywhere" data-testid="hotkey-preview">
               <app-icon name="keyboard" [size]="18" />
               <span>Hold modifiers and press a key…</span>
             </div>
@@ -196,7 +196,6 @@ import {
       font-weight: 700;
       letter-spacing: 0.01em;
       text-align: center;
-      overflow-wrap: anywhere;
     }
 
     .hotkey-preview.muted {

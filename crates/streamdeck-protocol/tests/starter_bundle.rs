@@ -3,6 +3,8 @@
 //! Keeping this test in the protocol crate means profile schema changes cannot
 //! silently break the sample that users import first.
 
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 use std::path::PathBuf;
 
 use streamdeck_protocol::{PROFILE_SCHEMA_VERSION, ProfileBundle, ProfileFormat};

@@ -7,6 +7,7 @@
 //! `serve` together.
 
 use std::{
+    fmt::Write as _,
     path::{Path, PathBuf},
     sync::Arc,
     time::{Duration, Instant},
@@ -264,7 +265,12 @@ impl RunningServer {
         }
 
         self.endpoint.close(CLOSE_SHUTDOWN, b"server shutting down");
-        let _ = tokio::time::timeout(ENDPOINT_IDLE_GRACE, self.endpoint.wait_idle()).await;
+        if tokio::time::timeout(ENDPOINT_IDLE_GRACE, self.endpoint.wait_idle())
+            .await
+            .is_err()
+        {
+            tracing::warn!("QUIC endpoint did not become idle within grace period");
+        }
 
         if let Some(advertiser) = self.advertiser.take()
             && let Err(error) = advertiser.shutdown().await
@@ -409,7 +415,7 @@ pub fn import_profiles_cli(
     let out_path = data_dir.join(SHARED_PROFILES_FILE);
     let store = SharedProfiles::load(out_path.clone()).map_err(AppError::runtime)?;
     let change = store
-        .import(bundle, ProfileImportMode::Replace)
+        .import(&bundle, ProfileImportMode::Replace)
         .map_err(|error| match error {
             crate::profiles::ProfileOpError::Invalid(message) => {
                 AppError::config(anyhow::anyhow!(message))
@@ -466,8 +472,26 @@ fn build_check_summary(
     server_id: Option<ServerId>,
     log_level_override: Option<LogLevel>,
 ) -> String {
-    use std::fmt::Write as _;
+    let mut out = String::new();
+    write_check_overview(&mut out, loaded, data_dir, server_id, log_level_override);
+    write_check_actions(&mut out, loaded);
+    write_check_scripts(&mut out, loaded);
+    write_check_warnings(&mut out, &loaded.preflight_warnings());
+    let _ = writeln!(
+        out,
+        "\nNote: --check does not bind sockets, create the data directory, or run scripts."
+    );
+    out
+}
 
+/// Write the configuration, identity, listener, pairing, and path overview.
+fn write_check_overview(
+    out: &mut String,
+    loaded: &LoadedConfig,
+    data_dir: &Path,
+    server_id: Option<ServerId>,
+    log_level_override: Option<LogLevel>,
+) {
     let cfg = &loaded.config;
     let catalog = loaded.registry.catalog();
     let toggles = catalog
@@ -481,8 +505,6 @@ fn build_check_summary(
         .iter()
         .filter(|action| !action.enabled)
         .count();
-    let warnings = loaded.preflight_warnings();
-    let mut out = String::new();
     let _ = writeln!(out, "StreamDeck v2 server configuration: OK");
     let _ = writeln!(out, "  config file:    {}", loaded.config_path.display());
     let _ = writeln!(out, "  config dir:     {}", loaded.config_dir.display());
@@ -569,7 +591,11 @@ fn build_check_summary(
     );
     let _ = writeln!(out, "  logs:           {}", logs_dir(data_dir).display());
     let _ = writeln!(out);
+}
 
+/// Write the configured action table of the `--check` summary.
+fn write_check_actions(out: &mut String, loaded: &LoadedConfig) {
+    let catalog = loaded.registry.catalog();
     let _ = writeln!(out, "Actions:");
     for action in &catalog.actions {
         let definition = loaded.registry.definition(&action.id);
@@ -589,7 +615,11 @@ fn build_check_summary(
         );
     }
     let _ = writeln!(out);
+}
 
+/// Write the configured script and preflight table of the `--check` summary.
+fn write_check_scripts(out: &mut String, loaded: &LoadedConfig) {
+    let cfg = &loaded.config;
     let _ = writeln!(out, "Scripts:");
     for script in &loaded.config.scripts {
         let outcome = loaded
@@ -626,6 +656,10 @@ fn build_check_summary(
             detail
         );
     }
+}
+
+/// Write the preflight-warning section of the `--check` summary.
+fn write_check_warnings(out: &mut String, warnings: &[String]) {
     if warnings.is_empty() {
         let _ = writeln!(out, "\nPreflight warnings: none");
     } else {
@@ -634,15 +668,10 @@ fn build_check_summary(
             "\nPreflight warnings ({}; runtime preconditions, re-checked immediately before each run):",
             warnings.len()
         );
-        for warning in &warnings {
+        for warning in warnings {
             let _ = writeln!(out, "  - {warning}");
         }
     }
-    let _ = writeln!(
-        out,
-        "\nNote: --check does not bind sockets, create the data directory, or run scripts."
-    );
-    out
 }
 
 /// `serve`: perform the side-effecting startup and start accepting sessions.
@@ -658,30 +687,48 @@ pub async fn serve(
     serve_with_options(loaded, data_dir, shutdown, ServeOptions::default()).await
 }
 
-/// `serve` with a choice of presentation (headless console or native GUI
-/// hosting).
-///
-/// In [`Presentation::Gui`] the runtime suppresses the stdout startup banner
-/// and console PIN announcements. Interactive pairing approval is delivered as
-/// [`ApprovalPrompt`]s through [`RunningServer::take_approval_prompts`]; the
-/// GUI must keep the runtime alive and call [`RunningServer::shutdown`] on exit.
-pub async fn serve_with_options(
-    loaded: LoadedConfig,
-    data_dir: PathBuf,
-    shutdown: CancellationToken,
-    options: ServeOptions,
-) -> Result<RunningServer, AppError> {
-    let gui = options.presentation == Presentation::Gui;
-    ensure_data_dir(&data_dir).map_err(AppError::runtime)?;
-    let server_id = load_or_create_server_id(&data_dir).map_err(AppError::runtime)?;
-    let identity = load_or_create_tls_identity(&data_dir, server_id).map_err(AppError::runtime)?;
-    let fingerprint = identity.fingerprint();
+/// Identity material loaded or created during startup.
+struct StartupIdentity {
+    server_id: ServerId,
+    tls: streamdeck_transport::ServerIdentity,
+    fingerprint: CertificateFingerprint,
+}
+
+/// Load (or create) the server ID and TLS identity.
+fn load_startup_identity(data_dir: &Path) -> Result<StartupIdentity, AppError> {
+    ensure_data_dir(data_dir).map_err(AppError::runtime)?;
+    let server_id = load_or_create_server_id(data_dir).map_err(AppError::runtime)?;
+    let tls = load_or_create_tls_identity(data_dir, server_id).map_err(AppError::runtime)?;
+    let fingerprint = tls.fingerprint();
     tracing::info!(
         server_id = %server_id,
         fingerprint = %fingerprint,
         "loaded server identity"
     );
+    Ok(StartupIdentity {
+        server_id,
+        tls,
+        fingerprint,
+    })
+}
 
+/// Persistent/coordination stores loaded from the data directory.
+struct ServerStores {
+    paired: Arc<PairedClients>,
+    shared_profiles: Arc<SharedProfiles>,
+    access: Arc<DeviceAccessStore>,
+    pairing: Arc<PairingManager>,
+    approver: Arc<ApprovalCoordinator>,
+    approval_prompts: Option<tokio::sync::mpsc::UnboundedReceiver<ApprovalPrompt>>,
+}
+
+/// Load pairings, shared profiles, device access store, pairing manager, and
+/// the approval coordinator for the selected presentation mode.
+fn load_server_stores(
+    loaded: &LoadedConfig,
+    data_dir: &Path,
+    gui: bool,
+) -> Result<ServerStores, AppError> {
     let paired_path = data_dir.join(PAIRED_CLIENTS_FILE);
     let paired = Arc::new(PairedClients::load(paired_path.clone()).map_err(AppError::runtime)?);
     tracing::info!(paired_clients = paired.len(), path = %paired_path.display(), "loaded pairings");
@@ -716,7 +763,7 @@ pub async fn serve_with_options(
         "loaded device access PINs"
     );
     let pairing = Arc::new(match &security.pairing_pin {
-        Some(pin) => PairingManager::new_fixed(pin.clone(), pin_ttl, security.max_pairing_attempts),
+        Some(pin) => PairingManager::new_fixed(pin, pin_ttl, security.max_pairing_attempts),
         None => PairingManager::new(security.pairing, pin_ttl, security.max_pairing_attempts),
     });
     let (approver, approval_prompts): (
@@ -736,9 +783,23 @@ pub async fn serve_with_options(
             None,
         )
     };
+    Ok(ServerStores {
+        paired,
+        shared_profiles,
+        access,
+        pairing,
+        approver,
+        approval_prompts,
+    })
+}
 
-    // Input worker: a failed start degrades macro actions only; script actions
-    // and the server still work.
+/// Spawn the OS input worker. A failed start degrades macro actions only;
+/// script actions and the server still work.
+async fn spawn_input_worker() -> (
+    Arc<dyn MacroExecutor>,
+    Option<Arc<InputWorker>>,
+    InputHealth,
+) {
     let (macro_executor, input_worker, input_health): (
         Arc<dyn MacroExecutor>,
         Option<Arc<InputWorker>>,
@@ -775,9 +836,19 @@ pub async fn serve_with_options(
         detail = ?input_health.detail,
         "input worker status"
     );
+    (macro_executor, input_worker, input_health)
+}
 
+/// Compile app-authored custom actions, assemble executors, and spawn the
+/// action engine.
+fn build_engine(
+    loaded: &LoadedConfig,
+    shared_profiles: &Arc<SharedProfiles>,
+    data_dir: &Path,
+    macro_executor: Arc<dyn MacroExecutor>,
+) -> Result<(Arc<DeckRuntime>, Engine, EngineHandle), AppError> {
     let script_log_dir = if loaded.config.logging.script_logs {
-        Some(scripts_log_dir(&data_dir))
+        Some(scripts_log_dir(data_dir))
     } else {
         None
     };
@@ -790,7 +861,7 @@ pub async fn serve_with_options(
             loaded.config.actions.clone(),
             loaded.config.scripts.iter().map(|script| script.id.clone()),
             loaded.config.runner.clone(),
-            custom_scripts_dir(&data_dir),
+            &custom_scripts_dir(data_dir),
         )
         .map_err(|message| AppError::runtime(anyhow::anyhow!("custom actions: {message}")))?,
     );
@@ -805,11 +876,12 @@ pub async fn serve_with_options(
             .with_console_dir(data_dir.join("console")),
     );
     let system_executor = Arc::new(SystemStepExecutor::new(
-        Arc::clone(&shared_profiles),
+        Arc::clone(shared_profiles),
         deck.engine_cell(),
     ));
     let executors =
         EngineExecutors::new(macro_executor, script_executor).with_system(system_executor);
+    let security = &loaded.config.security;
     let engine_options = EngineOptions {
         dedupe_ttl: Duration::from_secs(security.dedupe_ttl_secs),
         dedupe_capacity: DEFAULT_DEDUPE_CAPACITY,
@@ -817,116 +889,230 @@ pub async fn serve_with_options(
     };
     let engine = Engine::spawn(Arc::clone(&prepared.registry), executors, engine_options);
     let engine_handle: EngineHandle = engine.handle();
-    let _ = deck.engine_cell().set(engine_handle.clone());
+    if deck.engine_cell().set(engine_handle.clone()).is_err() {
+        tracing::warn!("engine cell was already initialized; keeping the existing handle");
+    }
     {
         let deck_for_validator = Arc::clone(&deck);
         shared_profiles.set_validator(Arc::new(move |state| deck_for_validator.validate(state)));
     }
+    Ok((deck, engine, engine_handle))
+}
 
-    let server_info = ServerInfo {
+/// Public server identity announced to clients.
+fn build_server_info(server_id: ServerId, loaded: &LoadedConfig) -> ServerInfo {
+    ServerInfo {
         server_id,
         name: loaded.config.identity.name.clone(),
         app_version: env!("CARGO_PKG_VERSION").to_owned(),
         protocol_version: PROTOCOL_VERSION,
         platform: ServerPlatform::current(),
-    };
+    }
+}
 
+/// Bind the QUIC endpoint on the configured listener address.
+fn bind_endpoint(
+    loaded: &LoadedConfig,
+    identity: &streamdeck_transport::ServerIdentity,
+) -> Result<(Arc<ServerEndpoint>, std::net::SocketAddr), AppError> {
     let network = &loaded.config.network;
     let transport_options = ServerOptions::new(
         Duration::from_secs(network.keepalive_secs),
         Duration::from_secs(network.idle_timeout_secs),
     );
-    let endpoint = ServerEndpoint::bind_with(loaded.bind_addr, &identity, transport_options)
+    let endpoint = ServerEndpoint::bind_with(loaded.bind_addr, identity, transport_options)
         .map_err(|error| {
             AppError::runtime(anyhow::anyhow!(
                 "could not bind QUIC endpoint on {}: {error}",
                 loaded.bind_addr
             ))
         })?;
-    let endpoint = Arc::new(endpoint);
     let local_addr = endpoint.local_addr().map_err(|error| {
         AppError::runtime(anyhow::anyhow!("could not read bound address: {error}"))
     })?;
     tracing::info!(%local_addr, "QUIC endpoint bound");
+    Ok((Arc::new(endpoint), local_addr))
+}
 
-    // mDNS advertisement. Failure is degraded (direct-IP connections still
-    // work), matching the architecture's discovery contract.
-    let advertiser: Option<Arc<Advertiser>> = if loaded.config.discovery.enabled {
-        let txt = DiscoveryTxt {
-            server_id,
-            name: loaded.config.identity.name.clone(),
-            protocol_version: PROTOCOL_VERSION,
-            protocol: TransportProtocol::Quic,
-            fingerprint,
-            pairing: security.pairing,
-            platform: ServerPlatform::current(),
-        };
-        let options = DiscoveryOptions::new(
-            loaded.config.discovery.host_ttl_secs,
-            loaded.config.discovery.other_ttl_secs,
-        );
-        match Advertiser::start(txt, local_addr.port(), options) {
-            Ok(advertiser) => {
-                tracing::info!(fullname = %advertiser.fullname(), "mDNS service advertised");
-                Some(Arc::new(advertiser))
-            }
-            Err(error) => {
-                tracing::error!(
-                    %error,
-                    "mDNS advertisement failed; continuing without discovery (clients can still connect by address)"
-                );
-                None
-            }
-        }
-    } else {
+/// Start the mDNS advertisement. Failure is degraded (direct-IP connections
+/// still work), matching the architecture's discovery contract.
+fn start_advertiser(
+    loaded: &LoadedConfig,
+    server_id: ServerId,
+    fingerprint: CertificateFingerprint,
+    local_addr: std::net::SocketAddr,
+) -> Option<Arc<Advertiser>> {
+    if !loaded.config.discovery.enabled {
         tracing::info!("mDNS discovery is disabled in configuration");
-        None
+        return None;
+    }
+    let security = &loaded.config.security;
+    let txt = DiscoveryTxt {
+        server_id,
+        name: loaded.config.identity.name.clone(),
+        protocol_version: PROTOCOL_VERSION,
+        protocol: TransportProtocol::Quic,
+        fingerprint,
+        pairing: security.pairing,
+        platform: ServerPlatform::current(),
     };
+    let options = DiscoveryOptions::new(
+        loaded.config.discovery.host_ttl_secs,
+        loaded.config.discovery.other_ttl_secs,
+    );
+    match Advertiser::start(txt, local_addr.port(), options) {
+        Ok(advertiser) => {
+            tracing::info!(fullname = %advertiser.fullname(), "mDNS service advertised");
+            Some(Arc::new(advertiser))
+        }
+        Err(error) => {
+            tracing::error!(
+                %error,
+                "mDNS advertisement failed; continuing without discovery (clients can still connect by address)"
+            );
+            None
+        }
+    }
+}
 
+fn log_preflight_warnings(loaded: &LoadedConfig) {
     for warning in loaded.preflight_warnings() {
         tracing::warn!(%warning, "script preflight warning (re-checked before each run)");
     }
+}
 
-    if !gui {
-        let current_pin = pairing.current_pin(Instant::now()).await;
-        print_startup_banner(
-            &loaded,
-            &data_dir,
-            server_id,
-            fingerprint,
-            local_addr,
-            advertiser.as_deref(),
-            &input_health,
-            current_pin.as_ref(),
-            &shared_profile_state,
-        );
+/// Spawn the PIN rotation task. Fixed PINs never rotate, so no maintenance
+/// task is needed for them.
+fn spawn_pin_maintenance(
+    shutdown: &CancellationToken,
+    pairing: &Arc<PairingManager>,
+    gui: bool,
+    fixed_pin: bool,
+) -> Option<JoinHandle<()>> {
+    if fixed_pin {
+        return None;
     }
-
-    // PIN rotation: a periodic tick prints the new PIN when the old one expires.
-    // Fixed PINs never rotate, so no maintenance task is needed for them.
-    let maintenance = if loaded.config.security.pairing_pin.is_some() {
-        None
-    } else {
-        let pairing = Arc::clone(&pairing);
-        let token = shutdown.clone();
-        Some(tokio::spawn(async move {
-            let mut interval = tokio::time::interval(PIN_TICK_INTERVAL);
-            interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-            loop {
-                tokio::select! {
-                    biased;
-                    () = token.cancelled() => break,
-                    _ = interval.tick() => {
-                        if let Some(pin) = pairing.tick(Instant::now()).await && !gui {
-                            println!();
-                            println!("  The pairing PIN expired; a new PIN is shown below.");
-                            announce_pin(&pin);
-                        }
+    let pairing = Arc::clone(pairing);
+    let token = shutdown.clone();
+    Some(tokio::spawn(async move {
+        let mut interval = tokio::time::interval(PIN_TICK_INTERVAL);
+        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        loop {
+            tokio::select! {
+                biased;
+                () = token.cancelled() => break,
+                _ = interval.tick() => {
+                    if let Some(pin) = pairing.tick(Instant::now()).await && !gui {
+                        println!();
+                        println!("  The pairing PIN expired; a new PIN is shown below.");
+                        announce_pin(&pin);
                     }
                 }
             }
-        }))
-    };
+        }
+    }))
+}
+
+/// Inputs for the console startup banner.
+struct StartupBanner<'a> {
+    loaded: &'a LoadedConfig,
+    data_dir: &'a Path,
+    server_id: ServerId,
+    fingerprint: CertificateFingerprint,
+    local_addr: std::net::SocketAddr,
+    advertiser: Option<&'a Advertiser>,
+    input_health: &'a InputHealth,
+    profiles: &'a ProfilesState,
+}
+
+/// Print the console startup banner (headless presentation only).
+async fn announce_startup(banner: StartupBanner<'_>, pairing: &PairingManager) {
+    let current_pin = pairing.current_pin(Instant::now()).await;
+    print_startup_banner(
+        banner.loaded,
+        banner.data_dir,
+        banner.server_id,
+        banner.fingerprint,
+        banner.local_addr,
+        banner.advertiser,
+        banner.input_health,
+        current_pin.as_ref(),
+        banner.profiles,
+    );
+}
+
+/// Spawn the accept loop with the configured connection limit.
+fn spawn_accept_task(
+    endpoint: &Arc<ServerEndpoint>,
+    session_ctx: &Arc<SessionContext>,
+    max_connections: usize,
+    sessions: &TaskTracker,
+    shutdown: &CancellationToken,
+) -> JoinHandle<()> {
+    let permits = Arc::new(Semaphore::new(max_connections));
+    let endpoint = Arc::clone(endpoint);
+    let ctx = Arc::clone(session_ctx);
+    let tracker = sessions.clone();
+    let token = shutdown.clone();
+    tokio::spawn(async move {
+        accept_loop(endpoint, ctx, permits, tracker, token).await;
+    })
+}
+
+/// `serve` with a choice of presentation (headless console or native GUI
+/// hosting).
+///
+/// In [`Presentation::Gui`] the runtime suppresses the stdout startup banner
+/// and console PIN announcements. Interactive pairing approval is delivered as
+/// [`ApprovalPrompt`]s through [`RunningServer::take_approval_prompts`]; the
+/// GUI must keep the runtime alive and call [`RunningServer::shutdown`] on exit.
+pub async fn serve_with_options(
+    loaded: LoadedConfig,
+    data_dir: PathBuf,
+    shutdown: CancellationToken,
+    options: ServeOptions,
+) -> Result<RunningServer, AppError> {
+    let gui = options.presentation == Presentation::Gui;
+    let StartupIdentity {
+        server_id,
+        tls: transport_identity,
+        fingerprint,
+    } = load_startup_identity(&data_dir)?;
+    let stores = load_server_stores(&loaded, &data_dir, gui)?;
+    let (macro_executor, input_worker, input_health) = spawn_input_worker().await;
+    let (deck, engine, engine_handle) =
+        build_engine(&loaded, &stores.shared_profiles, &data_dir, macro_executor)?;
+    let server_info = build_server_info(server_id, &loaded);
+    let (endpoint, local_addr) = bind_endpoint(&loaded, &transport_identity)?;
+    let advertiser = start_advertiser(&loaded, server_id, fingerprint, local_addr);
+    log_preflight_warnings(&loaded);
+
+    if !gui {
+        let profiles = stores.shared_profiles.state();
+        let banner = StartupBanner {
+            loaded: &loaded, data_dir: &data_dir, server_id, fingerprint, local_addr,
+            advertiser: advertiser.as_deref(), input_health: &input_health, profiles: &profiles,
+        };
+        announce_startup(banner, &stores.pairing).await;
+    }
+
+    let ServerStores {
+        paired,
+        shared_profiles,
+        access,
+        pairing,
+        approver,
+        approval_prompts,
+    } = stores;
+    let security = &loaded.config.security;
+    let pin_ttl = Duration::from_secs(security.pairing_pin_ttl_secs);
+    let approval_timeout = Duration::from_secs(security.pairing_approval_timeout_secs);
+    let maintenance = spawn_pin_maintenance(
+        &shutdown,
+        &pairing,
+        gui,
+        security.pairing_pin.is_some(),
+    );
 
     let identity = Arc::new(ServerIdentity::new(
         server_info,
@@ -957,17 +1143,14 @@ pub async fn serve_with_options(
         let _ = crate::apps::installed_applications_async().await;
     });
 
-    let permits = Arc::new(Semaphore::new(network.max_connections));
     let sessions = TaskTracker::new();
-    let accept_task = {
-        let endpoint = Arc::clone(&endpoint);
-        let ctx = Arc::clone(&session_ctx);
-        let tracker = sessions.clone();
-        let token = shutdown.clone();
-        tokio::spawn(async move {
-            accept_loop(endpoint, ctx, permits, tracker, token).await;
-        })
-    };
+    let accept_task = spawn_accept_task(
+        &endpoint,
+        &session_ctx,
+        loaded.config.network.max_connections,
+        &sessions,
+        &shutdown,
+    );
 
     Ok(RunningServer {
         endpoint,
@@ -1054,7 +1237,7 @@ async fn accept_loop(
 
 /// Print the human-facing startup banner (console only; no secrets other than
 /// the PIN, which is printed separately by [`announce_pin`]).
-#[allow(clippy::too_many_arguments)] // one cohesive banner for the operator
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)] // one cohesive banner for the operator
 fn print_startup_banner(
     loaded: &LoadedConfig,
     data_dir: &Path,
@@ -1177,7 +1360,9 @@ fn print_startup_banner(
     }
     println!("  Press Ctrl-C to stop the server.");
     println!();
-    let _ = std::io::stdout().flush();
+    if let Err(error) = std::io::stdout().flush() {
+        tracing::warn!(%error, "could not flush stdout after printing the startup banner");
+    }
 }
 
 async fn wait_for_shutdown_signal() {
@@ -1191,14 +1376,19 @@ async fn wait_for_shutdown_signal() {
                     _ = terminate.recv() => {}
                 }
             }
-            Err(_) => {
-                let _ = tokio::signal::ctrl_c().await;
+            Err(error) => {
+                tracing::warn!(%error, "could not install SIGTERM handler; waiting for Ctrl-C only");
+                if let Err(error) = tokio::signal::ctrl_c().await {
+                    tracing::warn!(%error, "Ctrl-C handler failed");
+                }
             }
         }
     }
     #[cfg(not(unix))]
     {
-        let _ = tokio::signal::ctrl_c().await;
+        if let Err(error) = tokio::signal::ctrl_c().await {
+            tracing::warn!(%error, "Ctrl-C handler failed");
+        }
     }
 }
 

@@ -26,6 +26,7 @@ streamdeck-transport = { workspace = true, features = ["server"] }
 streamdeck-input.workspace = true
 streamdeck-script.workspace = true
 streamdeck-engine.workspace = true
+streamdeck-update.workspace = true
 
 anyhow.workspace = true
 argon2 = "0.5.3"

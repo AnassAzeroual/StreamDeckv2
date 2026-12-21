@@ -32,6 +32,7 @@ pub struct UserSession {
 ///
 /// The output format is whitespace-aligned; session names may carry a leading
 /// `>` for the current console and RDP listeners have no user (skipped).
+#[must_use]
 pub fn parse_qwinsta(text: &str) -> Vec<UserSession> {
     let mut out = Vec::new();
     for line in text.lines() {
@@ -127,11 +128,12 @@ fn accounts_from_sessions(sessions: &[UserSession]) -> Vec<UserAccountDescriptor
             break;
         }
     }
-    accounts.sort_by(|left, right| left.name.to_lowercase().cmp(&right.name.to_lowercase()));
+    accounts.sort_by_key(|account| account.name.to_lowercase());
     accounts
 }
 
 /// Accounts with a signed-in Windows session (Windows + helper only).
+#[must_use]
 pub fn user_accounts() -> Vec<UserAccountDescriptor> {
     #[cfg(windows)]
     {

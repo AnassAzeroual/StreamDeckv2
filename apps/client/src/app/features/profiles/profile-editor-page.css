@@ -569,7 +569,6 @@
   font-size: 0.84rem;
   font-weight: 600;
   line-height: 1.22;
-  overflow-wrap: anywhere;
 }
 
 .action-card {
@@ -666,7 +665,6 @@
 .user-account-name {
   font-size: 0.9rem;
   font-weight: 700;
-  overflow-wrap: anywhere;
 }
 
 .user-account-status {

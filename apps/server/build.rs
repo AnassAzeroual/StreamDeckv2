@@ -1,3 +1,6 @@
+// A failed resource embed must abort the build with a clear message.
+#![allow(clippy::expect_used)]
+
 fn main() {
     println!("cargo:rerun-if-changed=assets/server.rc");
     println!("cargo:rerun-if-changed=assets/server-icon.ico");

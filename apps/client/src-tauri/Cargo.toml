@@ -26,6 +26,7 @@ custom-protocol = ["tauri/custom-protocol"]
 [dependencies]
 streamdeck-client-core.workspace = true
 streamdeck-protocol.workspace = true
+streamdeck-update.workspace = true
 
 tauri.workspace = true
 tauri-plugin-dialog.workspace = true

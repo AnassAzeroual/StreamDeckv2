@@ -20,7 +20,6 @@ import type {
   ApplicationDto,
   CatalogDto_Serialize as Catalog,
   CustomActionDto_Serialize as CustomAction,
-  FeedbackModeDto,
   ProfileDto_Serialize as ProfileDto,
   ProfileKeyDto_Serialize as ProfileKey,
   SystemActionDto,
@@ -39,9 +38,7 @@ import { ToastService } from '../../core/ui/toast';
 import { ICON_LABELS, ICON_NAMES } from '../../core/ui/icons';
 import { ActionBuilder } from './action-builder';
 import {
-  COLOR_SWATCHES,
   CREATE_GROUPS,
-  PRESETS,
   createApplicationTemplate,
   createSystemActionTemplate,
   createTemplate,
@@ -50,63 +47,64 @@ import {
   emptyKey,
   type CreateKind,
 } from './action-model';
-
-interface ResolvedAction {
-  readonly id: string;
-  readonly name: string;
-  readonly description: string | null;
-  readonly icon: string;
-  readonly color: string | null;
-  readonly feedback: FeedbackModeDto;
-  readonly enabled: boolean;
-}
-
-interface EditorCellView {
-  readonly slot: number;
-  readonly reserved: boolean;
-  readonly isHome: boolean;
-  readonly key: ProfileKey | null;
-  readonly label: string;
-  readonly icon: string;
-  readonly color: string | null;
-  readonly unavailable: boolean;
-  readonly classes: string;
-  readonly aria: string;
-}
-
-interface AppChoiceView {
-  readonly application: ApplicationDto;
-  readonly trackKey: string;
-  readonly initials: string;
-  readonly hue: number;
-  readonly title: string;
-  /** Extracted app icon data URL, or null to show the monogram fallback. */
-  readonly icon: string | null;
-}
-
-const DELETE_CONFIRM = 'delete-action';
-
-function applicationInitials(name: string): string {
-  const words = name.trim().split(/[\s\-_./|]+/).filter(Boolean);
-  if (words.length === 0) return '?';
-  if (words.length === 1) return Array.from(words[0] ?? '').slice(0, 2).join('').toUpperCase();
-  const first = Array.from(words[0] ?? '')[0] ?? '';
-  const second = Array.from(words[1] ?? '')[0] ?? '';
-  return (first + second).toUpperCase();
-}
-
-function applicationHue(value: string): number {
-  let hash = 0;
-  for (const char of value) {
-    hash = (hash * 31 + (char.codePointAt(0) ?? 0)) >>> 0;
-  }
-  return hash % 360;
-}
+import {
+  MAX_GRID,
+  MIN_GRID,
+  PROFILE_NAME_MAX,
+  PROFILE_PRESETS,
+  presetMatches,
+} from './profile-utils';
+import { DeleteActionConfirm } from './delete-action-confirm';
+import { DiscardChangesConfirm } from './discard-changes-confirm';
+import { KeyColorPicker } from './key-color-picker';
+import {
+  IDLE_DRAG,
+  cancelPointerDrag,
+  endPointerDrag,
+  movePointerDrag,
+  startPointerDrag,
+  type DragState,
+} from './profile-editor-drag';
+import {
+  DELETE_CONFIRM,
+  buildCustomActionMap,
+  buildEditorCells,
+  buildResolvedActionMap,
+  buildVisibleApplications,
+  clearLabelsForAction,
+  displayProfileForEditor,
+  folderProfileId,
+  folderProfileReferenced,
+  folderProfileToCreate,
+  initialEditorSlot,
+  keyMapFor,
+  parseCollapsedSections,
+  planLayoutChange,
+  resolveEditorSlot,
+  selectDirtyActionsToSave,
+  serializeCollapsedSections,
+  serverActionsFor,
+  sortedCustomActions,
+  storedProfileForSave,
+  toggleCollapsedSection,
+  type AppChoiceView,
+  type EditorCellView,
+  type ResolvedAction,
+} from './profile-editor-view';
 
 @Component({
   selector: 'app-profile-editor-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PageFrame, ActionBuilder, Banner, Icon, Spinner],
+  imports: [
+    PageFrame,
+    ActionBuilder,
+    Banner,
+    Icon,
+    Spinner,
+    DeleteActionConfirm,
+    DiscardChangesConfirm,
+    KeyColorPicker,
+  ],
   templateUrl: './profile-editor-page.html',
   styleUrl: './profile-editor-page.css',
 })
@@ -129,8 +127,10 @@ export class ProfileEditorPage {
 
   protected readonly iconNames = ICON_NAMES;
   protected readonly iconLabels = ICON_LABELS;
-  protected readonly colorSwatches = COLOR_SWATCHES;
-  protected readonly presets = PRESETS;
+  protected readonly presets = PROFILE_PRESETS;
+  protected readonly minGrid = MIN_GRID;
+  protected readonly maxGrid = MAX_GRID;
+  protected readonly nameMax = PROFILE_NAME_MAX;
   protected readonly createGroups = CREATE_GROUPS;
 
   protected readonly draft = signal<ProfileDto | null>(null);
@@ -151,28 +151,13 @@ export class ProfileEditorPage {
   private readonly collapsedStorageKey = 'streamdeck.keyChooser.collapsedSections';
 
   /** Installed apps filtered by the chooser search, with monogram + tone data. */
-  protected readonly visibleApplications = computed<AppChoiceView[]>(() => {
-    const query = this.appSearch().trim().toLowerCase();
-    return this.applications()
-      .filter((application) => {
-        if (!query) return true;
-        const haystack =
-          `${application.name} ${application.path} ${application.args.join(' ')}`.toLowerCase();
-        return haystack.includes(query);
-      })
-      .map((application, index) => ({
-        application,
-        trackKey: `${application.path}|${application.args.join('|')}|${index}`,
-        initials: applicationInitials(application.name),
-        hue: applicationHue(
-          `${application.name}|${application.path}|${application.args.join(' ')}`,
-        ),
-        title: [application.name, application.path, ...application.args]
-          .filter(Boolean)
-          .join(' — '),
-        icon: this.store.applicationIcons().get(applicationIconKey(application)) ?? null,
-      }));
-  });
+  protected readonly visibleApplications = computed<AppChoiceView[]>(() =>
+    buildVisibleApplications(
+      this.applications(),
+      this.appSearch(),
+      (application) => this.store.applicationIcons().get(applicationIconKey(application)) ?? null,
+    ),
+  );
 
   protected readonly catalog = computed<Catalog | null>(
     () => this.store.snapshot()?.catalog ?? null,
@@ -196,45 +181,13 @@ export class ProfileEditorPage {
     this.isFolderPage() ? 1 + (this.folderDepth() > 1 ? 1 : 0) : 0,
   );
 
-  protected readonly customActionById = computed(() => {
-    const map = new Map<string, CustomAction>();
-    for (const action of this.store.customActions()) {
-      map.set(action.id, action);
-    }
-    for (const action of Object.values(this.draftActions())) {
-      map.set(action.id, action);
-    }
-    return map;
-  });
+  protected readonly customActionById = computed(() =>
+    buildCustomActionMap(this.store.customActions(), this.draftActions()),
+  );
 
-  protected readonly actionById = computed(() => {
-    const map = new Map<string, ResolvedAction>();
-    for (const action of this.catalog()?.actions ?? []) {
-      map.set(action.id, {
-        id: action.id,
-        name: action.name,
-        description: action.description ?? null,
-        icon: action.icon,
-        color: action.color ?? null,
-        feedback: action.feedback,
-        enabled: action.enabled,
-      });
-    }
-    // Draft/custom action definitions override catalog descriptors so the grid
-    // and inspector preview unsaved renames/icons immediately.
-    for (const action of this.customActionById().values()) {
-      map.set(action.id, {
-        id: action.id,
-        name: action.name,
-        description: action.description,
-        icon: action.icon,
-        color: action.color,
-        feedback: action.feedback,
-        enabled: true,
-      });
-    }
-    return map;
-  });
+  protected readonly actionById = computed(() =>
+    buildResolvedActionMap(this.catalog()?.actions ?? [], this.customActionById()),
+  );
 
   protected readonly selectedCustomAction = computed(() => {
     const key = this.selectedKey();
@@ -242,16 +195,10 @@ export class ProfileEditorPage {
   });
 
   protected readonly serverActions = computed(() =>
-    (this.catalog()?.actions ?? []).filter(
-      (action) => !this.customActionById().has(action.id),
-    ),
+    serverActionsFor(this.catalog()?.actions ?? [], this.customActionById()),
   );
 
-  protected readonly customList = computed(() =>
-    [...this.customActionById().values()].sort((left, right) =>
-      left.name.localeCompare(right.name),
-    ),
-  );
+  protected readonly customList = computed(() => sortedCustomActions(this.customActionById()));
 
   protected iconLabel(name: string | null | undefined): string {
     if (!name) return '';
@@ -262,17 +209,9 @@ export class ProfileEditorPage {
   protected readonly rows = computed(() => this.draft()?.layout.rows ?? 0);
   protected readonly total = computed(() => this.columns() * this.rows());
 
-  protected readonly keyMap = computed(() => {
-    const map = new Map<number, ProfileKey>();
-    for (const key of this.draft()?.keys ?? []) {
-      map.set(key.slot, key);
-    }
-    return map;
-  });
+  protected readonly keyMap = computed(() => keyMapFor(this.draft()?.keys));
 
-  protected readonly selectedKey = computed(
-    () => this.keyMap().get(this.selectedSlot()) ?? null,
-  );
+  protected readonly selectedKey = computed(() => this.keyMap().get(this.selectedSlot()) ?? null);
 
   protected readonly selectedAction = computed<ResolvedAction | null>(() => {
     const key = this.selectedKey();
@@ -306,11 +245,7 @@ export class ProfileEditorPage {
     const raw = this.focusSlotRaw() ?? this.selectedSlot();
     const slots = this.total();
     if (slots <= 0) return 0;
-    const wanted = Math.max(0, Math.min(slots - 1, raw));
-    if (this.isFolderPage() && wanted < this.reservedSlots()) {
-      return this.reservedSlots() < slots ? this.reservedSlots() : 0;
-    }
-    return wanted;
+    return resolveEditorSlot(raw, slots, this.isFolderPage(), this.reservedSlots());
   });
 
   protected readonly focusKey = computed(
@@ -331,9 +266,7 @@ export class ProfileEditorPage {
     this.mode() !== 'chooser' && this.focusKey() ? 'edit' : 'chooser',
   );
 
-  protected readonly deleteConfirmOpen = computed(
-    () => this.confirm() === DELETE_CONFIRM,
-  );
+  protected readonly deleteConfirmOpen = computed(() => this.confirm() === DELETE_CONFIRM);
 
   protected readonly pendingDeleteAction = computed(() => {
     const id = this.actionId();
@@ -342,81 +275,25 @@ export class ProfileEditorPage {
 
   protected readonly grid = viewChild<ElementRef<HTMLDivElement>>('editorGrid');
 
-  protected readonly cells = computed<readonly EditorCellView[]>(() => {
-    const profile = this.draft();
-    if (!profile) return [];
-    const columns = profile.layout.columns;
-    const rows = profile.layout.rows;
-    const total = columns * rows;
-    const keyMap = this.keyMap();
-    const actionById = this.actionById();
-    const catalog = this.catalog();
-    const reserved = this.reservedSlots();
-    const depth = this.folderDepth();
-    const selected = this.selectedSlot();
-    const drag = this.drag();
-    return Array.from({ length: total }, (_, slot) => {
-      if (this.isFolderPage() && slot < reserved) {
-        const isHome = slot === 1 && depth > 1;
-        return {
-          slot,
-          reserved: true,
-          isHome,
-          key: null,
-          label: isHome ? 'Home' : 'Back',
-          icon: isHome ? 'home' : 'arrow-left',
-          color: null,
-          unavailable: false,
-          classes: `editor-cell ${isHome ? 'editor-cell-home' : 'editor-cell-back'}`,
-          aria: `Slot ${slot + 1}: ${isHome ? 'Home' : 'Back'} (fixed in folder pages)`,
-        };
-      }
-      const key = keyMap.get(slot) ?? null;
-      const action = key?.actionId ? actionById.get(key.actionId) : undefined;
-      const label =
-        key?.label ?? action?.name ?? (key?.actionId ? key.actionId : 'Empty');
-      const icon = key?.icon ?? action?.icon ?? 'plus';
-      const color = key?.color ?? action?.color ?? null;
-      const unavailable = Boolean(key?.actionId && catalog && !action);
-      const isSelected = selected === slot;
-      const isDragging = drag?.from === slot;
-      const isDropTarget = drag !== null && drag.over === slot && drag.from !== slot;
-      const classes = [
-        'editor-cell',
-        key ? 'editor-cell-bound editor-cell-draggable' : 'editor-cell-empty',
-        unavailable ? 'editor-cell-unavailable' : '',
-        isSelected ? 'selected' : '',
-        isDragging ? 'editor-cell-dragging' : '',
-        isDropTarget ? 'editor-cell-drop-target' : '',
-      ]
-        .filter(Boolean)
-        .join(' ');
-      return {
-        slot,
-        reserved: false,
-        isHome: false,
-        key,
-        label,
-        icon,
-        color,
-        unavailable,
-        classes,
-        aria: `Slot ${slot + 1}: ${key ? label : 'empty'}`,
-      };
-    });
-  });
+  protected readonly cells = computed<readonly EditorCellView[]>(() =>
+    buildEditorCells({
+      profile: this.draft(),
+      folderPage: this.isFolderPage(),
+      folderDepth: this.folderDepth(),
+      reservedSlots: this.reservedSlots(),
+      selectedSlot: this.selectedSlot(),
+      drag: this.drag(),
+      keyMap: this.keyMap(),
+      actionById: this.actionById(),
+      hasCatalog: Boolean(this.catalog()),
+    }),
+  );
 
-  private dragSession: {
-    from: number;
-    pointerId: number;
-    startX: number;
-    startY: number;
-    active: boolean;
-  } | null = null;
-  private suppressClick = false;
-  private allowLeave = false;
-  /** True when a dirty popstate (hardware/browser back) was blocked by the guard. */
-  private blockedByGuard = false;
+  private dragState: DragState = IDLE_DRAG;
+  /** Swallow the click synthesized right after a completed drag. */
+  private clickGate: 'open' | 'swallow-next' = 'open';
+  /** Dirty-guard navigation state (`blocked-by-guard` records a canceled popstate). */
+  private leaveState: 'editing' | 'allow-leave' | 'blocked-by-guard' = 'editing';
   private loadedProfileId: string | null = null;
 
   constructor() {
@@ -436,10 +313,7 @@ export class ProfileEditorPage {
       if (raw === null) return;
       const slots = this.total();
       if (slots <= 0) return;
-      let wanted = Math.max(0, Math.min(slots - 1, raw));
-      if (this.isFolderPage() && wanted < this.reservedSlots()) {
-        wanted = this.reservedSlots() < slots ? this.reservedSlots() : 0;
-      }
+      const wanted = resolveEditorSlot(raw, slots, this.isFolderPage(), this.reservedSlots());
       if (wanted !== this.selectedSlot()) this.selectedSlot.set(wanted);
     });
 
@@ -464,34 +338,19 @@ export class ProfileEditorPage {
     try {
       const loaded = await this.api.getProfile(id);
       if (id !== this.profileId()) return;
-      const slots = loaded.layout.columns * loaded.layout.rows;
-      const bound = loaded.keys.filter((key) => key.actionId !== null);
+      const folderPage = this.isFolderPage();
       const reserved = this.reservedSlots();
-      const display: ProfileDto = this.isFolderPage()
-        ? {
-            ...loaded,
-            keys: bound
-              .map((key) => ({ ...key, slot: key.slot + reserved }))
-              .filter((key) => key.slot < slots),
-          }
-        : { ...loaded, keys: bound };
+      const display = displayProfileForEditor(loaded, folderPage, reserved);
       this.draft.set(display);
-      const first = [...display.keys].sort((a, b) => a.slot - b.slot)[0];
-      const focus = this.focusSlotRaw();
-      if (focus !== null) {
-        const wanted = Math.max(0, Math.min(slots - 1, focus));
-        this.selectedSlot.set(
-          this.isFolderPage() && wanted < reserved
-            ? reserved < slots
-              ? reserved
-              : 0
-            : wanted,
-        );
-      } else {
-        this.selectedSlot.set(
-          first ? first.slot : this.isFolderPage() ? (reserved < slots ? reserved : 0) : 0,
-        );
-      }
+      this.selectedSlot.set(
+        initialEditorSlot({
+          focusSlot: this.focusSlotRaw(),
+          keys: display.keys,
+          total: display.layout.columns * display.layout.rows,
+          folderPage,
+          reservedSlots: reserved,
+        }),
+      );
     } catch (error) {
       if (id === this.profileId()) {
         this.loadError.set(errorMessage(error));
@@ -514,14 +373,7 @@ export class ProfileEditorPage {
   }
 
   private toStoredProfile(next: ProfileDto): ProfileDto {
-    if (!this.isFolderPage()) return next;
-    const reserved = this.reservedSlots();
-    return {
-      ...next,
-      keys: next.keys
-        .filter((key) => key.slot >= reserved)
-        .map((key) => ({ ...key, slot: key.slot - reserved })),
-    };
+    return storedProfileForSave(next, this.isFolderPage(), this.reservedSlots());
   }
 
   private putKey(slot: number, key: ProfileKey | null): void {
@@ -731,12 +583,7 @@ export class ProfileEditorPage {
 
   protected toggleSection(sectionId: string): void {
     this.collapsedSections.update((current) => {
-      const next = new Set(current);
-      if (next.has(sectionId)) {
-        next.delete(sectionId);
-      } else {
-        next.add(sectionId);
-      }
+      const next = toggleCollapsedSection(current, sectionId);
       this.persistCollapsedSections(next);
       return next;
     });
@@ -744,21 +591,16 @@ export class ProfileEditorPage {
 
   private loadCollapsedSections(): ReadonlySet<string> {
     try {
-      const raw = localStorage.getItem(this.collapsedStorageKey);
-      if (!raw) return new Set();
-      const parsed: unknown = JSON.parse(raw);
-      if (Array.isArray(parsed)) {
-        return new Set(parsed.filter((value): value is string => typeof value === 'string'));
-      }
+      return parseCollapsedSections(localStorage.getItem(this.collapsedStorageKey));
     } catch {
       // Private mode / storage unavailable: start with all categories open.
+      return new Set();
     }
-    return new Set();
   }
 
   private persistCollapsedSections(sections: ReadonlySet<string>): void {
     try {
-      localStorage.setItem(this.collapsedStorageKey, JSON.stringify([...sections]));
+      localStorage.setItem(this.collapsedStorageKey, serializeCollapsedSections(sections));
     } catch {
       // Storage may be unavailable; collapse state is a convenience only.
     }
@@ -785,58 +627,37 @@ export class ProfileEditorPage {
   }
 
   private clearLabelsFor(actionId: string): void {
-    this.draft.update((current) =>
-      current
-        ? {
-            ...current,
-            keys: current.keys.map((key) =>
-              key.actionId === actionId ? { ...key, label: null } : key,
-            ),
-          }
-        : current,
-    );
+    this.draft.update((current) => (current ? clearLabelsForAction(current, actionId) : current));
   }
 
   // --- Layout ---------------------------------------------------------------
 
   protected applyLayout(nextColumns: number, nextRows: number): void {
-    const safeColumns = Math.min(8, Math.max(1, Math.floor(nextColumns) || 1));
-    const safeRows = Math.min(8, Math.max(1, Math.floor(nextRows) || 1));
-    if (safeColumns * safeRows > 64) {
-      this.error.set('A profile can hold at most 64 keys.');
+    const plan = planLayoutChange({
+      keys: this.draft()?.keys ?? [],
+      nextColumns,
+      nextRows,
+      selectedSlot: this.selectedSlot(),
+      folderPage: this.isFolderPage(),
+      reservedSlots: this.reservedSlots(),
+    });
+    if (!plan.ok) {
+      this.error.set(plan.error);
       return;
     }
-    const slots = safeColumns * safeRows;
     const current = this.draft();
     if (!current) return;
-    const before = current.keys.length;
-    const keys = current.keys.filter((key) => key.slot < slots);
     this.updateDraft({
-      layout: { columns: safeColumns, rows: safeRows },
-      keys,
+      layout: { columns: plan.columns, rows: plan.rows },
+      keys: plan.keys,
     });
-    const removed = before - keys.length;
-    this.note.set(
-      removed > 0
-        ? `Layout shrunk: ${removed} binding${removed === 1 ? '' : 's'} outside the new grid were removed.`
-        : null,
-    );
-    if (
-      this.selectedSlot() >= slots ||
-      (this.isFolderPage() && this.selectedSlot() < this.reservedSlots())
-    ) {
-      this.selectedSlot.set(
-        this.isFolderPage()
-          ? this.reservedSlots() < slots
-            ? this.reservedSlots()
-            : 0
-          : 0,
-      );
-    }
+    this.error.set(null);
+    this.note.set(plan.note);
+    this.selectedSlot.set(plan.selectedSlot);
   }
 
   protected presetSelected(columns: number, rows: number): boolean {
-    return this.columns() === columns && this.rows() === rows;
+    return presetMatches(this.columns(), this.rows(), columns, rows);
   }
 
   protected onColumnsInput(event: Event): void {
@@ -892,13 +713,7 @@ export class ProfileEditorPage {
     if (this.isFolderPage() && slot < this.reservedSlots()) return;
     if (!this.keyMap().has(slot)) return;
     if (event.pointerType === 'mouse' && event.button !== 0) return;
-    this.dragSession = {
-      from: slot,
-      pointerId: event.pointerId,
-      startX: event.clientX,
-      startY: event.clientY,
-      active: false,
-    };
+    this.dragState = startPointerDrag(slot, event);
     try {
       (event.currentTarget as HTMLElement | null)?.setPointerCapture(event.pointerId);
     } catch {
@@ -908,57 +723,47 @@ export class ProfileEditorPage {
   }
 
   protected onCellPointerMove(event: PointerEvent): void {
-    const state = this.dragSession;
-    if (!state || state.pointerId !== event.pointerId) return;
-    const distance = Math.hypot(event.clientX - state.startX, event.clientY - state.startY);
-    if (!state.active && distance > 6) {
-      state.active = true;
-      this.drag.set({ from: state.from, over: state.from });
-    }
-    if (!state.active) return;
+    const outcome = movePointerDrag(this.dragState, event, (x, y) => this.slotAtPoint(x, y));
+    this.dragState = outcome.state;
+    if (!outcome.dragging || outcome.state.phase !== 'dragging') return;
     event.preventDefault();
-    const over = this.slotAtPoint(event.clientX, event.clientY);
     const current = this.drag();
-    if (!current || current.over !== over) {
-      this.drag.set({ from: state.from, over });
+    if (!current || current.over !== outcome.over) {
+      this.drag.set({ from: outcome.state.from, over: outcome.over });
     }
   }
 
   protected onCellPointerUp(event: PointerEvent): void {
-    const state = this.dragSession;
-    if (!state || state.pointerId !== event.pointerId) return;
-    this.dragSession = null;
+    const outcome = endPointerDrag(this.dragState, event, (x, y) => this.slotAtPoint(x, y));
+    if (!outcome.handled) return;
+    this.dragState = outcome.state;
     try {
       (event.currentTarget as HTMLElement | null)?.releasePointerCapture(event.pointerId);
     } catch {
       // ignore
     }
-    if (state.active) {
-      this.suppressClick = true;
-      setTimeout(() => {
-        this.suppressClick = false;
-      }, 250);
-      const to = this.slotAtPoint(event.clientX, event.clientY);
-      this.drag.set(null);
-      if (to !== null && to !== state.from) {
-        this.moveKey(state.from, to);
-      }
-    } else {
-      this.drag.set(null);
+    this.drag.set(null);
+    if (!outcome.wasDragging) return;
+    this.clickGate = 'swallow-next';
+    setTimeout(() => {
+      this.clickGate = 'open';
+    }, 250);
+    if (outcome.dropped) {
+      this.moveKey(outcome.dropped.from, outcome.dropped.to);
     }
   }
 
   protected onCellPointerCancel(event: PointerEvent): void {
-    const state = this.dragSession;
-    if (state && state.pointerId === event.pointerId) {
-      this.dragSession = null;
+    const next = cancelPointerDrag(this.dragState, event.pointerId);
+    if (next !== this.dragState) {
+      this.dragState = next;
       this.drag.set(null);
     }
   }
 
   protected selectCell(slot: number): void {
-    if (this.suppressClick) {
-      this.suppressClick = false;
+    if (this.clickGate === 'swallow-next') {
+      this.clickGate = 'open';
       return;
     }
     if (this.isFolderPage() && slot < this.reservedSlots()) return;
@@ -984,10 +789,7 @@ export class ProfileEditorPage {
         return;
       }
     }
-    if (
-      this.isFolderPage() &&
-      profile.keys.some((key) => key.slot < this.reservedSlots())
-    ) {
+    if (this.isFolderPage() && profile.keys.some((key) => key.slot < this.reservedSlots())) {
       this.error.set(
         this.folderDepth() > 1
           ? 'Slots 1 and 2 are reserved for the fixed Back and Home keys in nested folders. Use slot 3 or later.'
@@ -998,36 +800,23 @@ export class ProfileEditorPage {
 
     // Save authored actions first (the server compiles them and broadcasts the
     // new catalog), then persist the profile that binds them.
-    const referencedActionIds = new Set(
-      profile.keys
-        .map((key) => key.actionId)
-        .filter((id): id is string => Boolean(id)),
+    const actionsToSave = selectDirtyActionsToSave(
+      this.dirtyActionIds(),
+      this.draftActions(),
+      profile.keys,
     );
-    const actionsToSave = this.dirtyActionIds()
-      .map((id) => this.draftActions()[id])
-      .filter((action): action is CustomAction => Boolean(action))
-      .filter((action) => referencedActionIds.has(action.id));
 
     this.busy.set(true);
     try {
       // Folder actions reference a folder page profile. Create that page first
       // (empty; Back/Home are rendered by clients, never stored), so the server
       // can validate the folder target when compiling the action.
+      const existingProfileIds = new Set(this.profiles().map((entry) => entry.id));
       for (const action of actionsToSave) {
-        const folderStep = action.steps.find((step) => step.type === 'folder');
-        if (!folderStep || folderStep.type !== 'folder') continue;
-        const targetId = folderStep.profileId;
-        if (targetId === profile.id || this.profiles().some((entry) => entry.id === targetId)) {
-          continue;
+        const folderProfile = folderProfileToCreate(action, profile, existingProfileIds);
+        if (folderProfile) {
+          await this.api.saveProfile(folderProfile);
         }
-        const folderProfile: ProfileDto = {
-          id: targetId,
-          name: action.name.trim() || 'Folder',
-          layout: { columns: profile.layout.columns, rows: profile.layout.rows },
-          keys: [],
-          appearance: profile.appearance,
-        };
-        await this.api.saveProfile(folderProfile);
       }
       const storedProfile = this.toStoredProfile(profile);
       for (const action of actionsToSave) {
@@ -1122,22 +911,14 @@ export class ProfileEditorPage {
       this.dirtyActionIds.update((ids) => ids.filter((id) => id !== action.id));
       await this.api.saveProfile(this.toStoredProfile(nextProfile));
 
-      const folderStep = action.steps.find((step) => step.type === 'folder');
-      if (
-        folderStep &&
-        folderStep.type === 'folder' &&
-        folderStep.profileId !== current.id
-      ) {
-        const stillReferenced = [...this.store.customActions(), ...Object.values(drafts)]
-          .filter((entry) => entry.id !== action.id)
-          .some((entry) =>
-            entry.steps.some(
-              (step) => step.type === 'folder' && step.profileId === folderStep.profileId,
-            ),
-          );
-        if (!stillReferenced) {
+      const folderId = folderProfileId(action);
+      if (folderId && folderId !== current.id) {
+        const remaining = [...this.store.customActions(), ...Object.values(drafts)].filter(
+          (entry) => entry.id !== action.id,
+        );
+        if (!folderProfileReferenced(remaining, folderId)) {
           try {
-            await this.api.deleteProfile(folderStep.profileId);
+            await this.api.deleteProfile(folderId);
           } catch {
             // Page may already be gone or be the last profile; the action is
             // still deleted and the page is unreferenced/hidden.
@@ -1219,11 +1000,11 @@ export class ProfileEditorPage {
   protected confirmDiscard(): void {
     this.pendingDiscard.set(false);
     // The CanDeactivate guard must allow the navigation triggered below.
-    this.allowLeave = true;
+    const blockedByGuard = this.leaveState === 'blocked-by-guard';
+    this.leaveState = 'allow-leave';
     // A blocked browser/hardware back already consumed the history pop; using
     // back() again here is unreliable in the WebView, so navigate explicitly.
-    if (this.blockedByGuard) {
-      this.blockedByGuard = false;
+    if (blockedByGuard) {
       this.leaveDeterministically();
     } else if (window.history.length > 1) {
       this.location.back();
@@ -1256,11 +1037,11 @@ export class ProfileEditorPage {
   /** Called by the dirty CanDeactivate guard (including Android hardware back). */
   canDeactivate(): boolean {
     if (this.busy()) return false;
-    if (this.allowLeave) return true;
+    if (this.leaveState === 'allow-leave') return true;
     if (this.dirty()) {
       // Browser/hardware back: Angular cancels this popstate, so remember that
       // confirmDiscard must leave via an explicit route instead of back().
-      this.blockedByGuard = true;
+      this.leaveState = 'blocked-by-guard';
       this.pendingDiscard.set(true);
       return false;
     }
@@ -1270,12 +1051,6 @@ export class ProfileEditorPage {
 
 function valueOf(event: Event): string {
   return (
-    (
-      event.target as
-        | HTMLInputElement
-        | HTMLSelectElement
-        | HTMLTextAreaElement
-        | null
-    )?.value ?? ''
+    (event.target as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement | null)?.value ?? ''
   );
 }

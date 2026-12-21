@@ -9,19 +9,24 @@
 #![allow(unreachable_pub)]
 
 mod app;
+mod capture;
 mod icon;
+mod modals;
+mod pages;
 mod runtime;
 mod settings;
+mod state;
 mod theme;
 mod tray;
 mod update;
+mod widgets;
 
 use std::{path::PathBuf, sync::Arc};
 
 use clap::Parser;
 use streamdeck_server::{data::resolve_data_dir, logging::LogHub, runtime::DEFAULT_CONFIG_PATH};
 
-use crate::app::ServerApp;
+use crate::app::{ServerApp, ServerAppDeps};
 
 /// Native StreamDeck Server control center.
 #[derive(Debug, Parser)]
@@ -30,6 +35,8 @@ use crate::app::ServerApp;
     version,
     about = "StreamDeck Server native desktop app"
 )]
+// CLI switches are independent flags, not a mode enum.
+#[allow(clippy::struct_excessive_bools)]
 struct Args {
     /// Server TOML configuration file (defaults to server.toml next to the exe).
     #[arg(long, value_name = "PATH")]
@@ -85,6 +92,10 @@ fn default_config_path() -> PathBuf {
 }
 
 /// Run the native server app (CLI entry point).
+///
+/// # Errors
+///
+/// Returns an error when the native window or event loop cannot be created.
 pub fn launch() -> eframe::Result {
     let args = Args::parse();
     let config_path = args.config.clone().unwrap_or_else(default_config_path);
@@ -117,8 +128,10 @@ pub fn launch() -> eframe::Result {
     }
     let settings = settings::load(&data_dir);
     let start_hidden = args.minimized || settings.start_minimized;
-    if let Some(dir) = &args.capture_ui {
-        let _ = std::fs::create_dir_all(dir);
+    if let Some(dir) = &args.capture_ui
+        && let Err(error) = std::fs::create_dir_all(dir)
+    {
+        tracing::warn!(%error, path = %dir.display(), "could not create UI capture directory");
     }
 
     // One server app instance per user/session. A second launch exits quietly;
@@ -128,7 +141,14 @@ pub fn launch() -> eframe::Result {
             if !instance.is_single() {
                 // Ask the already-running instance to show its window (it may be
                 // hidden in the tray) and exit this second instance.
-                let _ = std::fs::write(data_dir.join("server_app.show.request"), b"show");
+                if let Err(error) =
+                    std::fs::write(data_dir.join("server_app.show.request"), b"show")
+                {
+                    tracing::warn!(
+                        %error,
+                        "could not signal the running server app to show its window"
+                    );
+                }
                 eprintln!("StreamDeck Server is already running; asking it to show its window.");
                 return Ok(());
             }
@@ -165,16 +185,16 @@ pub fn launch() -> eframe::Result {
         "StreamDeck Server",
         options,
         Box::new(move |cc| {
-            Ok(Box::new(ServerApp::new(
-                cc,
+            let deps = ServerAppDeps {
                 config_path,
                 data_dir,
                 settings,
                 runtime,
-                logs,
+                logs_hub: logs,
                 start_hidden,
-                args.capture_ui.clone(),
-            )))
+                capture_ui: args.capture_ui.clone(),
+            };
+            Ok(Box::new(ServerApp::new(cc, deps)))
         }),
     )
 }

@@ -140,7 +140,7 @@ async fn read_event_raw(events: &mut quinn::RecvStream) -> ServerEvent {
 async fn read_event(events: &mut quinn::RecvStream) -> ServerEvent {
     loop {
         match read_event_raw(events).await {
-            ServerEvent::ActionCountdown { .. } => continue,
+            ServerEvent::ActionCountdown { .. } => {}
             event => return event,
         }
     }
@@ -1142,7 +1142,10 @@ async fn shared_profiles_bootstrap_broadcast_save_activate_import_and_reconnect(
     assert_eq!(saved.revision, 2);
     assert_eq!(saved.profiles[0].keys.len(), 2);
     assert_eq!(
-        saved.profiles[0].keys[0].label.as_ref().map(|l| l.as_str()),
+        saved.profiles[0].keys[0]
+            .label
+            .as_ref()
+            .map(streamdeck_protocol::KeyLabel::as_str),
         Some("Mic")
     );
     for events in [&mut events_a, &mut events_b] {

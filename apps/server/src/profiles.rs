@@ -91,11 +91,24 @@ pub struct SharedProfiles {
 
 impl std::fmt::Debug for SharedProfiles {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let state = self.state();
+        let validator_installed = self
+            .validator
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .is_some();
         f.debug_struct("SharedProfiles")
             .field("path", &self.path)
-            .field("revision", &self.state().revision)
-            .field("profiles", &self.state().profiles.len())
-            .field("custom_actions", &self.state().custom_actions.len())
+            .field(
+                "state",
+                &format_args!(
+                    "revision: {}, profiles: {}, custom_actions: {}",
+                    state.revision,
+                    state.profiles.len(),
+                    state.custom_actions.len()
+                ),
+            )
+            .field("validator", &validator_installed)
             .finish()
     }
 }
@@ -260,7 +273,7 @@ impl SharedProfiles {
     /// first profile becomes active.
     pub fn import(
         &self,
-        bundle: ProfileBundle,
+        bundle: &ProfileBundle,
         mode: ProfileImportMode,
     ) -> Result<ProfileChange, ProfileOpError> {
         let encoded = serde_json::to_vec(&bundle)
@@ -396,14 +409,14 @@ impl SharedProfiles {
     /// Remove one app-authored action. Keys bound to it become unavailable.
     pub fn delete_custom_action(
         &self,
-        action_id: ActionId,
+        action_id: &ActionId,
     ) -> Result<ProfileChange, ProfileOpError> {
         let mut guard = self.lock();
         let mut next = guard.clone();
         let Some(index) = next
             .custom_actions
             .iter()
-            .position(|action| action.id == action_id)
+            .position(|action| action.id == *action_id)
         else {
             return Err(ProfileOpError::Invalid(format!(
                 "custom action {action_id} was not found"
@@ -538,6 +551,9 @@ fn validate_state(state: &ProfilesState) -> Result<(), ProfileOpError> {
     Ok(())
 }
 
+// `impl ToString` by value keeps both call sites (error and String) ergonomic;
+// the body only borrows it to format the message.
+#[allow(clippy::needless_pass_by_value)]
 fn invalid(path: &Path, message: impl ToString) -> DataError {
     DataError::InvalidFile {
         kind: "shared profiles",
@@ -712,7 +728,7 @@ mod tests {
         let new = profile("Control 40");
         let bundle = ProfileBundle::new(vec![replacement.clone(), new.clone()], None);
         let merged = store
-            .import(bundle, ProfileImportMode::Merge)
+            .import(&bundle, ProfileImportMode::Merge)
             .expect("merge");
         assert_eq!(merged.added, 1);
         assert_eq!(merged.replaced, 1);
@@ -732,7 +748,7 @@ mod tests {
         let fresh = profile("Fresh");
         let replaced = store
             .import(
-                ProfileBundle::new(vec![fresh.clone()], None),
+                &ProfileBundle::new(vec![fresh.clone()], None),
                 ProfileImportMode::Replace,
             )
             .expect("replace");
@@ -740,7 +756,7 @@ mod tests {
         assert_eq!(replaced.state.active_profile_id, Some(fresh.id));
         assert!(matches!(
             store.import(
-                ProfileBundle::new(Vec::new(), None),
+                &ProfileBundle::new(Vec::new(), None),
                 ProfileImportMode::Replace
             ),
             Err(ProfileOpError::Invalid(message)) if message.contains("at least one")

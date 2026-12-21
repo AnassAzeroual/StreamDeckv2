@@ -2,19 +2,9 @@
 // create new ones; import/export are dedicated full-page routes. Folder pages
 // are excluded from this list (edited from inside their folder).
 
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  inject,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { Location } from '@angular/common';
-import {
-  NonNullableFormBuilder,
-  ReactiveFormsModule,
-  Validators,
-} from '@angular/forms';
+import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
 import { ClientApi } from '../../core/api/client-api';
@@ -33,7 +23,8 @@ import {
   deleteProfileUrl,
   editProfileUrl,
   isPresetLayout,
-  layoutIsValid,
+  layoutErrorMessage,
+  presetMatches,
   rootProfiles,
 } from './profile-utils';
 
@@ -63,112 +54,120 @@ import {
 
         <div class="manager-columns">
           <div class="manager-column">
-            <h3 class="section-title">
-              <app-icon name="layout-grid" [size]="16" /> Profiles
-            </h3>
+            <h3 class="section-title"><app-icon name="layout-grid" [size]="16" /> Profiles</h3>
             <ul class="profile-list" aria-label="Local profiles">
-          @for (profile of profiles(); track profile.id) {
-            <li class="profile-row" [class.profile-active]="profile.active">
-              <div class="profile-info">
-                <div class="profile-name-row">
-                  <span class="profile-name">{{ profile.name }}</span>
-                  @if (profile.active) {
-                    <span class="chip chip-active">
-                      <app-icon name="check" [size]="12" /> Active
-                    </span>
-                  }
-                </div>
-                <div class="profile-meta">
-                  {{ profile.layout.columns }}×{{ profile.layout.rows }} · {{ profile.keyCount }}
-                  bound {{ profile.keyCount === 1 ? 'key' : 'keys' }}
-                </div>
-              </div>
-              <div class="profile-actions">
-                @if (!profile.active) {
-                  <button
-                    type="button"
-                    class="ghost-button small"
-                    [disabled]="busyId() === profile.id"
-                    (click)="activate(profile)"
-                  >
-                    @if (busyId() === profile.id) {
-                      <app-spinner [size]="13" />
-                    } @else {
-                      Use
+              @for (profile of profiles(); track profile.id) {
+                <li class="profile-row" [class.profile-active]="profile.active">
+                  <div class="profile-info">
+                    <div class="profile-name-row">
+                      <span class="profile-name wrap-anywhere">{{ profile.name }}</span>
+                      @if (profile.active) {
+                        <span class="chip chip-active">
+                          <app-icon name="check" [size]="12" /> Active
+                        </span>
+                      }
+                    </div>
+                    <div class="profile-meta">
+                      {{ profile.layout.columns }}×{{ profile.layout.rows }} ·
+                      {{ profile.keyCount }} bound {{ profile.keyCount === 1 ? 'key' : 'keys' }}
+                    </div>
+                  </div>
+                  <div class="profile-actions">
+                    @if (!profile.active) {
+                      <button
+                        type="button"
+                        class="ghost-button small"
+                        [disabled]="busyId() === profile.id"
+                        (click)="activate(profile)"
+                      >
+                        @if (busyId() === profile.id) {
+                          <app-spinner [size]="13" />
+                        } @else {
+                          Use
+                        }
+                      </button>
                     }
-                  </button>
-                }
-                <button
-                  type="button"
-                  class="ghost-button small"
-                  (click)="edit(profile.id)"
-                  [attr.aria-label]="'Edit ' + profile.name"
-                >
-                  <app-icon name="pencil" [size]="14" /> Edit
-                </button>
-                <button
-                  type="button"
-                  class="ghost-button small danger-text"
-                  (click)="confirmDelete(profile.id)"
-                  [disabled]="profiles().length <= 1"
-                  [attr.aria-label]="'Delete ' + profile.name"
-                  [attr.title]="
-                    profiles().length <= 1 ? 'Keep at least one profile' : 'Delete ' + profile.name
-                  "
-                >
-                  <app-icon name="trash-2" [size]="14" />
-                </button>
-              </div>
-            </li>
-          }
+                    <button
+                      type="button"
+                      class="ghost-button small"
+                      (click)="edit(profile.id)"
+                      [attr.aria-label]="'Edit ' + profile.name"
+                    >
+                      <app-icon name="pencil" [size]="14" /> Edit
+                    </button>
+                    <button
+                      type="button"
+                      class="ghost-button small danger-text"
+                      (click)="confirmDelete(profile.id)"
+                      [disabled]="profiles().length <= 1"
+                      [attr.aria-label]="'Delete ' + profile.name"
+                      [attr.title]="
+                        profiles().length <= 1
+                          ? 'Keep at least one profile'
+                          : 'Delete ' + profile.name
+                      "
+                    >
+                      <app-icon name="trash-2" [size]="14" />
+                    </button>
+                  </div>
+                </li>
+              }
             </ul>
           </div>
 
           <div class="manager-column">
             <h3 class="section-title"><app-icon name="plus" [size]="16" /> New profile</h3>
             <form class="create-profile" [formGroup]="createForm" (submit)="create($event)">
-          <label class="field">
-            <span>Name</span>
-            <input
-              type="text"
-              formControlName="name"
-              [attr.maxlength]="nameMax"
-              placeholder="e.g. Editing 32"
-              autocomplete="off"
-            />
-          </label>
-          <div class="preset-row" role="group" aria-label="Grid preset">
-            @for (preset of presets; track preset.label) {
-              <button
-                type="button"
-                class="preset-button"
-                [class.selected]="isPresetSelected(preset.columns, preset.rows)"
-                [attr.aria-pressed]="isPresetSelected(preset.columns, preset.rows)"
-                (click)="applyPreset(preset.columns, preset.rows)"
-              >
-                {{ preset.label }}
-              </button>
-            }
-          </div>
-          <div class="custom-grid-row">
-            <label class="field narrow">
-              <span>Columns</span>
-              <input
-                type="number"
-                formControlName="columns"
-                [attr.min]="minGrid"
-                [attr.max]="maxGrid"
-              />
-            </label>
-            <span class="times">×</span>
-            <label class="field narrow">
-              <span>Rows</span>
-              <input type="number" formControlName="rows" [attr.min]="minGrid" [attr.max]="maxGrid" />
-            </label>
-            <span class="muted slot-count">
-              {{ totalSlots() }} slots{{ isCustom() ? ' · custom' : '' }}
-            </span>
-          </div>
+              <label class="field">
+                <span>Name</span>
+                <input
+                  type="text"
+                  formControlName="name"
+                  [attr.maxlength]="nameMax"
+                  placeholder="e.g. Editing 32"
+                  autocomplete="off"
+                />
+              </label>
+              <div class="preset-row" role="group" aria-label="Grid preset">
+                @for (preset of presets; track preset.label) {
+                  <button
+                    type="button"
+                    class="preset-button"
+                    [class.selected]="isPresetSelected(preset.columns, preset.rows)"
+                    [attr.aria-pressed]="isPresetSelected(preset.columns, preset.rows)"
+                    (click)="applyPreset(preset.columns, preset.rows)"
+                  >
+                    {{ preset.label }}
+                  </button>
+                }
+              </div>
+              <div class="custom-grid-row">
+                <label class="field narrow">
+                  <span>Columns</span>
+                  <input
+                    type="number"
+                    formControlName="columns"
+                    [attr.min]="minGrid"
+                    [attr.max]="maxGrid"
+                  />
+                </label>
+                <span class="times">×</span>
+                <label class="field narrow">
+                  <span>Rows</span>
+                  <input
+                    type="number"
+                    formControlName="rows"
+                    [attr.min]="minGrid"
+                    [attr.max]="maxGrid"
+                  />
+                </label>
+                <span class="muted slot-count">
+                  {{ totalSlots() }} slots{{ isCustom() ? ' · custom' : '' }}
+                </span>
+              </div>
+              @if (layoutError(); as message) {
+                <p class="form-error" role="alert" data-testid="grid-error">{{ message }}</p>
+              }
               <button
                 type="submit"
                 class="primary-button create-submit"
@@ -258,7 +257,6 @@ import {
 
     .profile-name {
       font-weight: 650;
-      overflow-wrap: anywhere;
     }
 
     .profile-meta {
@@ -353,6 +351,12 @@ import {
       font-size: 0.8rem;
     }
 
+    .form-error {
+      margin: 0;
+      color: #fca5a5;
+      font-size: 0.8rem;
+    }
+
     .create-submit {
       align-self: flex-start;
     }
@@ -416,7 +420,8 @@ export class ProfilesPage {
   protected readonly columns = computed(() => Number(this.formValue().columns) || 0);
   protected readonly rows = computed(() => Number(this.formValue().rows) || 0);
   protected readonly totalSlots = computed(() => this.columns() * this.rows());
-  protected readonly layoutValid = computed(() => layoutIsValid(this.columns(), this.rows()));
+  protected readonly layoutError = computed(() => layoutErrorMessage(this.columns(), this.rows()));
+  protected readonly layoutValid = computed(() => this.layoutError() === null);
   protected readonly isCustom = computed(() => !isPresetLayout(this.columns(), this.rows()));
 
   protected readonly canCreate = computed(
@@ -435,7 +440,7 @@ export class ProfilesPage {
   }
 
   protected isPresetSelected(columns: number, rows: number): boolean {
-    return this.columns() === columns && this.rows() === rows;
+    return presetMatches(this.columns(), this.rows(), columns, rows);
   }
 
   protected applyPreset(columns: number, rows: number): void {

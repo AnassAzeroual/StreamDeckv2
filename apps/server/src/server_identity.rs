@@ -63,7 +63,7 @@ impl ServerIdentity {
     /// generic failure if the blocking task cannot be joined.
     pub async fn rename_async(self: &Arc<Self>, name: DisplayName) -> Result<ServerInfo, String> {
         let identity = Arc::clone(self);
-        match tokio::task::spawn_blocking(move || identity.rename(name)).await {
+        match tokio::task::spawn_blocking(move || identity.rename(&name)).await {
             Ok(result) => result,
             Err(error) => {
                 tracing::error!(%error, "PC rename task failed");
@@ -83,13 +83,13 @@ impl ServerIdentity {
     ///
     /// Returns a bounded, user-presentable message when the config cannot be
     /// read or written. Details are logged server-side.
-    pub fn rename(&self, name: DisplayName) -> Result<ServerInfo, String> {
+    pub fn rename(&self, name: &DisplayName) -> Result<ServerInfo, String> {
         let _guard = self
             .rename_lock
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let current = self.info();
-        if current.name == name {
+        if &current.name == name {
             return Ok(current);
         }
 
@@ -119,9 +119,9 @@ impl ServerIdentity {
         })?;
 
         if let Some(advertiser) = &self.advertiser {
-            let mut txt = advertiser.txt();
-            txt.name = name.clone();
-            match advertiser.update(txt) {
+            let mut properties = advertiser.txt();
+            properties.name = name.clone();
+            match advertiser.update(properties) {
                 Ok(()) => {
                     tracing::info!(
                         fullname = %advertiser.fullname(),

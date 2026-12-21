@@ -91,9 +91,9 @@ impl DeckRuntime {
         config_actions: Vec<ActionDef>,
         config_script_ids: impl IntoIterator<Item = ScriptId>,
         runner_config: RunnerConfig,
-        scripts_dir: PathBuf,
+        scripts_dir: &Path,
     ) -> Result<Self, String> {
-        fs::create_dir_all(&scripts_dir)
+        fs::create_dir_all(scripts_dir)
             .map_err(|error| format!("could not create inline script directory: {error}"))?;
         let scripts_dir = scripts_dir
             .canonicalize()
@@ -202,6 +202,7 @@ impl DeckRuntime {
         })
     }
 
+    #[allow(clippy::too_many_lines)] // one linear pass compiling every custom action/step in source order
     fn compile(&self, state: &ProfilesState) -> Result<CompiledDeck, String> {
         validate_custom_actions(&state.custom_actions)
             .map_err(|error| format!("invalid custom actions: {error}"))?;

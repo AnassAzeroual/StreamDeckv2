@@ -1,7 +1,7 @@
 //! UI-agnostic client core: mDNS server cache, connection supervisor, profile
 //! persistence/import/export, pairing storage, and state projection.
 //!
-//! Keeping this logic in a pure Rust crate makes it testable without a WebView
+//! Keeping this logic in a pure Rust crate makes it testable without a `WebView`
 //! and keeps the Tauri shell thin. The Android client, a future desktop client,
 //! and a CLI can all reuse the same [`ClientCore`].
 //!
@@ -139,10 +139,10 @@ impl ClientCore {
         let store = ClientStore::open(&data_dir, default_name)?;
         let profiles = ProfileStore::open(&data_dir)?;
         // Ensure there is always a resolvable active profile from first launch.
-        if store.preferences().active_profile_id.is_none() {
-            if let Some(first) = profiles.profiles().first() {
-                store.set_active_profile(None, first.id)?;
-            }
+        if store.preferences().active_profile_id.is_none()
+            && let Some(first) = profiles.profiles().first()
+        {
+            store.set_active_profile(None, first.id)?;
         }
         let (event_tx, _) = broadcast::channel(EVENT_CHANNEL_CAPACITY);
         Ok(Self {
@@ -564,15 +564,15 @@ fn resolve_active(
     selected: Option<ServerId>,
 ) -> Option<ProfileId> {
     let exists = |id: ProfileId| profiles.iter().any(|profile| profile.id == id);
-    if let Some(id) = preferences.active_profile_for(selected) {
-        if exists(id) {
-            return Some(id);
-        }
+    if let Some(id) = preferences.active_profile_for(selected)
+        && exists(id)
+    {
+        return Some(id);
     }
-    if let Some(id) = preferences.active_profile_for(None) {
-        if exists(id) {
-            return Some(id);
-        }
+    if let Some(id) = preferences.active_profile_for(None)
+        && exists(id)
+    {
+        return Some(id);
     }
     profiles.first().map(|profile| profile.id)
 }
@@ -594,6 +594,8 @@ pub fn validate_pin(pin: &str) -> Result<PairingPin, CoreError> {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
     use super::*;
     use crate::profiles::ImportMode;
     use streamdeck_protocol::ProfileBundle;

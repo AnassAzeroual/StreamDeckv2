@@ -98,6 +98,11 @@ app-root {
   color: var(--muted);
 }
 
+/* Break long unspaced tokens (names, IDs, addresses) instead of overflowing. */
+.wrap-anywhere {
+  overflow-wrap: anywhere;
+}
+
 .status-banner {
   width: min(100%, 520px);
   text-align: left;

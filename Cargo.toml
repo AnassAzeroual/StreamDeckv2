@@ -11,6 +11,7 @@ members = [
     "crates/streamdeck-script",
     "crates/streamdeck-engine",
     "crates/streamdeck-client-core",
+    "crates/streamdeck-update",
 ]
 # The Tauri shell is deliberately excluded from default members so the core
 # workspace and server can be iterated on without rebuilding a desktop WebView.
@@ -25,6 +26,7 @@ default-members = [
     "crates/streamdeck-script",
     "crates/streamdeck-engine",
     "crates/streamdeck-client-core",
+    "crates/streamdeck-update",
 ]
 
 [workspace.package]
@@ -106,6 +108,7 @@ streamdeck-input = { path = "crates/streamdeck-input" }
 streamdeck-script = { path = "crates/streamdeck-script" }
 streamdeck-engine = { path = "crates/streamdeck-engine" }
 streamdeck-client-core = { path = "crates/streamdeck-client-core" }
+streamdeck-update = { path = "crates/streamdeck-update" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

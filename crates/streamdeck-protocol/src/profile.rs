@@ -44,7 +44,7 @@ pub const MAX_PROFILE_BUNDLE_BYTES: usize = 2 * 1024 * 1024;
 /// Maximum grid dimension (rows or columns).
 pub const MAX_GRID_DIMENSION: u8 = 8;
 
-/// Magic value identifying a StreamDeck v2 profile bundle.
+/// Magic value identifying a `StreamDeck` v2 profile bundle.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ProfileFormat {
@@ -140,6 +140,11 @@ impl GridLayout {
     };
 
     /// Validate and construct a custom grid.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`GridLayoutError`] when a dimension is zero or exceeds
+    /// [`MAX_GRID_DIMENSION`].
     pub fn new(columns: u8, rows: u8) -> Result<Self, GridLayoutError> {
         if columns == 0 || rows == 0 {
             return Err(GridLayoutError::ZeroDimension);
@@ -307,6 +312,7 @@ pub enum ProfileError {
 
 impl Profile {
     /// Create an empty profile with a fresh ID and no keys.
+    #[must_use]
     pub fn new(name: ProfileName, layout: GridLayout) -> Self {
         Self {
             id: ProfileId::new(),
@@ -318,6 +324,11 @@ impl Profile {
     }
 
     /// Validate all cross-field invariants.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ProfileError`] when there are more keys than grid slots, a
+    /// slot is out of bounds or duplicated, or a binding is empty.
     pub fn validate(&self) -> Result<(), ProfileError> {
         let capacity = self.layout.slot_count();
         if self.keys.len() > capacity {
@@ -469,6 +480,12 @@ impl ProfileBundle {
     }
 
     /// Validate schema version, count limits, unique IDs, and every profile.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ProfileBundleError`] when the schema version is unsupported,
+    /// limits are exceeded, IDs are duplicated, or any profile or custom action
+    /// is invalid.
     pub fn validate(&self) -> Result<(), ProfileBundleError> {
         if self.schema_version != PROFILE_SCHEMA_VERSION {
             return Err(ProfileBundleError::UnsupportedSchemaVersion {
@@ -520,6 +537,11 @@ impl ProfileBundle {
     }
 
     /// Parse, size-check, and validate a JSON profile bundle.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ProfileBundleError`] when the document exceeds
+    /// [`MAX_PROFILE_BUNDLE_BYTES`], is not valid JSON, or fails validation.
     pub fn from_json(json: &str) -> Result<Self, ProfileBundleError> {
         if json.len() > MAX_PROFILE_BUNDLE_BYTES {
             return Err(ProfileBundleError::TooLarge {
@@ -533,6 +555,11 @@ impl ProfileBundle {
     }
 
     /// Serialize deterministic, human-readable JSON.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ProfileBundleError`] when validation fails or serialization
+    /// fails.
     pub fn to_json_pretty(&self) -> Result<String, ProfileBundleError> {
         self.validate()?;
         let mut normalized = self.clone();
@@ -575,6 +602,13 @@ impl fmt::Display for GridPreset {
 
 #[cfg(test)]
 mod tests {
+    #![allow(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::let_and_return
+    )]
+
     use super::*;
 
     fn action(id: &str) -> ActionId {

@@ -163,7 +163,7 @@ impl PairingManager {
     /// window after `max_attempts` wrong guesses, matching the rotating PIN's
     /// TTL configuration knob.
     #[must_use]
-    pub fn new_fixed(pin: PairingPin, pin_ttl: Duration, max_attempts: u32) -> Self {
+    pub fn new_fixed(pin: &PairingPin, pin_ttl: Duration, max_attempts: u32) -> Self {
         let max_attempts = max_attempts.max(1);
         let inner = Inner {
             pin: Some(fixed_entry(pin, pin_ttl, Instant::now(), max_attempts)),
@@ -415,7 +415,7 @@ fn new_entry(ttl: Duration, now: Instant, exclude: Option<&str>, max_attempts: u
     }
 }
 
-fn fixed_entry(pin: PairingPin, ttl: Duration, now: Instant, max_attempts: u32) -> PinEntry {
+fn fixed_entry(pin: &PairingPin, ttl: Duration, now: Instant, max_attempts: u32) -> PinEntry {
     PinEntry {
         value: pin.expose_secret().to_owned(),
         expires_at: now + ttl,
@@ -516,17 +516,20 @@ pub struct ApprovalPrompt {
 
 impl ApprovalPrompt {
     /// Approve the request (the prompt is consumed and cannot be answered twice).
+    #[must_use]
     pub fn approve(self) -> bool {
         self.respond(ApprovalOutcome::Approved)
     }
 
     /// Deny the request.
+    #[must_use]
     pub fn deny(self) -> bool {
         self.respond(ApprovalOutcome::Denied)
     }
 
     /// Send an explicit outcome; returns `false` if the request already timed
     /// out or was cancelled.
+    #[must_use]
     pub fn respond(self, outcome: ApprovalOutcome) -> bool {
         self.decision
             .is_some_and(|decision| decision.send(outcome).is_ok())
@@ -893,7 +896,7 @@ mod tests {
     #[tokio::test]
     async fn fixed_pin_matches_reuses_and_never_rotates() {
         let now = Instant::now();
-        let manager = PairingManager::new_fixed(pin("246810"), Duration::from_secs(30), 3);
+        let manager = PairingManager::new_fixed(&pin("246810"), Duration::from_secs(30), 3);
         let current = manager.current_pin(now).await.expect("pin");
         assert!(current.fixed);
         assert_eq!(current.pin, "246810");
@@ -926,7 +929,7 @@ mod tests {
     async fn fixed_pin_locks_after_wrong_attempts_then_recovers() {
         let start = Instant::now();
         let lockout = Duration::from_secs(10);
-        let manager = PairingManager::new_fixed(pin("246810"), lockout, 3);
+        let manager = PairingManager::new_fixed(&pin("246810"), lockout, 3);
         let wrong = pin("000000");
         let good = pin("246810");
 

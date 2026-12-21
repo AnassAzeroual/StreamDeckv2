@@ -146,6 +146,10 @@ fn run_runtime(
     });
 }
 
+// Single linear startup sequence: validate config/data dir, initialize
+// logging, start the server, then wire the UI channels. Splitting it would
+// only add parameter plumbing between closely-coupled steps.
+#[allow(clippy::too_many_lines)]
 async fn start_server(
     config_path: &Path,
     data_dir: &Path,

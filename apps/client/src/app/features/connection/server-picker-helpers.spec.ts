@@ -8,6 +8,7 @@ import {
   serverAriaLabel,
   sortServers,
   startupAutoConnectChoice,
+  startupAutoConnectStep,
   trustWarning,
 } from './server-picker-helpers';
 
@@ -30,15 +31,35 @@ describe('server picker helpers', () => {
   it('auto-enters only for exactly one connectable PC', () => {
     expect(startupAutoConnectChoice([])).toBe('wait');
     expect(startupAutoConnectChoice([{ connectable: true }])).toBe('auto');
-    expect(
-      startupAutoConnectChoice([{ connectable: true }, { connectable: true }]),
-    ).toBe('none');
+    expect(startupAutoConnectChoice([{ connectable: true }, { connectable: true }])).toBe('none');
     expect(startupAutoConnectChoice([{ connectable: false }])).toBe('none');
-    expect(
-      startupAutoConnectChoice([{ connectable: true }, { connectable: false }]),
-    ).toBe('none');
+    expect(startupAutoConnectChoice([{ connectable: true }, { connectable: false }])).toBe('none');
     expect(startupAutoConnectChoice([{ connectable: true }], 1)).toBe('none');
     expect(startupAutoConnectChoice([], 1)).toBe('none');
+  });
+
+  it('derives reactive auto-connect steps from picker state', () => {
+    const base = {
+      pending: true,
+      connected: false,
+      phase: 'disconnected',
+      rows: [{ connectable: true }],
+      incompatibleCount: 0,
+    };
+    expect(startupAutoConnectStep(base)).toBe('schedule');
+    expect(startupAutoConnectStep({ ...base, pending: false })).toBe('off');
+    expect(startupAutoConnectStep({ ...base, connected: true })).toBe('suppress');
+    expect(startupAutoConnectStep({ ...base, phase: 'connecting' })).toBe('suppress');
+    expect(startupAutoConnectStep({ ...base, phase: 'reconnecting' })).toBe('suppress');
+    expect(startupAutoConnectStep({ ...base, rows: [] })).toBe('wait');
+    expect(
+      startupAutoConnectStep({
+        ...base,
+        rows: [{ connectable: true }, { connectable: true }],
+      }),
+    ).toBe('suppress');
+    expect(startupAutoConnectStep({ ...base, rows: [{ connectable: false }] })).toBe('suppress');
+    expect(startupAutoConnectStep({ ...base, incompatibleCount: 1 })).toBe('suppress');
   });
 
   it('sorts online PCs first, then by name', () => {

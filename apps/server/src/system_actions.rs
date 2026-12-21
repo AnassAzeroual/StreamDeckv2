@@ -31,6 +31,7 @@ fn action(
 }
 
 /// OS actions appropriate for the running server platform.
+#[must_use]
 pub fn system_actions() -> Vec<SystemActionDescriptor> {
     clean(platform_actions())
 }
@@ -39,14 +40,16 @@ fn clean(actions: Vec<SystemActionDescriptor>) -> Vec<SystemActionDescriptor> {
     let mut seen = std::collections::HashSet::new();
     let mut out = Vec::new();
     for mut item in actions {
-        item.id = item.id.trim().to_owned();
+        let id = std::mem::take(&mut item.id);
+        id.trim().clone_into(&mut item.id);
         item.name = item
             .name
             .trim()
             .chars()
             .take(MAX_SYSTEM_ACTION_NAME_CHARS)
             .collect();
-        item.target = item.target.trim().to_owned();
+        let target = std::mem::take(&mut item.target);
+        target.trim().clone_into(&mut item.target);
         item.description = item
             .description
             .map(|value| {
@@ -233,7 +236,7 @@ mod tests {
             action("os.b", "No target", "x", IconName::Power, "", &[]),
             action(
                 "os.c",
-                &format!("{}", "N".repeat(80)),
+                &"N".repeat(80),
                 &"D".repeat(200),
                 IconName::Power,
                 "cmd",

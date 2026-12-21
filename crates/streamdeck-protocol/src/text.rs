@@ -77,6 +77,12 @@ macro_rules! validated_text {
             pub const MAX_LEN: usize = $max;
 
             /// Validate and construct the value.
+            ///
+            /// # Errors
+            ///
+            /// Returns [`TextError`] when the value is empty, exceeds
+            /// [`Self::MAX_LEN`] characters, contains control characters, or has
+            /// surrounding whitespace.
             pub fn new(value: impl Into<String>) -> Result<Self, TextError> {
                 let value = value.into();
                 validate_text(&value, $kind, $max)?;
@@ -159,6 +165,11 @@ pub struct ColorHex(String);
 
 impl ColorHex {
     /// Parse and normalize a `#rrggbb` color.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ColorError`] when the value is not exactly `#` followed by six
+    /// hex digits.
     pub fn new(value: impl Into<String>) -> Result<Self, ColorError> {
         let value = value.into();
         let bytes = value.as_bytes();
@@ -311,6 +322,8 @@ impl fmt::Display for StateRevision {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
     use super::*;
 
     #[test]

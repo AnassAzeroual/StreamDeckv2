@@ -16,7 +16,7 @@ pub enum TrayAction {
 
 /// The live tray icon plus the menu items we update.
 pub struct TrayState {
-    _icon: TrayIcon,
+    icon: TrayIcon,
     status: MenuItem,
     open_id: MenuId,
     quit_id: MenuId,
@@ -66,7 +66,7 @@ impl TrayState {
         };
         let last_status = "StreamDeck Server".to_owned();
         Some(Self {
-            _icon: icon,
+            icon,
             status,
             open_id: open.id().clone(),
             quit_id: quit.id().clone(),
@@ -107,8 +107,8 @@ impl TrayState {
         if self.last_status == text {
             return;
         }
-        self.last_status = text.to_owned();
+        text.clone_into(&mut self.last_status);
         self.status.set_text(text);
-        let _ = self._icon.set_tooltip(Some(text));
+        let _ = self.icon.set_tooltip(Some(text));
     }
 }
