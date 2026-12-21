@@ -1198,8 +1198,10 @@ Online pill; downloads both server exes + verifies + runs installer). Bumped to
 release v0.4.2. Device-validated local 0.4.1 updater builds: Windows client →
 0.4.2 (relaunch, version 0.4.2, button hidden); server app button visible in the
 requested header position and updated to 0.4.2 (both exe hashes match); Android
-0.4.1 showed the update icon (logcat available) but final tap left to user.
-Angular 92, client update tests 2, server-app tests 5.
+0.4.1 showed the update icon and after unlocking completed the button →
+installer → Play Protect → 0.4.2 update (versionCode 4002, up_to_date/no icon).
+All three local apps are now 0.4.2. Angular 92, client update tests 2,
+server-app tests 5.
 
 ## 7. Goal
 

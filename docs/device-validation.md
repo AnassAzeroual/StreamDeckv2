@@ -1691,10 +1691,11 @@ updaters), then v0.4.2 was built, tagged and released with 9 assets.
   button. Data/PINs remained intact, phone + Windows clients reconnected.
 - **Android:** 0.4.1 logged `update check: current=0.4.1 latest=0.4.2 ->
   available (StreamDeck-0.4.2-android.apk)` after unlock and the deck header
-  showed the blue download icon. The phone moved to another foreground app
-  before the tap, so it remains on 0.4.1; open StreamDeck and tap the icon to
-  finish the 0.4.2 update. The Android 0.4.0→0.4.1 update path (download,
-  permission, installer, Play Protect, version check) was validated earlier.
+  showed the blue download icon. Tapping it downloaded the APK, opened the
+  system installer (Update), then Play Protect “Analyser l'appli” reported the
+  app safe and Install completed. `dumpsys package` now shows versionName
+  0.4.2 / versionCode 4002; logcat shows `current=0.4.2 latest=0.4.2 ->
+  up_to_date` and the button is hidden. All three local apps are now 0.4.2.
 
 Windows client update Rust tests 2, server-app tests 5, Angular tests 92 pass.
 `release-macos.yml` was dispatched for v0.4.2 (run 50819843203).

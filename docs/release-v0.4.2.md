@@ -87,9 +87,11 @@ predate these updaters. After publishing v0.4.2:
 - **Android 0.4.1:** the existing in-app updater logged
   `update check: current=0.4.1 latest=0.4.2 -> available
   (StreamDeck-0.4.2-android.apk)` and the deck header showed the blue download
-  icon. The phone was still on 0.4.1 when this pass ended (it was locked/using
-  another app), so its final tap-to-0.4.2 step is left for the user; the same
-  Android path was exercised end-to-end in the v0.4.1 release pass.
+  icon. Tapping it downloaded the 12.47 MB APK and opened the system installer;
+  Update → Play Protect scan (“app seems safe”) → Install completed. The phone
+  now reports versionName 0.4.2 / versionCode 4002 and logs
+  `current=0.4.2 latest=0.4.2 -> up_to_date` with no download icon. The full
+  Android update path was exercised end-to-end in both release passes.
 
 Angular 92 tests pass; Rust `streamdeck-client` update tests 2, server-app
 tests 5 pass. The macOS DMG workflow was dispatched for v0.4.2 (run
