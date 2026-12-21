@@ -2195,6 +2195,49 @@ async fn device_pin_pairing_overrides_legacy_and_uses_gui_approval() {
         Some("Galaxy S25 Ultra")
     );
 
+    // A Phone entry must not switch PC clients to device-PIN pairing: with
+    // legacy pairing disabled, a Windows client is still accepted without a
+    // PIN while the Phone entry exists.
+    let pc_id = ClientId::new();
+    let pc_client = ClientInfo {
+        client_id: pc_id,
+        name: DisplayName::new("Test PC").expect("valid PC name"),
+        platform: ClientPlatform::Windows,
+        app_version: "0.3.0".to_owned(),
+    };
+    let pc_conn = connect(&endpoint, &server).await;
+    let (mut pc_send, mut pc_recv) = open_control_stream(&pc_conn)
+        .await
+        .expect("PC control stream");
+    let pc_hello_id = send(
+        &mut pc_send,
+        ClientRequest::Hello {
+            protocol_version: PROTOCOL_VERSION,
+            client: pc_client,
+            token: None,
+        },
+    )
+    .await;
+    let pc_reply = read_reply(&mut pc_recv).await;
+    assert_eq!(pc_reply.id, pc_hello_id);
+    assert!(
+        matches!(pc_reply.reply, ServerReply::HelloAccepted { .. }),
+        "Phone-only PIN entry must not require a PIN for a PC: {:?}",
+        pc_reply.reply
+    );
+    let mut pc_events = accept_event_stream(&pc_conn)
+        .await
+        .expect("PC event stream");
+    let _ = tokio::time::timeout(
+        Duration::from_secs(5),
+        read_frame::<ServerEvent>(&mut pc_events),
+    )
+    .await
+    .expect("PC snapshot timeout")
+    .expect("PC snapshot read")
+    .expect("PC snapshot frame");
+    assert_eq!(server.presence().len(), 2);
+
     assert!(server.presence().disconnect(&client_id));
     tokio::time::sleep(Duration::from_millis(100)).await;
     server.shutdown().await.expect("shutdown");

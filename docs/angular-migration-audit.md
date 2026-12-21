@@ -1136,6 +1136,15 @@ the paired token, unlink and disconnect on Disable, reject sessions linked to a
 disabled entry in Hello auth, log the toggle, and require re-pairing with the
 entry's PIN after Enable. Unit test covers persistence/blocking; server lib 61.
 
+**Follow-up — per-device PIN scope:** user added a Phone PIN and PC was also
+gated (global device mode). Replaced with platform-scoped enforcement:
+`requires_device_pin(platform)` matches entry type (Phone → Android/iOS, PC →
+Win/macOS/Linux, Any → both; disabled entries still scope and block). Hello auth,
+Pair dispatch and AuthRequired now use the client's platform; PCs keep legacy
+config when only a phone entry exists. GUI policy card/Overview show both type
+rows, counts and fallback. New unit test + loopback assertion that Windows
+connects without PIN under a Phone-only entry; server lib 62, loopback 10.
+
 ## 7. Goal
 
 A persisted session goal drives this migration: replace every React page and
@@ -1143,5 +1152,4 @@ component with Angular 22.3.4 best-practice implementations (standalone,
 zoneless, signals, new control flow, typed forms, lazy router, tests), preserve
 protocol/server and all features, validate on Android and Windows, switch Tauri
 at parity, remove React, and do not sync/release until the user says **sync**.
-
 

@@ -19,9 +19,9 @@ use streamdeck_engine::{
 };
 use streamdeck_input::{InputHealth, InputStatus, InputWorker};
 use streamdeck_protocol::{
-    CertificateFingerprint, ClientId, DiscoveryTxt, FeedbackMode, PROTOCOL_VERSION, PairingMode,
-    ProfileBundle, ProfileImportMode, ProfilesState, ServerId, ServerInfo, ServerPlatform,
-    TransportProtocol,
+    CertificateFingerprint, ClientId, ClientPlatform, DiscoveryTxt, FeedbackMode, PROTOCOL_VERSION,
+    PairingMode, ProfileBundle, ProfileImportMode, ProfilesState, ServerId, ServerInfo,
+    ServerPlatform, TransportProtocol,
 };
 use streamdeck_transport::{ServerEndpoint, ServerOptions, TransportError};
 use tokio::sync::Semaphore;
@@ -710,7 +710,8 @@ pub async fn serve_with_options(
     );
     tracing::info!(
         device_entries = access.len(),
-        device_pin_mode = access.device_mode(),
+        phone_pin_required = access.requires_device_pin(ClientPlatform::Android),
+        pc_pin_required = access.requires_device_pin(ClientPlatform::Windows),
         path = %access.path().display(),
         "loaded device access PINs"
     );

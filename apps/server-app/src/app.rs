@@ -10,7 +10,7 @@ use chrono::TimeZone as _;
 use egui::{
     Align, Align2, Color32, CornerRadius, Layout, RichText, ScrollArea, Stroke, TextureHandle, Vec2,
 };
-use streamdeck_protocol::{ClientId, PROTOCOL_VERSION, PairingPin};
+use streamdeck_protocol::{ClientId, ClientPlatform, PROTOCOL_VERSION, PairingPin};
 use streamdeck_server::{
     access::{DeviceAccessEntry, DeviceApproval, ExpectedPlatform, random_device_pin},
     logging::{LogHub, UiLogEntry},
@@ -701,7 +701,8 @@ impl ServerApp {
         let access_len = server.access.len();
         let profile_count = server.profiles.state().profiles.len();
         let uptime = fmt_duration(server.started_at.elapsed());
-        let device_mode = server.access.device_mode();
+        let phone_pinned = server.access.requires_device_pin(ClientPlatform::Android);
+        let pc_pinned = server.access.requires_device_pin(ClientPlatform::Windows);
         card(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.vertical(|ui| {
@@ -764,10 +765,28 @@ impl ServerApp {
                     .color(theme::TEXT)
                     .size(15.0),
             );
-            if device_mode {
-                ui.label(RichText::new(format!("Per-device PINs are active ({} entries). New devices must enter their assigned PIN and be approved here when configured to ask.", access_len)).color(theme::TEXT));
+            if access_len == 0 {
+                ui.label(RichText::new("No device PINs yet — legacy pairing settings apply to phones and PCs. Add a Phone or PC device PIN on Access & PINs to require it for that type.").color(theme::MUTED));
             } else {
-                ui.label(RichText::new("No device PINs yet — legacy pairing settings apply. Add a device PIN on Access & PINs to switch to per-device control.").color(theme::MUTED));
+                ui.label(
+                    RichText::new(format!(
+                        "Phone: {} · PC: {} · {} device PIN entr{}",
+                        if phone_pinned {
+                            "PIN required"
+                        } else {
+                            "legacy pairing"
+                        },
+                        if pc_pinned {
+                            "PIN required"
+                        } else {
+                            "legacy pairing"
+                        },
+                        access_len,
+                        if access_len == 1 { "y" } else { "ies" }
+                    ))
+                    .color(theme::TEXT),
+                );
+                ui.label(RichText::new("Device PIN entries apply only to their device type (or Any for both). A type without a matching entry keeps the legacy server setting.").color(theme::MUTED));
             }
         });
         // Recent activity from the captured log ring.
@@ -957,10 +976,52 @@ impl ServerApp {
             "Access & PINs",
             "Give each phone or PC its own PIN. Add, change or revoke access without restarting the server.",
         );
-        let (entries, device_mode) = match self.server.as_ref() {
-            Some(server) => (server.access.snapshot(), server.access.device_mode()),
+        let (entries, phone_pinned, pc_pinned) = match self.server.as_ref() {
+            Some(server) => (
+                server.access.snapshot(),
+                server.access.requires_device_pin(ClientPlatform::Android),
+                server.access.requires_device_pin(ClientPlatform::Windows),
+            ),
             None => return,
         };
+        let phone_slots = entries
+            .iter()
+            .filter(|entry| {
+                matches!(
+                    entry.expected_platform,
+                    ExpectedPlatform::Phone | ExpectedPlatform::Any
+                )
+            })
+            .count();
+        let phone_enabled = entries
+            .iter()
+            .filter(|entry| {
+                entry.enabled
+                    && matches!(
+                        entry.expected_platform,
+                        ExpectedPlatform::Phone | ExpectedPlatform::Any
+                    )
+            })
+            .count();
+        let pc_slots = entries
+            .iter()
+            .filter(|entry| {
+                matches!(
+                    entry.expected_platform,
+                    ExpectedPlatform::Pc | ExpectedPlatform::Any
+                )
+            })
+            .count();
+        let pc_enabled = entries
+            .iter()
+            .filter(|entry| {
+                entry.enabled
+                    && matches!(
+                        entry.expected_platform,
+                        ExpectedPlatform::Pc | ExpectedPlatform::Any
+                    )
+            })
+            .count();
         if let Some(revealed) = self.revealed_pin.clone() {
             card(ui, |ui| {
                 ui.horizontal(|ui| {
@@ -981,28 +1042,46 @@ impl ServerApp {
             });
         }
         card(ui, |ui| {
-            if device_mode {
+            if phone_pinned || pc_pinned {
                 ui.label(
-                    RichText::new("Per-device PIN mode is active")
+                    RichText::new("PIN access is scoped by device type")
                         .strong()
                         .size(16.0)
                         .color(theme::CYAN),
                 );
-                ui.label(RichText::new("New devices must enter a device PIN below. The legacy server PIN / no-PIN setting is bypassed while any entry exists — including disabled entries.").color(theme::MUTED));
-            } else {
+                ui.label(RichText::new("A Phone PIN applies only to Android/iOS. A PC PIN applies only to Windows/macOS/Linux. An Any entry applies to both. A type with no matching entry keeps the legacy server setting.").color(theme::MUTED));
+                ui.add_space(4.0);
+                policy_row(ui, "Phone", phone_pinned, phone_slots, phone_enabled);
+                policy_row(ui, "PC", pc_pinned, pc_slots, pc_enabled);
+            }
+            let has_legacy = !phone_pinned || !pc_pinned;
+            if has_legacy {
+                if phone_pinned || pc_pinned {
+                    ui.add_space(6.0);
+                    ui.separator();
+                    ui.add_space(4.0);
+                }
+                let scope = match (phone_pinned, pc_pinned) {
+                    (false, false) => "Phones and PCs",
+                    (false, true) => "Phones only",
+                    (true, false) => "PCs only",
+                    (true, true) => "",
+                };
                 ui.label(
-                    RichText::new("Legacy pairing mode")
+                    RichText::new(format!("Legacy pairing for {scope}"))
                         .strong()
                         .size(16.0)
                         .color(theme::AMBER),
                 );
                 let mode_label = match self.server.as_ref().map(|s| s.config_pairing_mode) {
                     Some(streamdeck_protocol::PairingMode::Pin) => "PIN required",
-                    Some(streamdeck_protocol::PairingMode::Disabled) => "No PIN (trusted-LAN)",
+                    Some(streamdeck_protocol::PairingMode::Disabled) => {
+                        "No PIN (trusted-LAN / disabled)"
+                    }
                     None => "Unknown",
                 };
                 ui.label(
-                    RichText::new(format!("Configured pairing: {}", mode_label))
+                    RichText::new(format!("Legacy pairing setting: {}", mode_label))
                         .color(theme::MUTED),
                 );
                 let approval_label = match self.server.as_ref().map(|s| s.config_pairing_approval) {
@@ -1011,7 +1090,7 @@ impl ServerApp {
                     None => "Unknown",
                 };
                 ui.label(
-                    RichText::new(format!("Configured approval: {}", approval_label))
+                    RichText::new(format!("Legacy approval: {}", approval_label))
                         .color(theme::MUTED),
                 );
                 if let Some(pin) = self.pin.pin.clone() {
@@ -1032,9 +1111,9 @@ impl ServerApp {
                         ui.label(RichText::new(expiry).size(12.0).color(theme::MUTED));
                     });
                 } else {
-                    ui.label(RichText::new("Pairing is currently disabled. Add a device PIN below to require a PIN for new clients.").color(theme::TEXT));
+                    ui.label(RichText::new(format!("Legacy pairing is disabled for {scope}. Those clients connect without a PIN; add a device PIN for that type if you want to require one.")).color(theme::TEXT));
                 }
-                ui.label(RichText::new("Add a device PIN to switch to per-device access. Existing paired devices keep working.").size(12.0).color(theme::FAINT));
+                ui.label(RichText::new("Device PIN entries apply only to their matching type; existing paired devices keep working.").size(12.0).color(theme::FAINT));
             }
         });
         ui.horizontal(|ui| {
@@ -1903,7 +1982,7 @@ impl ServerApp {
             ConfirmAction::DeleteAccess { label, .. } => (
                 "Delete access entry?".to_owned(),
                 format!(
-                    "Delete the PIN entry for “{label}” and revoke any linked device's token. If this was the last entry, legacy pairing settings apply again.",
+                    "Delete the PIN entry for “{label}” and revoke any linked device's token. If no entries remain for that device type, its legacy pairing setting applies again.",
                 ),
             ),
         };
@@ -2202,6 +2281,45 @@ fn now_ms() -> u64 {
         .as_millis()
         .try_into()
         .unwrap_or(u64::MAX)
+}
+
+fn policy_row(
+    ui: &mut egui::Ui,
+    label: &str,
+    pinned: bool,
+    slot_count: usize,
+    enabled_count: usize,
+) {
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(label).strong().color(theme::TEXT).size(14.5));
+        if pinned {
+            pill(ui, "Device PIN required", theme::CYAN, theme::CYAN_SOFT);
+            if enabled_count == 0 {
+                ui.label(
+                    RichText::new("matching entry is disabled — pairing for this type is blocked")
+                        .size(12.0)
+                        .color(theme::AMBER),
+                );
+            } else {
+                ui.label(
+                    RichText::new(format!(
+                        "{} PIN entr{} · disabled entries still block fallback to legacy",
+                        slot_count,
+                        if slot_count == 1 { "y" } else { "ies" }
+                    ))
+                    .size(12.0)
+                    .color(theme::MUTED),
+                );
+            }
+        } else {
+            pill(ui, "Legacy pairing", theme::AMBER, theme::AMBER_SOFT);
+            ui.label(
+                RichText::new("uses the legacy server PIN / no-PIN setting")
+                    .size(12.0)
+                    .color(theme::MUTED),
+            );
+        }
+    });
 }
 
 fn platform_label(platform: &str) -> &'static str {

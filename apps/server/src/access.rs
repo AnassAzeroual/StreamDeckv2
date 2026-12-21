@@ -271,6 +271,23 @@ impl DeviceAccessStore {
         self.len() == 0
     }
 
+    /// Whether pairing for `platform` is governed by device PIN entries.
+    ///
+    /// Entries are scoped by their expected device type (or `Any`): a Phone
+    /// entry requires a device PIN for Android/iOS clients but leaves PC
+    /// clients on the legacy pairing setting, and a PC entry does the inverse.
+    /// Disabled entries still count for scoping, so disabling a phone PIN can
+    /// never silently fall phones back to the legacy/no-PIN mode.
+    #[must_use]
+    pub fn requires_device_pin(&self, platform: ClientPlatform) -> bool {
+        self.inner.lock().is_ok_and(|inner| {
+            inner
+                .entries
+                .iter()
+                .any(|entry| entry.expected_platform.matches(platform))
+        })
+    }
+
     /// Whether `client_id` is linked to an entry that is currently disabled.
     ///
     /// Disabling an entry also revokes/unlinks the device in the server UI; this
@@ -843,6 +860,49 @@ mod tests {
             .begin_pairing(&pin("445566"), ClientPlatform::Android, now_ms() + 31_000)
             .expect("enabled entry can pair again");
         assert_eq!(claim.entry_id, entry.id);
+        fs::remove_dir_all(path.parent().unwrap()).ok();
+    }
+
+    #[test]
+    fn device_pin_scope_is_limited_to_matching_device_type() {
+        let path = temp_path("scope");
+        let store =
+            DeviceAccessStore::load(path.clone(), 5, Duration::from_secs(30)).expect("load");
+        let phone_entry = store
+            .add(
+                "phones",
+                ExpectedPlatform::Phone,
+                DeviceApproval::AskOnPc,
+                &pin("112233"),
+            )
+            .expect("add phone");
+        assert!(store.requires_device_pin(ClientPlatform::Android));
+        assert!(store.requires_device_pin(ClientPlatform::Ios));
+        // A phone-only entry must not switch PC clients to device-PIN pairing.
+        assert!(!store.requires_device_pin(ClientPlatform::Windows));
+        assert!(!store.requires_device_pin(ClientPlatform::Linux));
+        assert!(!store.requires_device_pin(ClientPlatform::Macos));
+
+        let pc_entry = store
+            .add(
+                "work PC",
+                ExpectedPlatform::Pc,
+                DeviceApproval::Auto,
+                &pin("445566"),
+            )
+            .expect("add PC");
+        assert!(store.requires_device_pin(ClientPlatform::Windows));
+        assert!(store.requires_device_pin(ClientPlatform::Android));
+        store
+            .set_enabled(pc_entry.id, false)
+            .expect("disable PC entry");
+        // Disabled entries still scope their type; no silent legacy fallback.
+        assert!(store.requires_device_pin(ClientPlatform::Windows));
+        assert!(store.requires_device_pin(ClientPlatform::Android));
+        store
+            .set_enabled(phone_entry.id, false)
+            .expect("disable phone");
+        assert!(store.requires_device_pin(ClientPlatform::Android));
         fs::remove_dir_all(path.parent().unwrap()).ok();
     }
 }

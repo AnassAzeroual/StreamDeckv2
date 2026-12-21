@@ -51,9 +51,11 @@ versions together. This repository is private, so sign in to GitHub to download.
   **pairing-request dialog** that replaces the console prompt.
 - **Per-device PIN access:** add/change/delete device PIN entries for phones or
   PCs, generated or typed 6-digit PINs stored as Argon2id hashes, Ask-on-PC or
-  auto-approve, token linking, disable, revoke and disconnect. Once entries exist
-  they override the legacy server-PIN/no-PIN mode; existing paired devices keep
-  working. See [docs/server-app.md](docs/server-app.md).
+  auto-approve, token linking, disable, revoke and disconnect. Entries are
+  **scoped by type** (Phone → Android/iOS, PC → Windows/macOS/Linux, Any →
+  both); a type without a matching entry keeps the legacy server-PIN/no-PIN
+  setting. Disabling revokes/disconnects the linked device. Existing paired
+  devices keep working. See [docs/server-app.md](docs/server-app.md).
 - **Windows installer:** installs the GUI as `streamdeck-server.exe` (preserving
   existing Windows Firewall allowances for that path — the previous GUI filename
   had no rule and blocked LAN clients) and the headless CLI as
@@ -876,6 +878,5 @@ Workspace source is dual-licensed under **MIT OR Apache-2.0**; see
 licenses with `cargo deny`/`cargo about` before distribution. Tauri, Angular,
 RxJS, Lucide icons (ISC), and all listed crates are open source; no paid plugins
 are used.
-
 
 

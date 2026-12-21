@@ -370,7 +370,7 @@ async fn run_handshake(
                 // over the legacy config pairing mode: once any entry exists, a
                 // valid paired token is required even if config pairing is
                 // `disabled`, and Pair must use one of the device PINs.
-                let device_mode = ctx.access.device_mode();
+                let device_pin_required = ctx.access.requires_device_pin(client.platform);
                 let token_valid = token
                     .as_ref()
                     .is_some_and(|token| ctx.paired.verify_token(&client.client_id, token));
@@ -382,7 +382,7 @@ async fn run_handshake(
                         "client is linked to a disabled device access entry; requiring pairing"
                     );
                 }
-                let authenticated = if device_mode {
+                let authenticated = if device_pin_required {
                     token_valid && !blocked_by_access
                 } else {
                     match ctx.pairing.mode() {
@@ -404,7 +404,7 @@ async fn run_handshake(
                     server: ctx.identity.info(),
                     // Report PIN mode when device entries are active so clients
                     // show the PIN-entry UI even if legacy pairing is disabled.
-                    pairing: if device_mode {
+                    pairing: if device_pin_required {
                         PairingMode::Pin
                     } else {
                         ctx.pairing.mode()
@@ -479,8 +479,8 @@ async fn handle_pair(
     pin: &PairingPin,
     pair_failures: &mut u32,
 ) -> ServerReply {
-    let device_mode = ctx.access.device_mode();
-    if !device_mode && ctx.pairing.mode() == PairingMode::Disabled {
+    let device_pin_required = ctx.access.requires_device_pin(client.platform);
+    if !device_pin_required && ctx.pairing.mode() == PairingMode::Disabled {
         return ServerReply::Error {
             error: RpcError::new(
                 ErrorCode::PairingDisabled,
@@ -505,7 +505,7 @@ async fn handle_pair(
         };
     }
 
-    if device_mode {
+    if device_pin_required {
         return handle_device_pair(ctx, client, pin, pair_failures).await;
     }
 

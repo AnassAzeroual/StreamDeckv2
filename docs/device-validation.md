@@ -1554,8 +1554,8 @@ the Android phone (192.168.1.52) connected at 11:26:15 and authenticated as
 online. Windows Desktop also re-authenticated (11:26:31). At that moment
 `paired_clients.json` was empty, `device_access.json` absent and config pairing
 `disabled` — legacy no-PIN mode, so the phone reconnected without entering a
-PIN. To require a PIN, add a device PIN entry in Access & PINs (this switches to
-per-device PIN mode) and pair each device.
+PIN. To require a PIN, add a Phone and/or PC device PIN entry in Access & PINs
+and pair the matching devices (entries are scoped by device type).
 
 **Follow-up — Disable/Enable semantics (2026-12-21 11:30):** the first
 implementation only toggled the `enabled` flag; an already-connected device (and
@@ -1565,6 +1565,20 @@ authentication rejects a client linked to a disabled entry as defense in depth.
 Enable lets the device pair again with its PIN (re-approval as configured).
 Store unit test `disable_persists_and_blocks_new_pairing_until_enabled` added
 (server library 61 tests); access toggles are logged.
+
+**Follow-up — PIN scope by device type (2026-12-21 12:19):** the user added a
+Phone-only PIN and reported it also applied to the Windows PC (Windows
+disconnected/re-authenticated only after the entry was removed). Changed the
+policy from global "any entry switches everything to device PINs" to per-type
+scope: `DeviceAccessStore::requires_device_pin(platform)` counts Phone entries
+for Android/iOS, PC entries for Windows/macOS/Linux, Any for both, including
+disabled entries (blocked until enabled). Hello auth, AuthRequired's pairing
+mode and Pair dispatch now use the client's platform; a Phone-only entry leaves
+PCs on the legacy config (`pairing = disabled` → no PIN). Unit test
+`device_pin_scope_is_limited_to_matching_device_type`; loopback e2e now also
+asserts a Windows PC gets `HelloAccepted` without a token while a Phone entry
+exists. Server library 62, loopback 10 (+1 ignored). UI policy card/Overview now
+show Phone and PC policy separately (Phone PIN required · PC legacy etc.).
 
 ## Release v0.3.0 (2026-12-20)
 

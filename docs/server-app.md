@@ -74,15 +74,24 @@ and tray.
 
 ## Per-device PIN access
 
-There are two pairing modes:
+Device PIN entries are **scoped by their device type**:
 
-1. **Legacy mode** (no device entries): the server uses the existing
-   `[security]` settings — rotating/fixed server PIN or no-PIN trusted LAN —
-   and approval as before (`Ask on PC` via this GUI, or `auto` from config).
-2. **Per-device PIN mode** (one or more entries): the legacy server PIN / no-PIN
-   speed mode is **bypassed**; new clients must present the PIN of an enabled
-   device entry. This applies even when the config says `pairing = "disabled"`
-   or `pairing_approval = "auto"`. Existing paired tokens keep working.
+1. A **Phone** entry applies only to Android/iOS clients; a **PC** entry applies
+   only to Windows/macOS/Linux; an **Any** entry applies to both.
+2. For a given client, if any entry (including a disabled one) matches its
+   platform family, that client must use an enabled device PIN from its matching
+   entries. The legacy server PIN/no-PIN setting is bypassed **only for that
+   type**. If all matching entries are disabled, that type is blocked from
+   pairing (no silent fallback to legacy/no-PIN).
+3. Types with **no matching entry** keep the existing legacy `[security]`
+   setting — rotating/fixed server PIN or no-PIN trusted LAN — and approval as
+   before (`Ask on PC` via this GUI, or `auto` from config).
+
+Example: adding only a **Phone** PIN means Android/iOS must enter that PIN,
+while the Windows PC can still connect with the legacy setting (for
+`pairing = "disabled"`, that means no PIN for PCs). Add a **PC** entry to require
+a PIN on PCs as well, or use **Any** to cover both types. Existing paired tokens
+continue to work until revoked or until their entry is disabled.
 
 **Add a device:** Access & PINs → **Add device PIN** → name, expected type
 (Any / Phone / PC), approval (Ask on PC recommended, or auto-approve), and a
