@@ -367,6 +367,7 @@ Full details: [docs/architecture.md](docs/architecture.md) Ãƒâ€šÃ‚Â·
 ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡  ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ server/              # streamdeck-server binary (config, mDNS, QUIC, auth, sessions, engine wiring)
 ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡  ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡  ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ src/
 ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡  ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡  ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬ÂÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ tests/            # QUIC loopback + console-approval end-to-end tests
+ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡  ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ server-app/          # streamdeck-server-app: native egui control center (pages/, state, widgets, modals, capture, update)
 ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡  ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬ÂÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ client/              # Tauri v2 app: Angular 22 UI (src/) + src-tauri shell
 ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡     ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ src/              # standalone Angular app (core/state, core/ui, features/*)
 ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡     ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬ÂÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ src-tauri/
@@ -380,6 +381,7 @@ Full details: [docs/architecture.md](docs/architecture.md) Ãƒâ€šÃ‚Â·
 ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡  ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ streamdeck-input/        # typed macro DSL + serialized enigo worker
 ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡  ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ streamdeck-script/       # script registry, preflight, process-tree-safe runner
 ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡  ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ streamdeck-engine/       # action catalog, execution, concurrency, state
+ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡  ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ streamdeck-update/       # shared release lookup, version comparison, PowerShell helpers
 ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡  ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬ÂÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ streamdeck-client-core/  # discovery cache, connection supervisor, profiles, state projection
 ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ config/
 ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡  ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ server.example.toml  # annotated server config (no demo actions; add your own)
@@ -402,18 +404,19 @@ acceptance criteria.
 | Area | Status | Notes |
 |---|---|---|
 | Architecture, protocol spec, ADRs, research, roadmap | **Done** | Complete blueprint and verified crate research |
-| Cargo workspace + pinned dependencies + lints | **Done** | 7 libraries + server + Tauri client; `Cargo.lock` + `package-lock.json` |
-| `streamdeck-protocol` (wire v6, frames, shared deck state, custom actions, folder steps, countdowns, PC rename, TXT, validation) | **Done** | 47 unit + 1 starter-bundle integration test |
+| Cargo workspace + pinned dependencies + lints | **Done** | 8 libraries + server + server-app + Tauri client; `Cargo.lock` + `package-lock.json` |
+| `streamdeck-protocol` (wire v6, frames, shared deck state, custom actions, folder steps, countdowns, PC rename, TXT, validation) | **Done** | 49 unit + 1 starter-bundle integration test |
 | Example server config | **Done** | Clean shipped config: 0 demo actions/scripts, `--check` passes; add your own `[[scripts]]`/`[[actions]]` or create actions in the app. The old 16-action/9-script demo catalog now lives only in `apps/server/tests/fixtures/demo/`. |
 | Starter profile bundle (15/32/40) | **Done** | 3 empty layout presets (15/32/40), no demo keys/actions; validated |
 | `streamdeck-input` (macro DSL + enigo worker) | **Implemented** | 23 unit tests + doctest; no OS input injected in tests |
 | `streamdeck-script` (preflight + process-tree runner) | **Implemented** | 5 unit + 21 integration tests (Python/PowerShell/timeout/cancel/cap) |
 | `streamdeck-discovery` + `streamdeck-transport` | **Implemented** | 12 + 13 tests (+doctests); 2 mDNS loopback tests are `#[ignore]` by default |
 | `streamdeck-engine` | **Implemented** | 47 tests: steps/delays, fail-fast, toggle, concurrency, dedupe, cancellation, state ordering |
-| `streamdeck-server` | **Implemented (PC server)** | 60 unit + 10 QUIC loopback (+1 ignored) + 1 console-approval e2e tests; `--check`, mDNS, QUIC, pairing/token, fixed/no-PIN modes, remove/re-pair, `--unpair`, shared deck state (profiles + custom actions), live catalog recompile/broadcast, inline script execution, `--import-profiles`, execute, state, logs, shutdown |
+| `streamdeck-update` (shared updater helpers) | **Implemented** | 11 tests: version parsing/comparison, GitHub release metadata + asset allowlist, PowerShell quoting/runner; shared by the server installer, server app and Tauri client |
+| `streamdeck-server` | **Implemented (PC server)** | 72 unit + 10 QUIC loopback (+1 ignored) + 1 console-approval e2e tests; `--check`, mDNS, QUIC, pairing/token, fixed/no-PIN modes, remove/re-pair, `--unpair`, shared deck state (profiles + custom actions), live catalog recompile/broadcast, inline script execution, `--import-profiles`, execute, state, logs, shutdown |
 | `streamdeck-server-app` (native Rust GUI) | **Implemented; Windows release verified** | egui/eframe 0.38.1 + egui_glow + tray-icon 0.28; tray/background, live logs, connected clients, compatibility, per-device PINs (Argon2id), GUI pairing approval. 3 lib tests + device-PIN loopback e2e; all six pages captured. See [docs/server-app.md](docs/server-app.md). |
-| `streamdeck-client-core` | **Implemented** | 37 tests: shared deck cache/apply/bootstrap, online mutation gating, custom action export/import, storage/pairing, discovery cache, state projection, supervisor |
-| Tauri shell + Angular 22 UI + typed IPC | **Implemented; phone and Windows UI validated** | 25 commands, 7 events, generated bindings; `npm run build` + 81 Vitest tests green; Windows release exe/NSIS built and launched (`target\release\streamdeck-client.exe`); server picker, deck/folders, settings, profiles/import/export, key editor, ActionBuilder, app picker/hotkey recorder, dirty guard and delete confirmation validated on S25 Ultra + Windows. React UI removed; see [Angular migration audit](docs/angular-migration-audit.md). |
+| `streamdeck-client-core` | **Implemented** | 42 tests: shared deck cache/apply/bootstrap, online mutation gating, custom action export/import, storage/pairing, discovery cache, state projection, supervisor |
+| Tauri shell + Angular 22 UI + typed IPC | **Implemented; phone and Windows UI validated** | 25 commands, 7 events, generated bindings; `npm run build` + 124 Vitest tests green; Windows release exe/NSIS built and launched (`target\release\streamdeck-client.exe`); server picker, deck/folders, settings, profiles/import/export, key editor, ActionBuilder, app picker/hotkey recorder, dirty guard and delete confirmation validated on S25 Ultra + Windows. React UI removed; see [Angular migration audit](docs/angular-migration-audit.md). |
 | Android `gen/android` + overlay + release APK | **Built and validated on S25 Ultra (Android 17)** | targetSdk 37, API 37 `ACCESS_LOCAL_NETWORK` prompt/denial verified, MulticastLock lifecycle, 16 KB-aligned native lib; minimal header, **keep-screen-on**, and landscape deck reflow (header unchanged, keys 8ÃƒÆ’Ã¢â‚¬â€5 for a 5ÃƒÆ’Ã¢â‚¬â€8 profile) validated on device (screenshots 66ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“67; [keep-screen-on](docs/device-validation.md#android-keep-screen-on-2026-12-19), [landscape](docs/device-validation.md#header-and-android-landscape-2026-12-19)) |
 | Full live phone ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬Â PC session | **Validated** | Discover ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ pair ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ execute ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ live state/feedback ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ profiles export/import ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ multi-PC switch ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ reconnect, over Wi-Fi/QUIC; see [device-validation](docs/device-validation.md) |
 | Real-time profile sync (Windows ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬Â Android) | **Implemented and validated** | Protocol v2 shared profiles: Windows-added key migrated to Android; Android key appeared live on Windows; Windows key appeared live on Android; shared active profile switched both ways; server restart persistence; per-server set in `shared_profiles.json`; see [profile-sync validation](docs/device-validation.md#follow-up-profile-sync-2026-12-17) |
@@ -474,9 +477,10 @@ The mDNS multicast loopback tests are `#[ignore]` by default (they need a
 multicast-capable host); run them with
 `cargo test -p streamdeck-discovery -- --ignored --test-threads=1` and
 `cargo test -p streamdeck-server -- --ignored`. The server's full test suite is
-green on the Windows dev host (54 unit + 9 QUIC loopback + 1 console-approval
-e2e); client core has 37 tests, the protocol 47+1, input 23, script 26, engine
-47, discovery 12, transport 13 (+doctests). The real-QUIC loopback suite was
+green on the Windows dev host (72 unit + 10 QUIC loopback (+1 ignored) + 1
+console-approval e2e); client core has 42 tests, the protocol 49+1, input 23,
+script 26, engine 47, discovery 12, transport 13, update 11 (+doctests). The
+real-QUIC loopback suite was
 stress-run 15 times after fixing an accept-control-stream/extra-stream rejector
 race found during verification.
 

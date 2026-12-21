@@ -136,10 +136,14 @@ token is stored in the file.
 
 ## Technical notes
 
-- New crate `apps/server-app` (lib + thin main) with `src/app.rs` (UI state and
-  pages), `src/runtime.rs` (background Tokio server thread, PIN watcher, GUI
-  approval channel), `src/tray.rs`, `src/theme.rs`, `src/icon.rs`,
-  `src/settings.rs`.
+- Crate `apps/server-app` (lib + thin main) is split into `src/app.rs`
+  (lifecycle/composition, single-instance show-request polling every 500 ms),
+  `src/pages/{overview,clients,access,logs,compatibility,settings}.rs`,
+  `src/state.rs` (logs/access/pairing/toast/page state), `src/widgets.rs`,
+  `src/modals.rs`, `src/capture.rs` (test-only `--capture-ui` harness),
+  `src/update.rs` (self-update UI on the shared `streamdeck-update` crate),
+  `src/runtime.rs` (background Tokio server thread, PIN watcher, GUI approval
+  channel), `src/tray.rs`, `src/theme.rs`, `src/icon.rs`, `src/settings.rs`.
 - Server library additions: `access.rs` (device PIN store), `presence.rs` (live
   clients), `logging::{LogHub, UiLogEntry, init_logging_with}` (UI mirror),
   `ApprovalCoordinator::channel` / `request_interactive` (GUI approval prompts),
@@ -150,7 +154,9 @@ token is stored in the file.
   binary remains usable for CLI, `--check`, `--list-paired`, `--unpair`, etc.
 - Protocol stays **v6**; clients 0.3.0+ (the released Windows/Android apps) remain
   compatible. No client rebuild is required for the server app features.
-- Tests: server library 60; loopback 10 (+1 ignored); console e2e 1; GUI library
-  tests 3; protocol 49; engine 47; client-core 37; Angular 81. Windows release
-  GUI built and captured all pages with eframe screenshots (including live
-  Windows client and seeded access entries on an isolated test config/data).
+- Tests: server library 72; loopback 10 (+1 ignored); console e2e 1; GUI library
+  tests 3; protocol 49 (+1 starter bundle); engine 47; client-core 42; update 11;
+  Angular 124. Windows release GUI built and captured all pages with eframe
+  screenshots at the v0.4.0 validation (including live Windows client and seeded
+  access entries on an isolated test config/data); the refactored module layout
+  keeps the same screenshot harness behind `src/capture.rs`.

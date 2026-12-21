@@ -32,13 +32,16 @@ StreamDeckv2/
 â”‚  â”œâ”€ streamdeck-input/             # Typed macro DSL + enigo worker thread
 â”‚  â”œâ”€ streamdeck-script/            # Script config, preflight checks, process runner
 â”‚  â”œâ”€ streamdeck-engine/            # Actions, state, concurrency, execution
+â”‚  â”œâ”€ streamdeck-update/            # Shared release lookup, version comparison, PowerShell helpers
 â”‚  â””â”€ streamdeck-client-core/       # Discovery cache, connection supervisor, profiles, state projection
 â”‚     â””â”€ starter_profiles.json      # Copy of config/profiles/starter.json (seeded first-run presets)
 â”œâ”€ apps/
 â”‚  â”œâ”€ server/                       # Binary: streamdeck-server
 â”‚  â”‚  â”œâ”€ Cargo.toml
-â”‚  â”‚  â”œâ”€ src/                       # CLI, config, data, pairing, sessions, runtime, exec, logging
+â”‚  â”‚  â”œâ”€ src/                       # CLI, config, data, pairing, sessions, runtime, exec, install/ (mod + windows), logging
 â”‚  â”‚  â””â”€ tests/                     # QUIC loopback + console e2e; fixtures/demo holds test-only demo scripts/actions
+â”‚  â”œâ”€ server-app/                   # Binary: streamdeck-server-app (native egui control center)
+â”‚  â”‚  â””â”€ src/                       # app.rs lifecycle, pages/, state.rs, widgets.rs, modals.rs, capture.rs, update.rs
 â”‚  â””â”€ client/                       # Android/desktop Tauri app
 â”‚     â”œâ”€ package.json, package-lock.json, angular.json, tsconfig*.json
 â”‚     â”œâ”€ src/                       # Angular 22 UI (app/core, app/features), generated bindings.ts
@@ -77,7 +80,9 @@ flowchart TD
     S[streamdeck-script]
     E[streamdeck-engine]
     CC[streamdeck-client-core]
+    U[streamdeck-update]
     SRV[apps/server<br/>streamdeck-server]
+    SGA[apps/server-app<br/>streamdeck-server-app]
     CLI[apps/client/src-tauri<br/>streamdeck-client]
     UI[apps/client/src<br/>Angular 22 + TS]
 
@@ -97,9 +102,14 @@ flowchart TD
     SRV --> I
     SRV --> S
     SRV --> E
+    SRV --> U
+    SGA --> SRV
+    SGA --> P
+    SGA --> U
     CLI --> CC
     CLI --> P
     CLI --> D
+    CLI --> U
     UI -->|typed IPC via tauri-specta| CLI
 ```
 
@@ -112,7 +122,11 @@ Rules:
   about QUIC or Tauri.
 - `streamdeck-client-core` depends on protocol + discovery + transport(client); it
   does **not** depend on server/engine/input/script crates.
-- `apps/server` is the only binary with input/script execution; the Android app
+- `streamdeck-update` is a shared leaf library (serde_json only) for release
+  metadata, version comparison, allowlisted asset URLs and PowerShell helpers;
+  `apps/server` (installer), `apps/server-app` and the Tauri shell use it.
+- `apps/server` and `apps/server-app` (which embeds the `streamdeck-server`
+  library) are the only binaries with input/script execution; the Android app
   cannot pull enigo/process execution accidentally.
 - The Tauri shell depends on `client-core`; the WebView only sees typed DTOs.
 - No cycles; dependency direction is stable and enforced by Cargo.
@@ -127,8 +141,10 @@ Rules:
 | `streamdeck-input` | lib | Typed key/chord/mouse macro DSL, validation, enigo mapping, single-thread atomic input worker, health/cancellation | enigo, tokio, tokio-util, serde |
 | `streamdeck-script` | lib | Script registry/validation, interpreter resolution, preflight checks, process-tree-safe execution, bounded capture, timeout/cancel | process-wrap, which, tokio, tokio-util, serde, windows (Win only) |
 | `streamdeck-engine` | lib | Action config validation/catalog, sequential execution, delays, toggle feedback, concurrency policies, dedupe, state store/revisions, event broadcast | protocol, input, script, tokio, tokio-util, async-trait |
+| `streamdeck-update` | lib | Shared updater helpers: version parsing/comparison, GitHub release metadata, allowlisted asset URLs, PowerShell quoting and runner (hidden window, spawn) | serde_json |
 | `streamdeck-client-core` | lib | Discovery cache/merge, connection supervisor + pairing/token store, shared-profile cache/apply/bootstrap + export, snapshot/delta projection | protocol, discovery, transport, tokio, serde, directories |
 | `apps/server` (`streamdeck-server`) | bin | CLI, server.toml, identity/data files, pairing + token auth, QUIC accept/sessions/RPC, logging, wiring, shutdown | all server-side crates, clap, toml, tracing, crypto |
+| `apps/server-app` (`streamdeck-server-app`) | bin | Native egui/eframe server control center: pages (overview, clients, access, logs, compatibility, settings), tray/background, modals, test-only capture harness, self-update UI | streamdeck-server, protocol, update, eframe/egui, tray-icon, single-instance |
 | `apps/client/src-tauri` (`streamdeck-client`) | cdylib/rlib + bin | Tauri shell, typed commands/events, DTOs, Android overlay, file dialogs, app lifecycle | tauri, tauri-specta, plugins, client-core |
 | `apps/client/src` | TS/Angular 22 | Server picker, pairing, deck + folders, settings, profiles/import/export, profile/key editor, ActionBuilder, app picker, hotkey recorder | Angular 22 (standalone, zoneless, signals, typed reactive forms, lazy router), TypeScript 6, @tauri-apps/api + dialog/fs |
 

@@ -156,12 +156,14 @@ listener.
 | Component | Owns | Never does |
 |---|---|---|
 | `apps/server` (`streamdeck-server`) | CLI, config load/validation, identity/state files, wiring, QUIC accept loop, RPC dispatch, pairing, logging, graceful shutdown | Keyboard injection, script process management (delegated) |
+| `apps/server-app` (`streamdeck-server-app`) | Native egui control center: dashboard pages, tray/background, pairing-approval prompts, per-device PIN UI, self-update UI | Wire/protocol logic, script/input execution (delegated to `streamdeck-server`) |
 | `streamdeck-protocol` | Wire messages, profile schema, IDs, discovery TXT schema, validation, framing, error taxonomy | I/O, threads, sockets, platform APIs |
 | `streamdeck-discovery` | mDNS advertise/browse/resolve/verify, interface selection, event channel | QUIC, auth, profiles |
 | `streamdeck-transport` | TLS identity, pinned QUIC endpoints, framing helpers, connection config | Action semantics, pairing tokens, RPC dispatch |
 | `streamdeck-engine` | Action validation/catalog, step execution, concurrency/dedupe, state store, event emission | Network I/O, OS input, spawning scripts |
 | `streamdeck-input` | Typed macro DSL + enigo mapping, serialized OS input worker, input health | Deciding which action to run, scripts, networking |
 | `streamdeck-script` | Script registry, preflight checks, interpreter resolution, process-tree-safe execution, bounded capture | Action sequencing/state, remote input |
+| `streamdeck-update` | Version parsing/comparison, GitHub release metadata, allowlisted asset URLs, PowerShell quoting/runner | App UI, action semantics, networking beyond the update check |
 | `streamdeck-client-core` | Discovery cache, connection supervisor/pairing, profile store, state projection | WebView/UI, Android Activity integration |
 | `apps/client/src-tauri` | Tauri commands/events, IPC DTOs, platform glue (Android MulticastLock, file dialogs), app lifecycle | Business logic, mDNS/QUIC internals |
 | `apps/client/src` | Presentation: server list, deck grid, editor, feedback animation, import/export UX | Direct network sockets, filesystem beyond granted capabilities |
@@ -169,7 +171,9 @@ listener.
 Dependencies point inward: `protocol` has no dependencies on other workspace
 crates; server and client crates depend on libraries, never the reverse; the Tauri
 shell depends on `client-core`; `client-core` never depends on server/input/script
-crates. See [workspace.md](./workspace.md) for the full graph.
+crates. `streamdeck-update` is a leaf shared by the server installer, the server
+app and the Tauri shell; `apps/server-app` embeds the `streamdeck-server`
+library. See [workspace.md](./workspace.md) for the full graph.
 
 ---
 
