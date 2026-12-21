@@ -1,0 +1,119 @@
+# StreamDeck Server native app (v0.4.0)
+
+The PC server now has a **native Rust desktop app** built with **egui/eframe 0.38.1**
+(egui_glow renderer) and **tray-icon 0.28.0**. It is a separate process from a
+WebView: no HTML, CSS, JavaScript, Electron or Tauri is used for the server UI.
+
+The existing headless `streamdeck-server` remains the core/CLI (matching the
+previous configuration, data, identities, pairings and tests). The GUI binary
+`streamdeck-server-app` starts the same server runtime inside its process, so
+there is no second server: both binaries share `server.toml` and the data
+directory.
+
+## Run / install (Windows)
+
+```powershell
+# from this repo, after cargo build --release -p streamdeck-server-app -p streamdeck-server
+.\target\release\streamdeck-server-app.exe --config <server.toml> --data-dir <data-dir>
+
+# install/update the native app for the current user
+.\target\release\streamdeck-server-app.exe --install --config <your server.toml> --data-dir <your data-dir> --no-start
+# or let the CLI installer do it (GUI + headless CLI next to each other)
+.\target\release\streamdeck-server.exe --install --config <your server.toml> --data-dir <your data-dir>
+
+# uninstall (keeps data unless --purge-data)
+.\streamdeck-server-app.exe --uninstall
+```
+
+`--minimized` starts hidden in the tray (the Startup shortcut uses it). The
+Windows installer now copies **both** executables into
+`%LOCALAPPDATA%\StreamDeck\Server` (`streamdeck-server-app.exe` + the headless
+`streamdeck-server.exe`), embeds the rack icon in both, writes `server.ico`, and
+points Start Menu, Desktop and Installed apps at the GUI. Startup runs the GUI
+with `--minimized`. Remember to allow UDP 41920/41921 (QUIC) and UDP 5353
+(mDNS) on Private networks if Windows Firewall asks.
+
+## Tray and background behaviour
+
+- **Close (X)** hides the window to the notification-area tray; the server keeps
+  running, accepting clients and executing actions. **Minimize** also sends it to
+  the tray (configurable in Settings).
+- Tray menu: **Open StreamDeck Server** and **Quit**. Left-click the tray icon to
+  restore the window. The tooltip/status row shows online state and client count.
+- A second launch uses the single-instance lock; it writes
+  `<data>/server_app.show.request` and exits, which asks the running (possibly
+  hidden) instance to show its window.
+- Settings → Start with Windows creates/removes the per-user Startup shortcut
+  `StreamDeck Server.lnk`; Settings → Start minimized controls normal launches.
+- Quit (tray or sidebar) gracefully shuts down sessions, cancels runs, closes the
+  QUIC endpoint, removes mDNS and flushes logs.
+
+## Pages
+
+| Page | What it shows |
+|---|---|
+| **Overview** | Online status, name, listening address, server ID, TLS fingerprint (copy), client/access/profile/uptime counters, access mode and recent server activity. |
+| **Clients** | Live authenticated clients: platform icon/label, device name, app version, protocol version, remote address, connected duration, linked access entry. **Revoke & disconnect** removes the token, unlinks the access entry and disconnects. Paired (offline) devices are listed with revoke. |
+| **Access & PINs** | Per-device PIN entries: add, generate/copy, enable/disable, Ask on PC vs auto-approve, change PIN (revokes the old token + disconnects), delete. The legacy server PIN is shown only while no device entries exist. |
+| **Logs** | Live in-memory mirror of tracing (5,000 lines), search, level toggles (ERROR/WARN/INFO/DEBUG), auto-follow, copy visible, clear view, open log folder. The append-only `logs/server.log` is never modified by Clear view. Hover a line for its timestamp, target and full message. |
+| **Compatibility** | Server app version, protocol version, minimum client version, platform status (Windows and Android supported/verified; macOS build pipeline only — runtime validation parked; Linux parked/no prebuilt), and each connected client's app/protocol compatibility. |
+| **Settings** | Close-to-tray, minimize-to-tray, start minimized, Start with Windows, config/data/log paths with Open buttons, and About/version details. |
+
+The interface uses the same dark navy/cyan StreamDeck look, responsive layouts
+that fit the 1020px minimum window, and a server-rack icon in the window/header
+and tray.
+
+## Per-device PIN access
+
+There are two pairing modes:
+
+1. **Legacy mode** (no device entries): the server uses the existing
+   `[security]` settings — rotating/fixed server PIN or no-PIN trusted LAN —
+   and approval as before (`Ask on PC` via this GUI, or `auto` from config).
+2. **Per-device PIN mode** (one or more entries): the legacy server PIN / no-PIN
+   speed mode is **bypassed**; new clients must present the PIN of an enabled
+   device entry. This applies even when the config says `pairing = "disabled"`
+   or `pairing_approval = "auto"`. Existing paired tokens keep working.
+
+**Add a device:** Access & PINs → **Add device PIN** → name, expected type
+(Any / Phone / PC), approval (Ask on PC recommended, or auto-approve), and a
+6-digit PIN (generated or typed). The plaintext PIN is shown once in a highlighted
+card with Copy; only an Argon2id PHC hash is stored. Add the entry and give the
+PIN to the phone.
+
+**Pair a phone:** the phone taps the PC, enters that PIN, and (for Ask on PC) the
+server window comes forward with a pairing-request dialog showing the client
+name/platform/app/version and the matched entry label. Approve or deny. On
+approval the client token is linked to the entry. Expected phone/PC type is
+enforced (a Windows client cannot use a Phone entry's PIN). Wrong PINs are
+attempt-limited and temporarily locked. A PIN is never written to tracing/logs.
+
+**Change PIN:** replaces the hash, clears the link, revokes the old client token
+and disconnects the linked session; the device must pair again with the new PIN.
+**Delete:** removes the entry and revokes any linked session. Deleting the last
+entry returns to the legacy pairing mode shown in the UI.
+
+Data: `<data>/device_access.json` (hashes, labels, approval, linked client ID,
+timestamps). Keys are generated/rotated by `argon2`; no plaintext PIN or bearer
+token is stored in the file.
+
+## Technical notes
+
+- New crate `apps/server-app` (lib + thin main) with `src/app.rs` (UI state and
+  pages), `src/runtime.rs` (background Tokio server thread, PIN watcher, GUI
+  approval channel), `src/tray.rs`, `src/theme.rs`, `src/icon.rs`,
+  `src/settings.rs`.
+- Server library additions: `access.rs` (device PIN store), `presence.rs` (live
+  clients), `logging::{LogHub, UiLogEntry, init_logging_with}` (UI mirror),
+  `ApprovalCoordinator::channel` / `request_interactive` (GUI approval prompts),
+  `runtime::{Presentation, ServeOptions, serve_with_options}` and accessors on
+  `RunningServer`.
+- Headless `serve()`/`--install` behaviour is unchanged except the Windows
+  installer now targets the GUI app and copies both executables; the headless
+  binary remains usable for CLI, `--check`, `--list-paired`, `--unpair`, etc.
+- Protocol stays **v6**; clients 0.3.0+ (the released Windows/Android apps) remain
+  compatible. No client rebuild is required for the server app features.
+- Tests: server library 60; loopback 10 (+1 ignored); console e2e 1; GUI library
+  tests 3; protocol 49; engine 47; client-core 37; Angular 81. Windows release
+  GUI built and captured all pages with eframe screenshots (including live
+  Windows client and seeded access entries on an isolated test config/data).

@@ -31,6 +31,7 @@ use tokio_util::task::TaskTracker;
 
 use crate::{
     AppError,
+    access::{DEVICE_ACCESS_FILE, DeviceAccessStore},
     config::{
         LoadedConfig, LogLevel, PairingApproval, PairingOverrides, apply_pairing_overrides,
         load_config,
@@ -44,10 +45,12 @@ use crate::{
     exec::{InputMacroExecutor, ScriptStepExecutor, UnavailableMacroExecutor},
     logging::{init_logging, server_log_path},
     pairing::{
-        ApprovalCoordinator, PairingManager, PinAnnouncement, announce_pin, coordinator,
-        spawn_console_reader,
+        ApprovalCoordinator, ApprovalPrompt, PairingManager, PinAnnouncement, announce_pin,
+        coordinator, spawn_console_reader,
     },
+    presence::PresenceRegistry,
     profiles::{SHARED_PROFILES_FILE, SharedProfiles},
+    server_identity::ServerIdentity,
     session::{
         self, CLOSE_OVERLOADED, CLOSE_SHUTDOWN, HANDSHAKE_TIMEOUT, SessionContext, SessionRegistry,
     },
@@ -66,6 +69,26 @@ const SESSION_SHUTDOWN_GRACE: Duration = Duration::from_secs(5);
 const ENDPOINT_IDLE_GRACE: Duration = Duration::from_secs(2);
 /// PIN rotation tick interval.
 const PIN_TICK_INTERVAL: Duration = Duration::from_millis(500);
+
+/// Presentation mode for [`serve_with_options`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Presentation {
+    /// Interactive console: print the startup banner/PIN and approve pairing via
+    /// stdin.
+    #[default]
+    Console,
+    /// Native GUI: no startup banner or console PIN announcements; interactive
+    /// pairing approval is delivered through
+    /// [`RunningServer::take_approval_prompts`].
+    Gui,
+}
+
+/// Options for embedding the server runtime in the native desktop app.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ServeOptions {
+    /// Whether this runtime is hosted by the GUI or by the headless CLI.
+    pub presentation: Presentation,
+}
 
 /// A running server: QUIC endpoint, mDNS advertisement, engine, and accept loop.
 ///
@@ -87,6 +110,14 @@ pub struct RunningServer {
     profiles: Arc<SharedProfiles>,
     deck: Arc<DeckRuntime>,
     pairing: Arc<PairingManager>,
+    access: Arc<DeviceAccessStore>,
+    presence: Arc<PresenceRegistry>,
+    identity: Arc<ServerIdentity>,
+    approval_prompts: Option<tokio::sync::mpsc::UnboundedReceiver<ApprovalPrompt>>,
+    engine_handle: EngineHandle,
+    input_health: InputHealth,
+    data_dir: PathBuf,
+    config_path: PathBuf,
 }
 
 impl std::fmt::Debug for RunningServer {
@@ -143,6 +174,57 @@ impl RunningServer {
     #[must_use]
     pub fn pairing(&self) -> &Arc<PairingManager> {
         &self.pairing
+    }
+
+    /// Per-device pairing PIN store (GUI only; in-process access only).
+    #[must_use]
+    pub fn access(&self) -> &Arc<DeviceAccessStore> {
+        &self.access
+    }
+
+    /// Live authenticated client presence (in-process GUI access only).
+    #[must_use]
+    pub fn presence(&self) -> &Arc<PresenceRegistry> {
+        &self.presence
+    }
+
+    /// Live server identity (name can change via a client `RenameServer`).
+    #[must_use]
+    pub fn identity(&self) -> &Arc<ServerIdentity> {
+        &self.identity
+    }
+
+    /// Engine handle for catalog/state diagnostics.
+    #[must_use]
+    pub fn engine_handle(&self) -> &EngineHandle {
+        &self.engine_handle
+    }
+
+    /// Input worker health captured at startup.
+    #[must_use]
+    pub fn input_health(&self) -> &InputHealth {
+        &self.input_health
+    }
+
+    /// Server data directory.
+    #[must_use]
+    pub fn data_dir(&self) -> &Path {
+        &self.data_dir
+    }
+
+    /// Configuration file path.
+    #[must_use]
+    pub fn config_path(&self) -> &Path {
+        &self.config_path
+    }
+
+    /// Take the interactive approval prompt receiver (GUI presentation only).
+    ///
+    /// The receiver is created once; subsequent calls return `None`.
+    pub fn take_approval_prompts(
+        &mut self,
+    ) -> Option<tokio::sync::mpsc::UnboundedReceiver<ApprovalPrompt>> {
+        self.approval_prompts.take()
     }
 
     /// Gracefully stop the server:
@@ -573,6 +655,23 @@ pub async fn serve(
     data_dir: PathBuf,
     shutdown: CancellationToken,
 ) -> Result<RunningServer, AppError> {
+    serve_with_options(loaded, data_dir, shutdown, ServeOptions::default()).await
+}
+
+/// `serve` with a choice of presentation (headless console or native GUI
+/// hosting).
+///
+/// In [`Presentation::Gui`] the runtime suppresses the stdout startup banner
+/// and console PIN announcements. Interactive pairing approval is delivered as
+/// [`ApprovalPrompt`]s through [`RunningServer::take_approval_prompts`]; the
+/// GUI must keep the runtime alive and call [`RunningServer::shutdown`] on exit.
+pub async fn serve_with_options(
+    loaded: LoadedConfig,
+    data_dir: PathBuf,
+    shutdown: CancellationToken,
+    options: ServeOptions,
+) -> Result<RunningServer, AppError> {
+    let gui = options.presentation == Presentation::Gui;
     ensure_data_dir(&data_dir).map_err(AppError::runtime)?;
     let server_id = load_or_create_server_id(&data_dir).map_err(AppError::runtime)?;
     let identity = load_or_create_tls_identity(&data_dir, server_id).map_err(AppError::runtime)?;
@@ -601,16 +700,41 @@ pub async fn serve(
     let security = &loaded.config.security;
     let pin_ttl = Duration::from_secs(security.pairing_pin_ttl_secs);
     let approval_timeout = Duration::from_secs(security.pairing_approval_timeout_secs);
+    let access = Arc::new(
+        DeviceAccessStore::load(
+            data_dir.join(DEVICE_ACCESS_FILE),
+            security.max_pairing_attempts,
+            Duration::from_secs(security.pairing_pin_ttl_secs.max(1)),
+        )
+        .map_err(|error| AppError::runtime(anyhow::Error::new(error)))?,
+    );
+    tracing::info!(
+        device_entries = access.len(),
+        device_pin_mode = access.device_mode(),
+        path = %access.path().display(),
+        "loaded device access PINs"
+    );
     let pairing = Arc::new(match &security.pairing_pin {
         Some(pin) => PairingManager::new_fixed(pin.clone(), pin_ttl, security.max_pairing_attempts),
         None => PairingManager::new(security.pairing, pin_ttl, security.max_pairing_attempts),
     });
-    let approval_input = match security.pairing_approval {
-        PairingApproval::Console => Some(spawn_console_reader()),
-        PairingApproval::Auto => None,
+    let (approver, approval_prompts): (
+        Arc<ApprovalCoordinator>,
+        Option<tokio::sync::mpsc::UnboundedReceiver<ApprovalPrompt>>,
+    ) = if gui {
+        let (approver, receiver) =
+            ApprovalCoordinator::channel(security.pairing_approval, approval_timeout);
+        (approver, Some(receiver))
+    } else {
+        let approval_input = match security.pairing_approval {
+            PairingApproval::Console => Some(spawn_console_reader()),
+            PairingApproval::Auto => None,
+        };
+        (
+            coordinator(security.pairing_approval, approval_timeout, approval_input),
+            None,
+        )
     };
-    let approver: Arc<ApprovalCoordinator> =
-        coordinator(security.pairing_approval, approval_timeout, approval_input);
 
     // Input worker: a failed start degrades macro actions only; script actions
     // and the server still work.
@@ -762,18 +886,20 @@ pub async fn serve(
         tracing::warn!(%warning, "script preflight warning (re-checked before each run)");
     }
 
-    let current_pin = pairing.current_pin(Instant::now()).await;
-    print_startup_banner(
-        &loaded,
-        &data_dir,
-        server_id,
-        fingerprint,
-        local_addr,
-        advertiser.as_deref(),
-        &input_health,
-        current_pin.as_ref(),
-        &shared_profile_state,
-    );
+    if !gui {
+        let current_pin = pairing.current_pin(Instant::now()).await;
+        print_startup_banner(
+            &loaded,
+            &data_dir,
+            server_id,
+            fingerprint,
+            local_addr,
+            advertiser.as_deref(),
+            &input_health,
+            current_pin.as_ref(),
+            &shared_profile_state,
+        );
+    }
 
     // PIN rotation: a periodic tick prints the new PIN when the old one expires.
     // Fixed PINs never rotate, so no maintenance task is needed for them.
@@ -790,7 +916,7 @@ pub async fn serve(
                     biased;
                     () = token.cancelled() => break,
                     _ = interval.tick() => {
-                        if let Some(pin) = pairing.tick(Instant::now()).await {
+                        if let Some(pin) = pairing.tick(Instant::now()).await && !gui {
                             println!();
                             println!("  The pairing PIN expired; a new PIN is shown below.");
                             announce_pin(&pin);
@@ -801,16 +927,20 @@ pub async fn serve(
         }))
     };
 
-    let identity = Arc::new(crate::server_identity::ServerIdentity::new(
+    let identity = Arc::new(ServerIdentity::new(
         server_info,
         loaded.config_path.clone(),
         advertiser.clone(),
     ));
+    let presence = Arc::new(PresenceRegistry::new());
     let session_ctx = Arc::new(SessionContext {
-        identity,
-        engine: engine_handle,
+        identity: Arc::clone(&identity),
+        engine: engine_handle.clone(),
         pairing: Arc::clone(&pairing),
         approver,
+        access: Arc::clone(&access),
+        presence: Arc::clone(&presence),
+        console_announcements: !gui,
         paired: Arc::clone(&paired),
         profiles: Arc::clone(&shared_profiles),
         deck: Arc::clone(&deck),
@@ -854,6 +984,14 @@ pub async fn serve(
         profiles: shared_profiles,
         deck,
         pairing,
+        access,
+        presence,
+        identity,
+        approval_prompts,
+        engine_handle,
+        input_health: input_health.clone(),
+        data_dir,
+        config_path: loaded.config_path.clone(),
     })
 }
 

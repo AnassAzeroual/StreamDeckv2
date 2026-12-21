@@ -1067,6 +1067,59 @@ The user wanted long shutdown countdowns (1 hour or more), e.g. setting
   `remaining_ms` is `u32` (≈49.7 days practical ceiling).
 - Post-release, local only; `main` ahead of `origin/main` and not pushed.
 
+### Native Rust server app (v0.4.0, 2026-12-21, local/unreleased)
+
+The user asked for the server to become a real native Rust app with a great UI,
+tray/background behaviour, live logs, connected-client list, version
+compatibility and per-device PIN management. After comparing current crates
+(eframe 0.38.1, iced 0.14, Slint 1.19.1, GPUI snapshots, tray-icon 0.28) **egui via
+eframe 0.38.1 + egui_glow + tray-icon 0.28** was chosen; user approved the goal.
+
+- **New crate** `apps/server-app` (lib + thin binary) with app/runtime/tray/
+  settings/theme/icon modules. `streamdeck-server` remains the headless core and
+  is embedded in the GUI process; shared config/data/identity/pairings/profiles.
+- **Server library additions:** `access.rs` (Argon2id per-device PIN entries,
+  hashing, Ask/Auto approval, expected Phone/PC type, attempt lockout, link/
+  rotate/delete/unlink, atomic JSON persistence), `presence.rs` (authenticated
+  clients with name/platform/app_version/peer/session/cancel), `logging::LogHub`
+  + `UiLogEntry` + `init_logging_with` (5k-line UI mirror), approval GUI channel
+  (`ApprovalCoordinator::channel/request_interactive`, `ApprovalPrompt`),
+  `runtime::{Presentation, ServeOptions, serve_with_options}` + accessors.
+- **Pairing:** when device entries exist, legacy `pairing = disabled/auto` is
+  bypassed: Hello requires a token, AuthRequired reports PIN, Pair checks device
+  PINs and emits interactive GUI prompts for Ask entries regardless of global
+  approval; token links to entry; old clients/tokens unaffected. No protocol bump
+  (v6).
+- **UI pages:** Overview, Clients (live presence + paired/offline list, revoke &
+  disconnect), Access & PINs (add/change/delete, revealed-once PIN card, enable,
+  Ask/Auto toggles), Logs (search, levels, auto-follow, copy, clear view, open
+  folder), Compatibility (server/protocol/min client, platform matrix, connected
+  versions), Settings (close/minimize/start-minimized, Start with Windows,
+  paths) and a pairing-request dialog. Header shows app version/protocol and live
+  status; toasts; server-rack window/tray icon.
+- **Tray:** tray-icon menu Open/Quit, left click restore, tooltip status with
+  client count/pairing request; close/minimize cancel close and hide via
+  eframe viewport commands; Startup launches `--minimized`; single instance
+  writes `server_app.show.request`; settings file `server_app_settings.json`.
+- **Installer:** server `install.rs` now installs both GUI (`streamdeck-server-
+  app.exe`) and headless CLI, finds siblings by fixed/versioned names, points
+  shortcuts/Installed apps at the GUI, Startup args add `--minimized`, stops both
+  process names, uninstalls via GUI `--uninstall` (added CLI flags), strips old
+  flow's single-exe assumptions. GUI app build embeds the rack icon via
+  `embed-resource`.
+- **Windows verification:** release GUI built (eframe with glow feature; debug
+  build exits under the locked session, release runs); installed via 0.4.0
+  headless `--install`; hidden tray launch stays alive and reconnects Windows
+  Desktop client; second-instance show request consumed; full-page eframe
+  screenshot capture on isolated test data and real config/data (six pages).
+  `SESSION_LOCKED` prevented CUA clicks (tray/menus/modals not interactively
+  verified).
+- **Tests:** server lib 60, loopback 10 (+1 ignored) including new device-PIN
+  GUI-approval e2e, console e2e 1, GUI lib 3, protocol 49, engine 47,
+  client-core 37, Angular 81. Version bumped to 0.4.0 (Cargo/package/tauri/
+  workflow) while clients stay protocol-compatible at 0.3.0. No push/release in
+  this pass.
+
 ## 7. Goal
 
 A persisted session goal drives this migration: replace every React page and
@@ -1074,7 +1127,6 @@ component with Angular 22.3.4 best-practice implementations (standalone,
 zoneless, signals, new control flow, typed forms, lazy router, tests), preserve
 protocol/server and all features, validate on Android and Windows, switch Tauri
 at parity, remove React, and do not sync/release until the user says **sync**.
-
 
 
 

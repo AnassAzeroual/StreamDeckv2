@@ -1494,6 +1494,53 @@ Android APK is debug-key signed and arm64-only; the macOS DMG is unsigned/ad-hoc
 protocol **v6** requires matching server/client versions; GitHub release assets
 are private to repository collaborators. Full notes are on the release page.
 
+## Native server app v0.4.0 (2026-12-21, unreleased/local)
+
+**Not published as a GitHub release.** Windows server/client/CLI source version
+is bumped to 0.4.0 (protocol stays **v6**; existing 0.3.0 Windows/Android
+clients remain compatible).
+
+- **Native app:** `streamdeck-server-app.exe` (Rust, egui/eframe 0.38.1 with the
+  egui_glow renderer + tray-icon 0.28; no WebView/JS) around the existing
+  `streamdeck-server` library. Headless `streamdeck-server.exe` remains.
+- **Built and installed:** release GUI and headless CLI built; `streamdeck-server
+  --install` copied **both** exes to `%LOCALAPPDATA%\StreamDeck\Server`, wrote
+  embedded rack icons/`server.ico`, installed Start Menu/Desktop shortcuts
+  pointing at `streamdeck-server-app.exe --config ... --data-dir ...`, and made
+  the Startup shortcut use `--minimized`. Installed app launched hidden in the
+  tray, stayed responsive (`Responding=True`), started the server on 0.0.0.0:41921
+  and the installed Windows Desktop client reconnected. A second app launch wrote
+  `server_app.show.request` and exited; the running instance consumed the request
+  (single-instance/show behaviour verified by file handshake).
+- **UI capture verification:** eframe `ViewportCommand::Screenshot` harness
+  (`--capture-ui DIR`, hidden test hook) rendered and saved all six pages at
+  1240×840 with an isolated test config/data: Overview, Clients, Access & PINs,
+  Logs, Compatibility, Settings. A second capture against real config/data after
+  waiting for reconnection showed the **Windows Desktop client** connected
+  (`windows · app 0.3.0 · protocol 6 · 192.168.1.73`) and the offline Android
+  pairing. Seeded two test access entries (Galaxy S25/Phone/Ask on PC and Office
+  PC/PC/Auto) were rendered on Access & PINs. No test entries were written to real
+  data.
+- **Per-device PIN e2e:** new loopback test `device_pin_pairing_overrides_legacy_and_uses_gui_approval`
+  starts `serve_with_options(... Presentation::Gui)` with legacy pairing disabled
+  and approval auto, adds a Phone entry with Ask on PC, verifies `hello` returns
+  `auth_required(Pin)`, a wrong PIN is rejected, the correct PIN emits a GUI
+  approval prompt naming the entry/client, approval yields a token, the new
+  client appears in presence with platform/app version, and the entry is linked.
+- **Tests:** server library **60**; loopback **10** (+1 ignored); console e2e **1**;
+  GUI library **3**; protocol **49**; engine **47**; client-core **37**; Angular
+  **81** (last run before the 0.4.0 bump; no Angular code changed).
+- **Not verified interactively:** tray left/right-click, close-X/minimize-to-tray
+  and the approver Add/Change-PIN dialogs were not clicked because the desktop
+  session was locked (`SESSION_LOCKED`, screen recording/accessibility
+  permissions false). The release GUI survived that state and rendered via
+  eframe screenshots; logic/state paths are covered by tests. Android client did
+  not reconnect during the 9 s real-data capture window (offline list entry is
+  shown); Windows client did.
+- **Out of this pass:** dangerous-action guard and cancel-running-countdown UI
+  remain future ideas; pairing approval already requests user attention and opens
+  the window.
+
 ## Release v0.3.0 (2026-12-20)
 
 **Release page:** https://github.com/AnassAzeroual/StreamDeckv2/releases/tag/v0.3.0
@@ -1585,4 +1632,3 @@ f2af3bb3bd874e4718d308d47bf771ab0a6f108e13735e2dec275814ccdd52ff  StreamDeck_0.2
 - Local installed server/client were refreshed to 0.2.0; release assets were
   uploaded and verified on the GitHub release. `main` was pushed with the
   version bump and docs.
-

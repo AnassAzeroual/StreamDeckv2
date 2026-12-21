@@ -1,0 +1,37 @@
+[package]
+name = "streamdeck-server-app"
+description = "StreamDeck native desktop server control center (egui/eframe)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "streamdeck-server-app"
+path = "src/main.rs"
+
+[dependencies]
+streamdeck-server = { path = "../server" }
+streamdeck-protocol.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+eframe = { version = "0.38.1", features = ["glow"] }
+egui = "0.38.1"
+tray-icon = "0.28.0"
+image = { version = "0.25.9", default-features = false, features = ["png"] }
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+chrono = { version = "0.4.42", default-features = false, features = ["clock", "std"] }
+single-instance = "0.3.3"
+
+[target.'cfg(windows)'.build-dependencies]
+embed-resource = "3"

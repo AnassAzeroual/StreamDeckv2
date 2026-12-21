@@ -33,6 +33,7 @@
     clippy::too_many_lines
 )]
 
+pub mod access;
 pub mod apps;
 pub mod config;
 pub mod data;
@@ -41,6 +42,7 @@ pub mod exec;
 pub mod install;
 pub mod logging;
 pub mod pairing;
+pub mod presence;
 pub mod profiles;
 pub mod runtime;
 pub mod script_console;

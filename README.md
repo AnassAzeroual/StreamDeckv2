@@ -1,4 +1,4 @@
-﻿# StreamDeck v2
+# StreamDeck v2
 
 A local-first, cross-platform **virtual Stream Deck**: a native Rust PC server
 (Windows, Linux, macOS) + an Android client (Tauri v2 + Rust core, optimized for
@@ -36,6 +36,35 @@ Prebuilt downloads are attached to the latest GitHub Release:
 Each release also includes `SHA256SUMS.txt` and a macOS `.dmg.sha256`. Server,
 Windows client, Android APK and macOS DMG speak **protocol v6**; download matching
 versions together. This repository is private, so sign in to GitHub to download.
+
+## What's new in v0.4.0
+
+- **Native Rust server app:** `streamdeck-server-app` is a pure-Rust egui/eframe
+  desktop control center (egui_glow renderer, tray-icon; **no WebView/HTML/JS**)
+  around the existing headless core. Closing/minimizing hides it to the
+  notification-area tray; Startup runs it minimized. A second launch asks the
+  running instance to show its window.
+- **Server dashboard:** Overview (status, listening address, fingerprint, counters,
+  recent activity), live **Logs** (search, levels, auto-follow, copy, clear view),
+  live **Clients** (platform, device name, app version, protocol, address,
+  duration; revoke & disconnect), **Compatibility** matrix, **Settings** and a
+  **pairing-request dialog** that replaces the console prompt.
+- **Per-device PIN access:** add/change/delete device PIN entries for phones or
+  PCs, generated or typed 6-digit PINs stored as Argon2id hashes, Ask-on-PC or
+  auto-approve, token linking, disable, revoke and disconnect. Once entries exist
+  they override the legacy server-PIN/no-PIN mode; existing paired devices keep
+  working. See [docs/server-app.md](docs/server-app.md).
+- **Windows installer:** installs both `streamdeck-server-app.exe` and the
+  headless CLI, embeds the rack icon, points Start Menu/Desktop/Installed apps
+  at the GUI, and uses `--minimized` for the Startup shortcut.
+- **Renderer:** eframe 0.38.1 with the **egui_glow** renderer for broad Windows
+  driver/RDP compatibility. Protocol stays **v6**: released 0.3.0 Windows/Android
+  clients remain compatible; no client rebuild is required for these features.
+
+Build/run: `cargo build --release -p streamdeck-server-app -p streamdeck-server`
+then `target\release\streamdeck-server-app.exe --config <server.toml> --data-dir <data-dir>`.
+Full usage and PIN semantics: [docs/server-app.md](docs/server-app.md).
+v0.4.0 is not yet published as a GitHub release.
 
 ## What's new in v0.3.0
 
@@ -320,7 +349,8 @@ acceptance criteria.
 | `streamdeck-script` (preflight + process-tree runner) | **Implemented** | 5 unit + 21 integration tests (Python/PowerShell/timeout/cancel/cap) |
 | `streamdeck-discovery` + `streamdeck-transport` | **Implemented** | 12 + 13 tests (+doctests); 2 mDNS loopback tests are `#[ignore]` by default |
 | `streamdeck-engine` | **Implemented** | 47 tests: steps/delays, fail-fast, toggle, concurrency, dedupe, cancellation, state ordering |
-| `streamdeck-server` | **Implemented (PC server)** | 54 unit + 9 QUIC loopback + 1 console-approval e2e tests; `--check`, mDNS, QUIC, pairing/token, fixed/no-PIN modes, remove/re-pair, `--unpair`, shared deck state (profiles + custom actions), live catalog recompile/broadcast, inline script execution, `--import-profiles`, execute, state, logs, shutdown |
+| `streamdeck-server` | **Implemented (PC server)** | 60 unit + 10 QUIC loopback (+1 ignored) + 1 console-approval e2e tests; `--check`, mDNS, QUIC, pairing/token, fixed/no-PIN modes, remove/re-pair, `--unpair`, shared deck state (profiles + custom actions), live catalog recompile/broadcast, inline script execution, `--import-profiles`, execute, state, logs, shutdown |
+| `streamdeck-server-app` (native Rust GUI) | **Implemented; Windows release verified** | egui/eframe 0.38.1 + egui_glow + tray-icon 0.28; tray/background, live logs, connected clients, compatibility, per-device PINs (Argon2id), GUI pairing approval. 3 lib tests + device-PIN loopback e2e; all six pages captured. See [docs/server-app.md](docs/server-app.md). |
 | `streamdeck-client-core` | **Implemented** | 37 tests: shared deck cache/apply/bootstrap, online mutation gating, custom action export/import, storage/pairing, discovery cache, state projection, supervisor |
 | Tauri shell + Angular 22 UI + typed IPC | **Implemented; phone and Windows UI validated** | 25 commands, 7 events, generated bindings; `npm run build` + 81 Vitest tests green; Windows release exe/NSIS built and launched (`target\release\streamdeck-client.exe`); server picker, deck/folders, settings, profiles/import/export, key editor, ActionBuilder, app picker/hotkey recorder, dirty guard and delete confirmation validated on S25 Ultra + Windows. React UI removed; see [Angular migration audit](docs/angular-migration-audit.md). |
 | Android `gen/android` + overlay + release APK | **Built and validated on S25 Ultra (Android 17)** | targetSdk 37, API 37 `ACCESS_LOCAL_NETWORK` prompt/denial verified, MulticastLock lifecycle, 16 KB-aligned native lib; minimal header, **keep-screen-on**, and landscape deck reflow (header unchanged, keys 8ÃƒÆ’Ã¢â‚¬â€5 for a 5ÃƒÆ’Ã¢â‚¬â€8 profile) validated on device (screenshots 66ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“67; [keep-screen-on](docs/device-validation.md#android-keep-screen-on-2026-12-19), [landscape](docs/device-validation.md#header-and-android-landscape-2026-12-19)) |
@@ -843,7 +873,6 @@ Workspace source is dual-licensed under **MIT OR Apache-2.0**; see
 licenses with `cargo deny`/`cargo about` before distribution. Tauri, Angular,
 RxJS, Lucide icons (ISC), and all listed crates are open source; no paid plugins
 are used.
-
 
 
 

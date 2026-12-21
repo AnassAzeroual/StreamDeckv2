@@ -1,0 +1,179 @@
+//! StreamDeck Server native desktop app library (egui/eframe).
+//!
+//! A pure-Rust control center around the existing `streamdeck-server` library:
+//! system tray/background operation, live logs, connected clients, per-device
+//! PIN access and version compatibility.
+
+#![forbid(unsafe_code)]
+#![allow(clippy::doc_markdown)]
+#![allow(unreachable_pub)]
+
+mod app;
+mod icon;
+mod runtime;
+mod settings;
+mod theme;
+mod tray;
+
+use std::{path::PathBuf, sync::Arc};
+
+use clap::Parser;
+use streamdeck_server::{data::resolve_data_dir, logging::LogHub, runtime::DEFAULT_CONFIG_PATH};
+
+use crate::app::ServerApp;
+
+/// Native StreamDeck Server control center.
+#[derive(Debug, Parser)]
+#[command(
+    name = "streamdeck-server-app",
+    version,
+    about = "StreamDeck Server native desktop app"
+)]
+struct Args {
+    /// Server TOML configuration file (defaults to server.toml next to the exe).
+    #[arg(long, value_name = "PATH")]
+    config: Option<PathBuf>,
+
+    /// Data directory for identity, certificates, pairings, device PINs, profiles and logs.
+    #[arg(long, value_name = "PATH")]
+    data_dir: Option<PathBuf>,
+
+    /// Start hidden in the notification-area tray.
+    #[arg(long)]
+    minimized: bool,
+
+    /// Test hook: render every page and save eframe screenshots into DIR, then quit.
+    #[arg(long, hide = true, value_name = "DIR")]
+    capture_ui: Option<PathBuf>,
+
+    /// Windows: install this GUI app (and the headless CLI) for the current user.
+    #[arg(long, conflicts_with = "uninstall")]
+    install: bool,
+
+    /// With `--install`, do not start the app after installing.
+    #[arg(long, requires = "install")]
+    no_start: bool,
+
+    /// Windows: remove the installed app, shortcuts and startup entry (keeps data by default).
+    #[arg(long, conflicts_with = "install")]
+    uninstall: bool,
+
+    /// With `--uninstall`, also remove installed data and scripts.
+    #[arg(long, requires = "uninstall")]
+    purge_data: bool,
+}
+
+fn default_config_path() -> PathBuf {
+    let cwd = PathBuf::from(DEFAULT_CONFIG_PATH);
+    if cwd.exists() {
+        return cwd;
+    }
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(dir) = exe.parent()
+    {
+        for candidate in [
+            dir.join("server.toml"),
+            dir.join("config").join("server.toml"),
+        ] {
+            if candidate.exists() {
+                return candidate;
+            }
+        }
+    }
+    cwd
+}
+
+/// Run the native server app (CLI entry point).
+pub fn launch() -> eframe::Result {
+    let args = Args::parse();
+    let config_path = args.config.clone().unwrap_or_else(default_config_path);
+    let data_dir = match args.data_dir.clone() {
+        Some(path) => path,
+        None => resolve_data_dir(None).unwrap_or_else(|_| PathBuf::from(".streamdeck-data")),
+    };
+    if args.install {
+        let result = streamdeck_server::install::install_from_app(
+            &config_path,
+            args.data_dir.as_deref(),
+            !args.no_start,
+        );
+        return match result {
+            Ok(()) => Ok(()),
+            Err(error) => {
+                eprintln!("error: {}", error.report());
+                std::process::exit(i32::from(error.exit_code()));
+            }
+        };
+    }
+    if args.uninstall {
+        return match streamdeck_server::install::uninstall_cli(args.purge_data) {
+            Ok(()) => Ok(()),
+            Err(error) => {
+                eprintln!("error: {}", error.report());
+                std::process::exit(i32::from(error.exit_code()));
+            }
+        };
+    }
+    let settings = settings::load(&data_dir);
+    let start_hidden = args.minimized || settings.start_minimized;
+    if let Some(dir) = &args.capture_ui {
+        let _ = std::fs::create_dir_all(dir);
+    }
+
+    // One server app instance per user/session. A second launch exits quietly;
+    // the existing tray icon opens the running window.
+    let _instance = match single_instance::SingleInstance::new("streamdeck-server-app-v1") {
+        Ok(instance) => {
+            if !instance.is_single() {
+                // Ask the already-running instance to show its window (it may be
+                // hidden in the tray) and exit this second instance.
+                let _ = std::fs::write(data_dir.join("server_app.show.request"), b"show");
+                eprintln!("StreamDeck Server is already running; asking it to show its window.");
+                return Ok(());
+            }
+            Some(instance)
+        }
+        Err(error) => {
+            eprintln!("warning: single-instance lock unavailable: {error}");
+            None
+        }
+    };
+
+    let logs = Arc::new(LogHub::new(5000));
+    let runtime = runtime::start(config_path.clone(), data_dir.clone(), Arc::clone(&logs));
+
+    let mut viewport = egui::ViewportBuilder::default()
+        .with_title("StreamDeck Server")
+        .with_inner_size([1240.0, 840.0])
+        .with_min_inner_size([1020.0, 660.0])
+        .with_visible(!start_hidden);
+    if let Ok((rgba, width, height)) = icon::rgba() {
+        viewport = viewport.with_icon(Arc::new(egui::IconData {
+            rgba,
+            width,
+            height,
+        }));
+    }
+    let options = eframe::NativeOptions {
+        viewport,
+        // egui_glow: broad driver compatibility on older Windows PCs and RDP.
+        renderer: eframe::Renderer::Glow,
+        ..Default::default()
+    };
+    eframe::run_native(
+        "StreamDeck Server",
+        options,
+        Box::new(move |cc| {
+            Ok(Box::new(ServerApp::new(
+                cc,
+                config_path,
+                data_dir,
+                settings,
+                runtime,
+                logs,
+                start_hidden,
+                args.capture_ui.clone(),
+            )))
+        }),
+    )
+}

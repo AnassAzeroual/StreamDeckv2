@@ -29,8 +29,13 @@ use streamdeck_protocol::{
     ProfileImportMode, ProfileName, ReplyFrame, RequestFrame, RequestId, RunId, ScriptLanguage,
     ServerEvent, ServerReply, SlotIndex, StateRevision, TimestampMs,
 };
+use streamdeck_server::access::{
+    DEVICE_ACCESS_FILE, DeviceAccessStore, DeviceApproval, ExpectedPlatform,
+};
 use streamdeck_server::config::{LoadedConfig, PairingApproval, load_config};
-use streamdeck_server::runtime::{RunningServer, serve};
+use streamdeck_server::runtime::{
+    Presentation, RunningServer, ServeOptions, serve, serve_with_options,
+};
 use streamdeck_transport::{
     ClientEndpoint, accept_event_stream, open_control_stream, quinn, read_frame, write_frame,
 };
@@ -2034,6 +2039,164 @@ async fn mdns_advertises_server_identity_and_txt() {
 
     let _ = browser.shutdown().await;
     shutdown.cancel();
+    server.shutdown().await.expect("shutdown");
+    cleanup(&data_dir);
+}
+
+// ---------------------------------------------------------------------------
+// GUI per-device PIN pairing (v0.4.0): entry takes precedence over legacy
+// pairing mode, wrong PIN fails, "Ask on PC" uses the GUI approval channel.
+// ---------------------------------------------------------------------------
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn device_pin_pairing_overrides_legacy_and_uses_gui_approval() {
+    let data_dir = temp_data_dir("device-pin");
+    std::fs::create_dir_all(&data_dir).expect("data dir");
+    let access_path = data_dir.join(DEVICE_ACCESS_FILE);
+    {
+        let store = DeviceAccessStore::load(access_path, 5, Duration::from_secs(30)).expect("load");
+        store
+            .add(
+                "My phone",
+                ExpectedPlatform::Phone,
+                DeviceApproval::AskOnPc,
+                &PairingPin::new("246810").expect("pin"),
+            )
+            .expect("add access entry");
+    }
+    // Legacy pairing is disabled and approval is auto in config; the device
+    // entry must still force PIN mode and ask interactively via the GUI channel.
+    let loaded = loopback_loaded("device-pin", PairingMode::Disabled);
+    let mut server = serve_with_options(
+        loaded,
+        data_dir.clone(),
+        CancellationToken::new(),
+        ServeOptions {
+            presentation: Presentation::Gui,
+        },
+    )
+    .await
+    .expect("GUI server starts");
+    assert!(server.access().device_mode());
+    assert_eq!(server.presence().len(), 0);
+    let mut prompts = server
+        .take_approval_prompts()
+        .expect("GUI approval channel");
+    let endpoint = ClientEndpoint::new().expect("client endpoint");
+    let client_id = ClientId::new();
+    let client = android_client(client_id);
+    let conn = connect(&endpoint, &server).await;
+    let (mut send_stream, mut recv_stream) =
+        open_control_stream(&conn).await.expect("control stream");
+
+    let hello_id = send(
+        &mut send_stream,
+        ClientRequest::Hello {
+            protocol_version: PROTOCOL_VERSION,
+            client: client.clone(),
+            token: None,
+        },
+    )
+    .await;
+    let hello_reply = read_reply(&mut recv_stream).await;
+    assert_eq!(hello_reply.id, hello_id);
+    match hello_reply.reply {
+        ServerReply::AuthRequired { pairing, .. } => assert_eq!(pairing, PairingMode::Pin),
+        other => panic!("expected auth_required (Pin), got {other:?}"),
+    }
+
+    let wrong_id = send(
+        &mut send_stream,
+        ClientRequest::Pair {
+            client: client.clone(),
+            pin: PairingPin::new("000000").expect("pin"),
+        },
+    )
+    .await;
+    let wrong_reply = read_reply(&mut recv_stream).await;
+    assert_eq!(wrong_reply.id, wrong_id);
+    match wrong_reply.reply {
+        ServerReply::Error { error } => assert_eq!(error.code, ErrorCode::PairingFailed),
+        other => panic!("expected pairing_failed, got {other:?}"),
+    }
+
+    let pair_id = send(
+        &mut send_stream,
+        ClientRequest::Pair {
+            client: client.clone(),
+            pin: PairingPin::new("246810").expect("pin"),
+        },
+    )
+    .await;
+    let prompt = tokio::time::timeout(Duration::from_secs(5), prompts.recv())
+        .await
+        .expect("prompt timeout")
+        .expect("prompt");
+    assert!(
+        prompt.summary.contains("My phone"),
+        "prompt: {}",
+        prompt.summary
+    );
+    assert!(
+        prompt.summary.contains("Galaxy S25 Ultra"),
+        "prompt: {}",
+        prompt.summary
+    );
+    assert!(prompt.approve(), "approval reaches waiting pair handler");
+    let pair_reply = read_reply(&mut recv_stream).await;
+    assert_eq!(pair_reply.id, pair_id);
+    let token = match pair_reply.reply {
+        ServerReply::PairAccepted {
+            client_id: got,
+            token,
+        } => {
+            assert_eq!(got, client_id);
+            token
+        }
+        other => panic!("expected pair_accepted, got {other:?}"),
+    };
+    let auth_id = send(
+        &mut send_stream,
+        ClientRequest::Hello {
+            protocol_version: PROTOCOL_VERSION,
+            client: client.clone(),
+            token: Some(token),
+        },
+    )
+    .await;
+    let auth_reply = read_reply(&mut recv_stream).await;
+    assert_eq!(auth_reply.id, auth_id);
+    assert!(matches!(
+        auth_reply.reply,
+        ServerReply::HelloAccepted { .. }
+    ));
+    let mut events = accept_event_stream(&conn).await.expect("event stream");
+    let first = tokio::time::timeout(
+        Duration::from_secs(5),
+        read_frame::<ServerEvent>(&mut events),
+    )
+    .await
+    .expect("snapshot timeout")
+    .expect("snapshot read")
+    .expect("snapshot frame");
+    assert!(matches!(first, ServerEvent::Snapshot { .. }));
+
+    // Presence lists the phone with its app version/platform, and the access
+    // entry is linked to the authenticated client.
+    let clients = server.presence().snapshot();
+    assert_eq!(clients.len(), 1);
+    assert_eq!(clients[0].name, "Galaxy S25 Ultra");
+    assert_eq!(clients[0].platform, "android");
+    assert_eq!(clients[0].app_version, "0.1.0");
+    assert_eq!(clients[0].client_id, client_id);
+    let entry = &server.access().snapshot()[0];
+    assert_eq!(entry.paired_client_id, Some(client_id));
+    assert_eq!(
+        entry.paired_client_name.as_deref(),
+        Some("Galaxy S25 Ultra")
+    );
+
+    assert!(server.presence().disconnect(&client_id));
+    tokio::time::sleep(Duration::from_millis(100)).await;
     server.shutdown().await.expect("shutdown");
     cleanup(&data_dir);
 }

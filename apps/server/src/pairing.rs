@@ -44,7 +44,7 @@ use base64::Engine as _;
 use streamdeck_protocol::{ClientToken, PairingMode, PairingPin};
 use subtle::ConstantTimeEq;
 use thiserror::Error;
-use tokio::sync::{Mutex, mpsc};
+use tokio::sync::{Mutex, mpsc, oneshot};
 
 use crate::config::PairingApproval;
 
@@ -503,7 +503,41 @@ pub struct ApprovalCoordinator {
     approval: PairingApproval,
     timeout: Duration,
     pending: AtomicBool,
-    input: Mutex<Option<mpsc::UnboundedReceiver<String>>>,
+    backend: Mutex<ApprovalBackend>,
+}
+
+/// A request for an interactive approval shown by the server GUI.
+#[derive(Debug)]
+pub struct ApprovalPrompt {
+    /// Human-readable description of the requesting client.
+    pub summary: String,
+    decision: Option<oneshot::Sender<ApprovalOutcome>>,
+}
+
+impl ApprovalPrompt {
+    /// Approve the request (the prompt is consumed and cannot be answered twice).
+    pub fn approve(self) -> bool {
+        self.respond(ApprovalOutcome::Approved)
+    }
+
+    /// Deny the request.
+    pub fn deny(self) -> bool {
+        self.respond(ApprovalOutcome::Denied)
+    }
+
+    /// Send an explicit outcome; returns `false` if the request already timed
+    /// out or was cancelled.
+    pub fn respond(self, outcome: ApprovalOutcome) -> bool {
+        self.decision
+            .is_some_and(|decision| decision.send(outcome).is_ok())
+    }
+}
+
+#[derive(Debug)]
+enum ApprovalBackend {
+    Auto,
+    Console(Option<mpsc::UnboundedReceiver<String>>),
+    Channel(mpsc::UnboundedSender<ApprovalPrompt>),
 }
 
 impl ApprovalCoordinator {
@@ -515,11 +549,16 @@ impl ApprovalCoordinator {
         timeout: Duration,
         input: Option<mpsc::UnboundedReceiver<String>>,
     ) -> Self {
+        let backend = if approval == PairingApproval::Auto {
+            ApprovalBackend::Auto
+        } else {
+            ApprovalBackend::Console(input)
+        };
         Self {
             approval,
             timeout,
             pending: AtomicBool::new(false),
-            input: Mutex::new(input),
+            backend: Mutex::new(backend),
         }
     }
 
@@ -533,6 +572,28 @@ impl ApprovalCoordinator {
     #[must_use]
     pub fn console(timeout: Duration, input: mpsc::UnboundedReceiver<String>) -> Self {
         Self::new(PairingApproval::Console, timeout, Some(input))
+    }
+
+    /// Create an interactive GUI-backed coordinator.
+    ///
+    /// `approval` is the configured policy: `Auto` makes ordinary
+    /// [`Self::request`] calls approve immediately, while
+    /// [`Self::request_interactive`] still waits for the GUI operator (used by
+    /// per-device PIN entries configured as "Ask on PC"). Returns the
+    /// coordinator and the receiver of prompts for the UI event loop.
+    #[must_use]
+    pub fn channel(
+        approval: PairingApproval,
+        timeout: Duration,
+    ) -> (Arc<Self>, mpsc::UnboundedReceiver<ApprovalPrompt>) {
+        let (sender, receiver) = mpsc::unbounded_channel();
+        let coordinator = Arc::new(Self {
+            approval,
+            timeout,
+            pending: AtomicBool::new(false),
+            backend: Mutex::new(ApprovalBackend::Channel(sender)),
+        });
+        (coordinator, receiver)
     }
 
     /// Configured approval mode.
@@ -555,6 +616,12 @@ impl ApprovalCoordinator {
         if self.approval == PairingApproval::Auto {
             return ApprovalOutcome::Approved;
         }
+        self.request_interactive(summary).await
+    }
+
+    /// Ask the interactive operator, ignoring the configured automatic
+    /// approval policy. Used for per-device PIN entries that ask on the PC.
+    pub async fn request_interactive(&self, summary: &str) -> ApprovalOutcome {
         if self
             .pending
             .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
@@ -563,45 +630,67 @@ impl ApprovalCoordinator {
             return ApprovalOutcome::Busy;
         }
         let _guard = PendingGuard(&self.pending);
-        let mut input_guard = self.input.lock().await;
-        let Some(receiver) = input_guard.as_mut() else {
-            println!("Pairing request from {summary}");
-            println!(
-                "  Console input is unavailable; denying. Use pairing_approval = \"auto\" for unattended pairing."
-            );
-            let _ = io::stdout().flush();
-            return ApprovalOutcome::Unavailable;
-        };
+        let mut backend = self.backend.lock().await;
+        match &mut *backend {
+            ApprovalBackend::Auto => ApprovalOutcome::Unavailable,
+            ApprovalBackend::Console(input) => {
+                let Some(receiver) = input.as_mut() else {
+                    println!("Pairing request from {summary}");
+                    println!(
+                        "  Console input is unavailable; denying. Use pairing_approval = \"auto\" for unattended pairing."
+                    );
+                    let _ = io::stdout().flush();
+                    return ApprovalOutcome::Unavailable;
+                };
 
-        // Discard any line typed before this prompt appeared so a stale "yes"
-        // cannot approve a later request.
-        while receiver.try_recv().is_ok() {}
+                // Discard any line typed before this prompt appeared so a stale "yes"
+                // cannot approve a later request.
+                while receiver.try_recv().is_ok() {}
 
-        println!();
-        println!("==================== StreamDeck pairing request ====================");
-        println!("  {summary}");
-        println!(
-            "  Approve this pairing? Type y/yes and press Enter ({} s timeout; anything else denies).",
-            self.timeout.as_secs()
-        );
-        print!("> ");
-        let _ = io::stdout().flush();
+                println!();
+                println!("==================== StreamDeck pairing request ====================");
+                println!("  {summary}");
+                println!(
+                    "  Approve this pairing? Type y/yes and press Enter ({} s timeout; anything else denies).",
+                    self.timeout.as_secs()
+                );
+                print!("> ");
+                let _ = io::stdout().flush();
 
-        let outcome = match tokio::time::timeout(self.timeout, receiver.recv()).await {
-            Ok(Some(line)) => {
-                let answer = line.trim().to_ascii_lowercase();
-                if answer == "y" || answer == "yes" {
-                    ApprovalOutcome::Approved
-                } else {
-                    ApprovalOutcome::Denied
+                let outcome = match tokio::time::timeout(self.timeout, receiver.recv()).await {
+                    Ok(Some(line)) => {
+                        let answer = line.trim().to_ascii_lowercase();
+                        if answer == "y" || answer == "yes" {
+                            ApprovalOutcome::Approved
+                        } else {
+                            ApprovalOutcome::Denied
+                        }
+                    }
+                    Ok(None) => ApprovalOutcome::Unavailable,
+                    Err(_) => ApprovalOutcome::TimedOut,
+                };
+                println!();
+                let _ = io::stdout().flush();
+                outcome
+            }
+            ApprovalBackend::Channel(receiver) => {
+                let (decision, outcome) = oneshot::channel();
+                if receiver
+                    .send(ApprovalPrompt {
+                        summary: summary.to_owned(),
+                        decision: Some(decision),
+                    })
+                    .is_err()
+                {
+                    return ApprovalOutcome::Unavailable;
+                }
+                match tokio::time::timeout(self.timeout, outcome).await {
+                    Ok(Ok(outcome)) => outcome,
+                    Ok(Err(_)) => ApprovalOutcome::Unavailable,
+                    Err(_) => ApprovalOutcome::TimedOut,
                 }
             }
-            Ok(None) => ApprovalOutcome::Unavailable,
-            Err(_) => ApprovalOutcome::TimedOut,
-        };
-        println!();
-        let _ = io::stdout().flush();
-        outcome
+        }
     }
 }
 

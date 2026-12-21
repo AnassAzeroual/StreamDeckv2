@@ -53,12 +53,14 @@ use tokio::sync::broadcast;
 use tokio_util::sync::CancellationToken;
 
 use crate::{
+    access::{DeviceAccessStore, DevicePinFailure},
     data::PairedClients,
     deck::DeckRuntime,
     pairing::{
         ApprovalCoordinator, ApprovalOutcome, PairingManager, PinFailure, announce_pin,
         generate_token, pairing_summary,
     },
+    presence::{ConnectedClient, PresenceRegistry},
     profiles::{ProfileChange, ProfileOpError, SharedProfiles},
     server_identity::ServerIdentity,
 };
@@ -176,6 +178,13 @@ pub struct SessionContext {
     pub pairing: Arc<PairingManager>,
     /// Console/auto approval coordinator.
     pub approver: Arc<ApprovalCoordinator>,
+    /// Per-device pairing PINs (when non-empty, pairing requires one of these
+    /// instead of the legacy global PIN / no-PIN mode).
+    pub access: Arc<DeviceAccessStore>,
+    /// Live authenticated-client presence for the server UI.
+    pub presence: Arc<PresenceRegistry>,
+    /// Whether pairing PINs may be printed to the console (false in GUI mode).
+    pub console_announcements: bool,
     /// Persisted paired clients (token hashes).
     pub paired: Arc<PairedClients>,
     /// Server-authoritative shared deck state (profiles + custom actions).
@@ -357,11 +366,22 @@ async fn run_handshake(
                     .await;
                 }
 
-                let authenticated = match ctx.pairing.mode() {
-                    PairingMode::Disabled => true,
-                    PairingMode::Pin => token
+                // Device PIN entries (managed in the server GUI) take precedence
+                // over the legacy config pairing mode: once any entry exists, a
+                // valid paired token is required even if config pairing is
+                // `disabled`, and Pair must use one of the device PINs.
+                let device_mode = ctx.access.device_mode();
+                let authenticated = if device_mode {
+                    token
                         .as_ref()
-                        .is_some_and(|token| ctx.paired.verify_token(&client.client_id, token)),
+                        .is_some_and(|token| ctx.paired.verify_token(&client.client_id, token))
+                } else {
+                    match ctx.pairing.mode() {
+                        PairingMode::Disabled => true,
+                        PairingMode::Pin => token
+                            .as_ref()
+                            .is_some_and(|token| ctx.paired.verify_token(&client.client_id, token)),
+                    }
                 };
                 if authenticated {
                     return run_authenticated(conn, ctx, send, recv, request_id, client).await;
@@ -375,7 +395,13 @@ async fn run_handshake(
                 }
                 let reply = ServerReply::AuthRequired {
                     server: ctx.identity.info(),
-                    pairing: ctx.pairing.mode(),
+                    // Report PIN mode when device entries are active so clients
+                    // show the PIN-entry UI even if legacy pairing is disabled.
+                    pairing: if device_mode {
+                        PairingMode::Pin
+                    } else {
+                        ctx.pairing.mode()
+                    },
                 };
                 if write_reply(send, request_id, reply).await.is_err() {
                     return SessionExit::Disconnected;
@@ -446,7 +472,8 @@ async fn handle_pair(
     pin: &PairingPin,
     pair_failures: &mut u32,
 ) -> ServerReply {
-    if ctx.pairing.mode() == PairingMode::Disabled {
+    let device_mode = ctx.access.device_mode();
+    if !device_mode && ctx.pairing.mode() == PairingMode::Disabled {
         return ServerReply::Error {
             error: RpcError::new(
                 ErrorCode::PairingDisabled,
@@ -471,9 +498,15 @@ async fn handle_pair(
         };
     }
 
+    if device_mode {
+        return handle_device_pair(ctx, client, pin, pair_failures).await;
+    }
+
     match ctx.pairing.begin_pairing(pin, Instant::now()).await {
         Ok(()) => {}
-        Err(failure) => return pin_failure_reply(failure, pair_failures),
+        Err(failure) => {
+            return pin_failure_reply(failure, pair_failures, ctx.console_announcements);
+        }
     }
 
     let summary = pairing_summary(
@@ -564,7 +597,9 @@ async fn handle_pair(
             ),
         };
     }
-    if let Some(next_pin) = ctx.pairing.complete_pairing(Instant::now()).await {
+    if let Some(next_pin) = ctx.pairing.complete_pairing(Instant::now()).await
+        && ctx.console_announcements
+    {
         announce_pin(&next_pin);
     }
     tracing::info!(
@@ -576,13 +611,202 @@ async fn handle_pair(
     ServerReply::PairAccepted { client_id, token }
 }
 
-fn pin_failure_reply(failure: PinFailure, pair_failures: &mut u32) -> ServerReply {
+/// Pairing using a per-device PIN entry from the server GUI store.
+async fn handle_device_pair(
+    ctx: &SessionContext,
+    client: &ClientInfo,
+    pin: &PairingPin,
+    pair_failures: &mut u32,
+) -> ServerReply {
+    let claim = match ctx
+        .access
+        .begin_pairing(pin, client.platform, TimestampMs::now().as_u64())
+    {
+        Ok(claim) => claim,
+        Err(DevicePinFailure::Disabled) => {
+            return ServerReply::Error {
+                error: RpcError::new(
+                    ErrorCode::PairingDisabled,
+                    "pairing is disabled on this PC; send Hello without a token",
+                ),
+            };
+        }
+        Err(DevicePinFailure::Busy) => {
+            return ServerReply::Error {
+                error: RpcError::new(
+                    ErrorCode::RateLimited,
+                    "another pairing request is already awaiting approval",
+                )
+                .retryable(),
+            };
+        }
+        Err(DevicePinFailure::Incorrect { remaining_attempts }) => {
+            *pair_failures = pair_failures.saturating_add(1);
+            return ServerReply::Error {
+                error: RpcError::new(
+                    ErrorCode::PairingFailed,
+                    format!(
+                        "incorrect device PIN ({remaining_attempts} attempt{} remaining)",
+                        if remaining_attempts == 1 { "" } else { "s" }
+                    ),
+                ),
+            };
+        }
+        Err(DevicePinFailure::Locked { retry_after_secs }) => {
+            *pair_failures = pair_failures.saturating_add(1);
+            return ServerReply::Error {
+                error: RpcError::new(
+                    ErrorCode::RateLimited,
+                    format!("too many incorrect PIN attempts; try again in {retry_after_secs} s"),
+                )
+                .retryable(),
+            };
+        }
+        Err(DevicePinFailure::PlatformMismatch { expected }) => {
+            *pair_failures = pair_failures.saturating_add(1);
+            return ServerReply::Error {
+                error: RpcError::new(
+                    ErrorCode::PairingFailed,
+                    format!(
+                        "this PIN is for a {expected} device; use the PIN for this device type"
+                    ),
+                ),
+            };
+        }
+    };
+
+    let summary = format!(
+        "{} Device access: \"{}\".",
+        pairing_summary(
+            client.name.as_str(),
+            client_platform_label(client.platform),
+            &client.app_version,
+            &client.client_id.to_string(),
+            ctx.identity.info().name.as_str(),
+        ),
+        claim.label
+    );
+    let outcome = if claim.approval == crate::access::DeviceApproval::Auto {
+        ApprovalOutcome::Approved
+    } else {
+        // A device entry configured as "Ask on PC" always asks the interactive
+        // operator (the GUI channel), even if legacy global approval is auto.
+        ctx.approver.request_interactive(&summary).await
+    };
+    match outcome {
+        ApprovalOutcome::Approved => {}
+        ApprovalOutcome::Busy => {
+            ctx.access.abort_pairing();
+            return ServerReply::Error {
+                error: RpcError::new(
+                    ErrorCode::RateLimited,
+                    "another pairing request is already awaiting approval",
+                )
+                .retryable(),
+            };
+        }
+        ApprovalOutcome::Denied => {
+            ctx.access.abort_pairing();
+            *pair_failures = pair_failures.saturating_add(1);
+            tracing::info!(
+                client_id = %client.client_id,
+                access_label = %claim.label,
+                "device pairing request denied on the PC"
+            );
+            return ServerReply::Error {
+                error: RpcError::new(
+                    ErrorCode::PairingFailed,
+                    "pairing request was denied on the PC",
+                ),
+            };
+        }
+        ApprovalOutcome::TimedOut => {
+            ctx.access.abort_pairing();
+            *pair_failures = pair_failures.saturating_add(1);
+            return ServerReply::Error {
+                error: RpcError::new(
+                    ErrorCode::PairingFailed,
+                    "pairing approval timed out on the PC; try again",
+                ),
+            };
+        }
+        ApprovalOutcome::Unavailable => {
+            ctx.access.abort_pairing();
+            *pair_failures = pair_failures.saturating_add(1);
+            return ServerReply::Error {
+                error: RpcError::new(
+                    ErrorCode::PairingFailed,
+                    "pairing approval is unavailable on the PC; open the StreamDeck Server app and \
+                     approve requests interactively, or set this device PIN to auto-approve",
+                ),
+            };
+        }
+    }
+
+    let token = match generate_token() {
+        Ok(token) => token,
+        Err(error) => {
+            ctx.access.abort_pairing();
+            tracing::error!(%error, "token generation failed");
+            return ServerReply::Error {
+                error: RpcError::new(
+                    ErrorCode::Internal,
+                    "the PC could not generate a pairing token; try again",
+                ),
+            };
+        }
+    };
+    let client_id = client.client_id;
+    if let Err(error) = ctx
+        .paired
+        .add_or_replace(client_id, client.name.clone(), &token)
+    {
+        ctx.access.abort_pairing();
+        tracing::error!(%error, "could not persist pairing");
+        return ServerReply::Error {
+            error: RpcError::new(
+                ErrorCode::Internal,
+                "the PC could not save the pairing; check the server logs",
+            ),
+        };
+    }
+    if let Err(error) = ctx.access.complete_pairing(
+        claim.entry_id,
+        client_id,
+        client.name.as_str(),
+        client_platform_label(client.platform),
+        &client.app_version,
+    ) {
+        // Do not leave a token issued if the access link could not be saved.
+        let _ = ctx.paired.remove(&client_id);
+        ctx.access.abort_pairing();
+        tracing::error!(%error, "could not link pairing to device access entry");
+        return ServerReply::Error {
+            error: RpcError::new(
+                ErrorCode::Internal,
+                "the PC could not save the device access link; check the server logs",
+            ),
+        };
+    }
+    tracing::info!(
+        client_id = %client_id,
+        client_name = %client.name,
+        platform = client_platform_label(client.platform),
+        access_label = %claim.label,
+        "device PIN pairing approved; token issued (hash stored)"
+    );
+    ServerReply::PairAccepted { client_id, token }
+}
+
+fn pin_failure_reply(failure: PinFailure, pair_failures: &mut u32, announce: bool) -> ServerReply {
     match failure {
         PinFailure::Disabled => ServerReply::Error {
             error: RpcError::new(ErrorCode::PairingDisabled, "pairing is disabled on this PC"),
         },
         PinFailure::Expired { new_pin } => {
-            if let Some(pin) = new_pin {
+            if let Some(pin) = new_pin
+                && announce
+            {
                 announce_pin(&pin);
             }
             *pair_failures = pair_failures.saturating_add(1);
@@ -607,7 +831,9 @@ fn pin_failure_reply(failure: PinFailure, pair_failures: &mut u32) -> ServerRepl
         }
         PinFailure::Exhausted { new_pin } => {
             *pair_failures = pair_failures.saturating_add(1);
-            if let Some(pin) = new_pin {
+            if let Some(pin) = new_pin
+                && announce
+            {
                 announce_pin(&pin);
                 ServerReply::Error {
                     error: RpcError::new(
@@ -757,6 +983,18 @@ async fn run_authenticated(
         return SessionExit::StreamError;
     }
 
+    ctx.presence.register(ConnectedClient {
+        client_id,
+        session_id,
+        name: client.name.to_string(),
+        platform: client_platform_label(client.platform).to_owned(),
+        app_version: client.app_version.clone(),
+        peer: conn.remote_address().to_string(),
+        protocol_version: PROTOCOL_VERSION,
+        connected_at: TimestampMs::now(),
+        last_seen: TimestampMs::now(),
+        cancel: session_cancel.clone(),
+    });
     tracing::info!(
         client_id = %client_id,
         client_name = %client.name,
@@ -806,6 +1044,7 @@ async fn run_authenticated(
             tracing::debug!(client_id = %client_id, ?other, "unexpected authenticated exit");
         }
     }
+    ctx.presence.remove_if(&client_id, session_id);
     ctx.sessions.remove(&client_id, session_id);
     tracing::info!(client_id = %client_id, session_id = %session_id, ?exit, "session closed");
     exit
@@ -836,6 +1075,7 @@ async fn control_loop(
             }
         };
         let request_id = frame.id;
+        ctx.presence.touch(&client_id);
         let reply = match frame.request {
             ClientRequest::Hello { .. } => {
                 if first {

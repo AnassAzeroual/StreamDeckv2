@@ -38,13 +38,14 @@ $ErrorActionPreference = 'Stop'
 $ws = New-Object -ComObject WScript.Shell
 $target = $env:SD_TARGET
 $arguments = $env:SD_ARGS
+$startupArgs = $env:SD_STARTUP_ARGS
 $work = $env:SD_WORK
 $description = $env:SD_DESC
 $icon = $env:SD_ICON
-function New-Sc([string]$path, [int]$style) {
+function New-Sc([string]$path, [int]$style, [string]$scArgs) {
   $sc = $ws.CreateShortcut($path)
   $sc.TargetPath = $target
-  $sc.Arguments = $arguments
+  $sc.Arguments = $scArgs
   $sc.WorkingDirectory = $work
   $sc.Description = $description
   $sc.WindowStyle = $style
@@ -54,9 +55,9 @@ function New-Sc([string]$path, [int]$style) {
 $programs = [Environment]::GetFolderPath('Programs')
 $startup = [Environment]::GetFolderPath('Startup')
 $desktop = [Environment]::GetFolderPath('Desktop')
-New-Sc (Join-Path $programs 'StreamDeck Server.lnk') 1
-New-Sc (Join-Path $startup 'StreamDeck Server.lnk') 7
-New-Sc (Join-Path $desktop 'StreamDeck Server.lnk') 1
+New-Sc (Join-Path $programs 'StreamDeck Server.lnk') 1 $arguments
+New-Sc (Join-Path $startup 'StreamDeck Server.lnk') 7 $startupArgs
+New-Sc (Join-Path $desktop 'StreamDeck Server.lnk') 1 $arguments
 $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\StreamDeckServer'
 New-Item -Path $key -Force | Out-Null
 Set-ItemProperty -Path $key -Name DisplayName -Value 'StreamDeck Server'
@@ -73,7 +74,7 @@ const REMOVE_SHORTCUTS_AND_STOP_PS: &str = r#"
 $ErrorActionPreference = 'SilentlyContinue'
 $selfPid = 0
 [void][int]::TryParse($env:SD_SELF_PID, [ref]$selfPid)
-Get-CimInstance Win32_Process -Filter "Name='streamdeck-server.exe'" | Where-Object { $_.ExecutablePath -eq $env:SD_TARGET -and $_.ProcessId -ne $selfPid } | ForEach-Object {
+Get-CimInstance Win32_Process -Filter "Name='streamdeck-server.exe' OR Name='streamdeck-server-app.exe'" | Where-Object { $_.ExecutablePath -like ($env:SD_APP_DIR + '\*') -and $_.ProcessId -ne $selfPid } | ForEach-Object {
   Stop-Process -Id $_.ProcessId -Force
   Wait-Process -Id $_.ProcessId -Timeout 5 -ErrorAction SilentlyContinue
 }
@@ -94,7 +95,7 @@ const STOP_INSTALLED_SERVER_PS: &str = r#"
 $ErrorActionPreference = 'SilentlyContinue'
 $selfPid = 0
 [void][int]::TryParse($env:SD_SELF_PID, [ref]$selfPid)
-Get-CimInstance Win32_Process -Filter "Name='streamdeck-server.exe'" | Where-Object { $_.ExecutablePath -eq $env:SD_TARGET -and $_.ProcessId -ne $selfPid } | ForEach-Object {
+Get-CimInstance Win32_Process -Filter "Name='streamdeck-server.exe' OR Name='streamdeck-server-app.exe'" | Where-Object { $_.ExecutablePath -like ($env:SD_APP_DIR + '\*') -and $_.ProcessId -ne $selfPid } | ForEach-Object {
   Stop-Process -Id $_.ProcessId -Force
   Wait-Process -Id $_.ProcessId -Timeout 5 -ErrorAction SilentlyContinue
 }
@@ -102,7 +103,7 @@ Get-CimInstance Win32_Process -Filter "Name='streamdeck-server.exe'" | Where-Obj
 
 const START_SERVER_PS: &str = r#"
 $ErrorActionPreference = 'Stop'
-Start-Process -FilePath $env:SD_TARGET -ArgumentList @('--config', $env:SD_CONFIG, '--data-dir', $env:SD_DATA) -WorkingDirectory $env:SD_WORK -WindowStyle Minimized
+Start-Process -FilePath $env:SD_TARGET -ArgumentList @('--config', $env:SD_CONFIG, '--data-dir', $env:SD_DATA, '--minimized') -WorkingDirectory $env:SD_WORK
 "#;
 
 const DELAYED_REMOVE_PS: &str = r#"
@@ -123,6 +124,7 @@ struct InstallPaths {
     base: PathBuf,
     app_dir: PathBuf,
     exe: PathBuf,
+    app_exe: PathBuf,
     icon: PathBuf,
     config: PathBuf,
     data_dir: PathBuf,
@@ -137,6 +139,7 @@ impl InstallPaths {
         let base = local.join("StreamDeck");
         let app_dir = base.join("Server");
         let exe = app_dir.join("streamdeck-server.exe");
+        let app_exe = app_dir.join("streamdeck-server-app.exe");
         let icon = app_dir.join("server.ico");
         let config = app_dir.join("server.toml");
         let data_dir = base.join("data");
@@ -145,6 +148,7 @@ impl InstallPaths {
             base,
             app_dir,
             exe,
+            app_exe,
             icon,
             config,
             data_dir,
@@ -159,6 +163,10 @@ impl InstallPaths {
             self.data_dir.display()
         )
     }
+
+    fn startup_args(&self) -> String {
+        format!("{} --minimized", self.shortcut_args())
+    }
 }
 
 /// Install the server for the current Windows user and optionally start it.
@@ -168,7 +176,24 @@ impl InstallPaths {
 /// Returns an [`AppError`] when the config is invalid, files cannot be copied,
 /// or shortcuts/registry entries cannot be created.
 pub fn install_cli(config: &Path, data_dir: Option<&Path>, start: bool) -> Result<(), AppError> {
-    install_impl(config, data_dir, start)
+    install_impl(config, data_dir, start, false)
+        .map_err(|message| AppError::runtime(anyhow::anyhow!(message)))
+}
+
+/// Install from the native server app executable. The headless CLI is copied
+/// from a sibling if available; the GUI becomes the Start Menu/Desktop/Startup
+/// target.
+///
+/// # Errors
+///
+/// Returns an [`AppError`] when the configuration is invalid or installation
+/// fails.
+pub fn install_from_app(
+    config: &Path,
+    data_dir: Option<&Path>,
+    start: bool,
+) -> Result<(), AppError> {
+    install_impl(config, data_dir, start, true)
         .map_err(|message| AppError::runtime(anyhow::anyhow!(message)))
 }
 
@@ -182,7 +207,12 @@ pub fn uninstall_cli(purge_data: bool) -> Result<(), AppError> {
 }
 
 #[cfg(not(windows))]
-fn install_impl(_config: &Path, _data_dir: Option<&Path>, _start: bool) -> Result<(), String> {
+fn install_impl(
+    _config: &Path,
+    _data_dir: Option<&Path>,
+    _start: bool,
+    _current_is_app: bool,
+) -> Result<(), String> {
     Err("--install is currently supported on Windows only; on Linux/macOS run the server directly or install a user service".to_owned())
 }
 
@@ -192,14 +222,20 @@ fn uninstall_impl(_purge_data: bool) -> Result<(), String> {
 }
 
 #[cfg(windows)]
-fn install_impl(config: &Path, data_dir: Option<&Path>, start: bool) -> Result<(), String> {
+fn install_impl(
+    config: &Path,
+    data_dir: Option<&Path>,
+    start: bool,
+    current_is_app: bool,
+) -> Result<(), String> {
     use std::fs;
 
     let paths = InstallPaths::resolve()?;
     let current_exe = std::env::current_exe()
         .map_err(|error| format!("could not determine the running executable: {error}"))?;
     let current_exe = normalize(&current_exe);
-    let installed_self = same_path(&current_exe, &paths.exe);
+    let installed_self =
+        same_path(&current_exe, &paths.exe) || same_path(&current_exe, &paths.app_exe);
 
     fs::create_dir_all(&paths.base)
         .map_err(|error| format!("could not create {}: {error}", paths.base.display()))?;
@@ -316,27 +352,58 @@ fn install_impl(config: &Path, data_dir: Option<&Path>, start: bool) -> Result<(
 
     // --- executable --------------------------------------------------------
     if !installed_self {
-        // An installed server may still be running from the destination exe
-        // (e.g. re-running the installer from a fresh download while the app is
-        // open). Stop that instance so the exe can be replaced; it is started
-        // again below.
-        if paths.exe.exists() {
+        // Installed processes may still be running from the destination exes
+        // (e.g. re-running the installer while the GUI app is open). Stop them
+        // so both executables can be replaced; the GUI is started again below.
+        if paths.exe.exists() || paths.app_exe.exists() {
             let _ = run_powershell(
                 STOP_INSTALLED_SERVER_PS,
                 &[
                     ("SD_TARGET", paths.exe.display().to_string()),
+                    ("SD_APP_DIR", paths.app_dir.display().to_string()),
                     ("SD_SELF_PID", std::process::id().to_string()),
                 ],
             );
         }
-        match fs::copy(&current_exe, &paths.exe) {
-            Ok(_) => println!("Installed server: {}", paths.exe.display()),
-            Err(error) => {
-                return Err(format!(
-                    "could not copy the server executable to {} ({error}). If the installed server is running, stop it first (Start Menu -> StreamDeck Server -> stop, or `Stop-Process -Name streamdeck-server`), then run --install again",
-                    paths.exe.display()
-                ));
+        let app_source = if current_is_app {
+            Some(current_exe.clone())
+        } else {
+            find_sibling_exe(&current_exe, SiblingKind::App)
+        };
+        let cli_source = if current_is_app {
+            find_sibling_exe(&current_exe, SiblingKind::Cli)
+        } else {
+            Some(current_exe.clone())
+        };
+        let app_source = app_source.ok_or_else(|| {
+            format!(
+                "could not find the native server app (streamdeck-server-app.exe) next to {}. Put both executables in the same folder and run --install again.",
+                current_exe.display()
+            )
+        })?;
+        if !same_path(&app_source, &paths.app_exe) {
+            fs::copy(&app_source, &paths.app_exe).map_err(|error| {
+                format!(
+                    "could not copy the native server app to {} ({error}). If the installed app is running, quit it from the tray and run --install again",
+                    paths.app_exe.display()
+                )
+            })?;
+            println!("Installed app: {}", paths.app_exe.display());
+        }
+        if let Some(cli_source) = cli_source {
+            if !same_path(&cli_source, &paths.exe) {
+                fs::copy(&cli_source, &paths.exe).map_err(|error| {
+                    format!(
+                        "could not copy the headless CLI to {} ({error}); stop the installed server first if it is running",
+                        paths.exe.display()
+                    )
+                })?;
+                println!("Installed CLI: {}", paths.exe.display());
             }
+        } else if !paths.exe.exists() {
+            println!(
+                "Note: streamdeck-server.exe was not found next to this installer; the GUI app was installed without the optional headless CLI."
+            );
         }
     }
 
@@ -351,10 +418,11 @@ fn install_impl(config: &Path, data_dir: Option<&Path>, start: bool) -> Result<(
     run_powershell(
         CREATE_SHORTCUTS_PS,
         &[
-            ("SD_TARGET", paths.exe.display().to_string()),
+            ("SD_TARGET", paths.app_exe.display().to_string()),
             ("SD_ARGS", paths.shortcut_args()),
+            ("SD_STARTUP_ARGS", paths.startup_args()),
             ("SD_WORK", paths.app_dir.display().to_string()),
-            ("SD_DESC", "StreamDeck PC server".to_owned()),
+            ("SD_DESC", "StreamDeck PC server app".to_owned()),
             ("SD_VERSION", env!("CARGO_PKG_VERSION").to_owned()),
             ("SD_APP_DIR", paths.app_dir.display().to_string()),
             ("SD_ICON", paths.icon.display().to_string()),
@@ -363,7 +431,10 @@ fn install_impl(config: &Path, data_dir: Option<&Path>, start: bool) -> Result<(
 
     println!();
     println!("StreamDeck Server installed for this Windows user:");
-    println!("  program:   {}", paths.exe.display());
+    println!("  app:       {}", paths.app_exe.display());
+    if paths.exe.exists() {
+        println!("  cli:       {}", paths.exe.display());
+    }
     println!("  icon:      {}", paths.icon.display());
     println!("  config:    {}", paths.config.display());
     println!("  data:      {}", paths.data_dir.display());
@@ -371,17 +442,17 @@ fn install_impl(config: &Path, data_dir: Option<&Path>, start: bool) -> Result<(
     println!("  search:    type \"StreamDeck Server\" in the Start Menu");
     println!(
         "  uninstall: {} --uninstall  (or Installed apps -> StreamDeck Server)",
-        paths.exe.display()
+        paths.app_exe.display()
     );
 
     if start && !installed_self {
-        // Launch through Start-Process so the server gets its own minimized
-        // console and does NOT inherit this process's stdout/stderr pipes (an
-        // inherited pipe would keep `--install | ...` callers hanging).
+        // Launch the GUI hidden in the tray; Start-Process avoids inheriting
+        // this process's stdout/stderr pipes (which would keep `--install | ...`
+        // callers hanging).
         match run_powershell(
             START_SERVER_PS,
             &[
-                ("SD_TARGET", paths.exe.display().to_string()),
+                ("SD_TARGET", paths.app_exe.display().to_string()),
                 ("SD_CONFIG", paths.config.display().to_string()),
                 ("SD_DATA", paths.data_dir.display().to_string()),
                 ("SD_WORK", paths.app_dir.display().to_string()),
@@ -389,7 +460,7 @@ fn install_impl(config: &Path, data_dir: Option<&Path>, start: bool) -> Result<(
         ) {
             Ok(()) => {
                 println!(
-                    "Started StreamDeck Server (minimized). It will also start automatically when you sign in to Windows."
+                    "Started StreamDeck Server app in the tray. It will also start automatically when you sign in to Windows."
                 );
             }
             Err(error) => {
@@ -416,12 +487,14 @@ fn uninstall_impl(purge_data: bool) -> Result<(), String> {
     let current_exe = std::env::current_exe()
         .map_err(|error| format!("could not determine the running executable: {error}"))?;
     let current_exe = normalize(&current_exe);
-    let self_running_from_install = same_path(&current_exe, &paths.exe);
+    let self_running_from_install =
+        same_path(&current_exe, &paths.exe) || same_path(&current_exe, &paths.app_exe);
 
     run_powershell(
         REMOVE_SHORTCUTS_AND_STOP_PS,
         &[
-            ("SD_TARGET", paths.exe.display().to_string()),
+            ("SD_TARGET", paths.app_exe.display().to_string()),
+            ("SD_APP_DIR", paths.app_dir.display().to_string()),
             ("SD_SELF_PID", std::process::id().to_string()),
         ],
     )?;
@@ -493,6 +566,60 @@ fn default_pc_name() -> String {
     } else {
         cleaned.to_owned()
     }
+}
+
+#[derive(Clone, Copy)]
+enum SiblingKind {
+    App,
+    Cli,
+}
+
+/// Find the other executable shipped next to the installer/current app.
+///
+/// Supports both fixed names (`streamdeck-server-app.exe` /
+/// `streamdeck-server.exe`) and the versioned release-asset names.
+fn find_sibling_exe(current: &Path, kind: SiblingKind) -> Option<PathBuf> {
+    let dir = current.parent()?;
+    let version = env!("CARGO_PKG_VERSION");
+    let simple = match kind {
+        SiblingKind::App => dir.join("streamdeck-server-app.exe"),
+        SiblingKind::Cli => dir.join("streamdeck-server.exe"),
+    };
+    let versioned = match kind {
+        SiblingKind::App => dir.join(format!("StreamDeck-Server-App-{version}-windows-x64.exe")),
+        SiblingKind::Cli => dir.join(format!("StreamDeck-Server-{version}-windows-x64.exe")),
+    };
+    for candidate in [simple, versioned] {
+        if candidate.is_file() && !same_path(&candidate, current) {
+            return Some(candidate);
+        }
+    }
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return None;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
+            continue;
+        };
+        let lower = name.to_ascii_lowercase();
+        let matches = match kind {
+            SiblingKind::App => {
+                lower.starts_with("streamdeck-server-app") && lower.ends_with(".exe")
+            }
+            SiblingKind::Cli => {
+                lower.starts_with("streamdeck-server-")
+                    && !lower.starts_with("streamdeck-server-app")
+                    && !lower.contains("setup")
+                    && !lower.contains("installer")
+                    && lower.ends_with(".exe")
+            }
+        };
+        if matches && path.is_file() && !same_path(&path, current) {
+            return Some(path);
+        }
+    }
+    None
 }
 
 fn normalize(path: &Path) -> PathBuf {

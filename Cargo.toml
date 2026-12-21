@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
     "apps/server",
+    "apps/server-app",
     "apps/client/src-tauri",
     "crates/streamdeck-protocol",
     "crates/streamdeck-discovery",
@@ -16,6 +17,7 @@ members = [
 # Tauri builds still see the shared workspace dependencies and lockfile.
 default-members = [
     "apps/server",
+    "apps/server-app",
     "crates/streamdeck-protocol",
     "crates/streamdeck-discovery",
     "crates/streamdeck-transport",
@@ -26,7 +28,7 @@ default-members = [
 ]
 
 [workspace.package]
-version = "0.3.0"
+version = "0.4.0"
 edition = "2024"
 rust-version = "1.95"
 license = "MIT OR Apache-2.0"
