@@ -15,7 +15,7 @@
 use std::{
     fs,
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{Mutex, MutexGuard},
     time::Duration,
 };
 
@@ -254,15 +254,13 @@ impl DeviceAccessStore {
     /// global PIN/no-PIN mode once the operator has started using device PINs).
     #[must_use]
     pub fn device_mode(&self) -> bool {
-        self.inner
-            .lock()
-            .map_or(false, |inner| !inner.entries.is_empty())
+        !self.lock().entries.is_empty()
     }
 
     /// Number of access entries.
     #[must_use]
     pub fn len(&self) -> usize {
-        self.inner.lock().map_or(0, |inner| inner.entries.len())
+        self.lock().entries.len()
     }
 
     /// Whether there are no access entries.
@@ -280,12 +278,10 @@ impl DeviceAccessStore {
     /// never silently fall phones back to the legacy/no-PIN mode.
     #[must_use]
     pub fn requires_device_pin(&self, platform: ClientPlatform) -> bool {
-        self.inner.lock().is_ok_and(|inner| {
-            inner
-                .entries
-                .iter()
-                .any(|entry| entry.expected_platform.matches(platform))
-        })
+        self.lock()
+            .entries
+            .iter()
+            .any(|entry| entry.expected_platform.matches(platform))
     }
 
     /// Whether an authenticated token belongs to a device entry that is still
@@ -295,12 +291,10 @@ impl DeviceAccessStore {
     /// linked to an enabled entry of a matching type must not bypass the PIN.
     #[must_use]
     pub fn allows_device_token(&self, client_id: &ClientId, platform: ClientPlatform) -> bool {
-        self.inner.lock().is_ok_and(|inner| {
-            inner.entries.iter().any(|entry| {
-                entry.enabled
-                    && entry.paired_client_id.as_ref() == Some(client_id)
-                    && entry.expected_platform.matches(platform)
-            })
+        self.lock().entries.iter().any(|entry| {
+            entry.enabled
+                && entry.paired_client_id.as_ref() == Some(client_id)
+                && entry.expected_platform.matches(platform)
         })
     }
 
@@ -311,20 +305,16 @@ impl DeviceAccessStore {
     /// token before any new session can be established.
     #[must_use]
     pub fn client_is_blocked(&self, client_id: &ClientId) -> bool {
-        self.inner.lock().is_ok_and(|inner| {
-            inner
-                .entries
-                .iter()
-                .any(|entry| !entry.enabled && entry.paired_client_id.as_ref() == Some(client_id))
-        })
+        self.lock()
+            .entries
+            .iter()
+            .any(|entry| !entry.enabled && entry.paired_client_id.as_ref() == Some(client_id))
     }
 
     /// Clone all access entries.
     #[must_use]
     pub fn snapshot(&self) -> Vec<DeviceAccessEntry> {
-        self.inner
-            .lock()
-            .map_or_else(|_| Vec::new(), |inner| inner.entries.clone())
+        self.lock().entries.clone()
     }
 
     /// Add an access entry. The PIN is hashed before persistence.
@@ -358,7 +348,7 @@ impl DeviceAccessStore {
             created_at_ms: now,
             updated_at_ms: now,
         };
-        let mut inner = self.lock()?;
+        let mut inner = self.lock();
         let mut updated = inner.entries.clone();
         updated.push(entry.clone());
         self.persist_locked(&updated)?;
@@ -375,7 +365,7 @@ impl DeviceAccessStore {
         self.update_entry(
             id,
             |entry| {
-                entry.label = label.to_owned();
+                label.clone_into(&mut entry.label);
             },
             Some(label),
         )
@@ -446,7 +436,7 @@ impl DeviceAccessStore {
     /// (the old PIN remains valid if persistence fails).
     pub fn rotate_pin(&self, id: Uuid, pin: &PairingPin) -> Result<Option<ClientId>, AccessError> {
         let pin_hash = hash_pin(pin)?;
-        let mut inner = self.lock()?;
+        let mut inner = self.lock();
         let mut updated = inner.entries.clone();
         let entry = updated
             .iter_mut()
@@ -470,7 +460,7 @@ impl DeviceAccessStore {
     ///
     /// Returns an error when the entry is missing or persistence fails.
     pub fn remove(&self, id: Uuid) -> Result<Option<ClientId>, AccessError> {
-        let mut inner = self.lock()?;
+        let mut inner = self.lock();
         let mut updated = inner.entries.clone();
         let position = updated
             .iter()
@@ -489,7 +479,7 @@ impl DeviceAccessStore {
     ///
     /// Returns the number of entries unlinked.
     pub fn unlink_client(&self, client_id: &ClientId) -> Result<usize, AccessError> {
-        let mut inner = self.lock()?;
+        let mut inner = self.lock();
         let mut updated = inner.entries.clone();
         let mut changed = 0;
         for entry in &mut updated {
@@ -525,7 +515,7 @@ impl DeviceAccessStore {
         platform: ClientPlatform,
         now_ms: u64,
     ) -> Result<DeviceClaim, DevicePinFailure> {
-        let mut inner = self.lock().map_err(|_| DevicePinFailure::Busy)?;
+        let mut inner = self.lock();
         if inner.entries.is_empty() {
             return Err(DevicePinFailure::Disabled);
         }
@@ -580,9 +570,7 @@ impl DeviceAccessStore {
 
     /// Release a pending claim without changing the entry.
     pub fn abort_pairing(&self) {
-        if let Ok(mut inner) = self.inner.lock() {
-            inner.pending = None;
-        }
+        self.lock().pending = None;
     }
 
     /// Finish a claim: link the client to the entry and persist.
@@ -599,7 +587,7 @@ impl DeviceAccessStore {
         platform: &str,
         app_version: &str,
     ) -> Result<(), AccessError> {
-        let mut inner = self.lock()?;
+        let mut inner = self.lock();
         if inner.pending == Some(entry_id) {
             inner.pending = None;
         }
@@ -628,7 +616,7 @@ impl DeviceAccessStore {
         if let Some(label) = label {
             validate_label(label)?;
         }
-        let mut inner = self.lock()?;
+        let mut inner = self.lock();
         let mut updated = inner.entries.clone();
         let entry = updated
             .iter_mut()
@@ -636,7 +624,7 @@ impl DeviceAccessStore {
             .ok_or(AccessError::NotFound)?;
         update(entry);
         if let Some(label) = label {
-            entry.label = label.trim().to_owned();
+            label.trim().clone_into(&mut entry.label);
         }
         entry.updated_at_ms = TimestampMs::now();
         self.persist_locked(&updated)?;
@@ -644,10 +632,16 @@ impl DeviceAccessStore {
         Ok(())
     }
 
-    fn lock(&self) -> Result<std::sync::MutexGuard<'_, Inner>, AccessError> {
-        self.inner
-            .lock()
-            .map_err(|_| AccessError::Persist("device access store lock poisoned".to_owned()))
+    /// Lock the in-memory state, recovering from a poisoned mutex so a panic
+    /// elsewhere can never wedge pairing or hide access entries until restart.
+    fn lock(&self) -> MutexGuard<'_, Inner> {
+        self.inner.lock().unwrap_or_else(|poisoned| {
+            tracing::warn!(
+                path = %self.path.display(),
+                "device access store lock poisoned; recovering in-memory state"
+            );
+            poisoned.into_inner()
+        })
     }
 
     fn persist_locked(&self, entries: &[DeviceAccessEntry]) -> Result<(), AccessError> {
@@ -955,6 +949,52 @@ mod tests {
         assert!(store.allows_device_token(&phone, ClientPlatform::Android));
         store.unlink_client(&phone).expect("unlink");
         assert!(!store.allows_device_token(&phone, ClientPlatform::Android));
+        fs::remove_dir_all(path.parent().unwrap()).ok();
+    }
+
+    #[test]
+    fn poisoned_lock_recovers_and_clears_pending_claim() {
+        let path = temp_path("poison");
+        let store =
+            DeviceAccessStore::load(path.clone(), 5, Duration::from_secs(30)).expect("load");
+        let entry = store
+            .add(
+                "Phone",
+                ExpectedPlatform::Phone,
+                DeviceApproval::AskOnPc,
+                &pin("123456"),
+            )
+            .expect("add");
+        let claim = store
+            .begin_pairing(&pin("123456"), ClientPlatform::Android, now_ms())
+            .expect("claim");
+        assert_eq!(claim.entry_id, entry.id);
+
+        let poisoned = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _guard = store.inner.lock().expect("lock before poisoning");
+            panic!("simulate a panic while holding the access store lock");
+        }));
+        assert!(poisoned.is_err());
+        assert!(store.inner.is_poisoned());
+
+        // abort_pairing must clear the pending claim even after poisoning, and
+        // read helpers must keep reporting the real entries.
+        store.abort_pairing();
+        assert!(store.device_mode());
+        assert_eq!(store.len(), 1);
+        assert_eq!(store.snapshot().len(), 1);
+        assert!(store.requires_device_pin(ClientPlatform::Android));
+
+        let client = ClientId::new();
+        let reclaim = store
+            .begin_pairing(&pin("123456"), ClientPlatform::Android, now_ms())
+            .expect("pending must be cleared after recovery, not Busy");
+        assert_eq!(reclaim.entry_id, entry.id);
+        store
+            .complete_pairing(reclaim.entry_id, client, "Phone", "android", "0.3.0")
+            .expect("complete after poison");
+        assert!(store.allows_device_token(&client, ClientPlatform::Android));
+        assert!(!store.client_is_blocked(&client));
         fs::remove_dir_all(path.parent().unwrap()).ok();
     }
 }

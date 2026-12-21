@@ -27,21 +27,39 @@ export function rootProfiles(
   return profiles.filter((profile) => !folderIds.has(profile.id));
 }
 
+/** Human-readable validation error for a grid layout, or null when valid. */
+export function layoutErrorMessage(columns: number, rows: number): string | null {
+  if (!Number.isInteger(columns) || !Number.isInteger(rows)) {
+    return 'Grid dimensions must be whole numbers.';
+  }
+  if (columns < MIN_GRID || rows < MIN_GRID) {
+    return `Grid dimensions must be at least ${MIN_GRID}×${MIN_GRID}.`;
+  }
+  if (columns > MAX_GRID || rows > MAX_GRID) {
+    return `Grid dimensions can be at most ${MAX_GRID}×${MAX_GRID}.`;
+  }
+  if (columns * rows > MAX_KEYS) {
+    return `A profile can hold at most ${MAX_KEYS} keys.`;
+  }
+  return null;
+}
+
 export function layoutIsValid(columns: number, rows: number): boolean {
-  return (
-    Number.isInteger(columns) &&
-    Number.isInteger(rows) &&
-    columns >= MIN_GRID &&
-    columns <= MAX_GRID &&
-    rows >= MIN_GRID &&
-    rows <= MAX_GRID &&
-    columns * rows <= MAX_KEYS
-  );
+  return layoutErrorMessage(columns, rows) === null;
+}
+
+export function presetMatches(
+  columns: number,
+  rows: number,
+  presetColumns: number,
+  presetRows: number,
+): boolean {
+  return columns === presetColumns && rows === presetRows;
 }
 
 export function isPresetLayout(columns: number, rows: number): boolean {
-  return PROFILE_PRESETS.some(
-    (preset) => preset.columns === columns && preset.rows === rows,
+  return PROFILE_PRESETS.some((preset) =>
+    presetMatches(columns, rows, preset.columns, preset.rows),
   );
 }
 

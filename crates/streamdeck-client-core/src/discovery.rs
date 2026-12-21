@@ -282,12 +282,13 @@ impl ServerCache {
     pub fn sweep(&mut self, now: u64) -> bool {
         let mut changed = false;
         for record in self.records.values_mut() {
-            if let Some(since) = record.offline_since_ms {
-                if now.saturating_sub(since) >= OFFLINE_GRACE_MS && record.online {
-                    record.online = false;
-                    record.offline_since_ms = None;
-                    changed = true;
-                }
+            if let Some(since) = record.offline_since_ms
+                && now.saturating_sub(since) >= OFFLINE_GRACE_MS
+                && record.online
+            {
+                record.online = false;
+                record.offline_since_ms = None;
+                changed = true;
             }
         }
         changed
@@ -511,6 +512,8 @@ pub(crate) fn lock_cache(cache: &Arc<Mutex<ServerCache>>) -> MutexGuard<'_, Serv
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
     use super::*;
     use streamdeck_protocol::{
         CertificateFingerprint, DiscoveryTxt, DisplayName, PROTOCOL_VERSION, PairingMode,

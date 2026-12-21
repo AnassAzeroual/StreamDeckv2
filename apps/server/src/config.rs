@@ -22,9 +22,7 @@ use clap::ValueEnum;
 use serde::Deserialize;
 use streamdeck_engine::{ActionDef, ActionRegistry};
 use streamdeck_protocol::{DEFAULT_PORT, DisplayName, PairingMode, PairingPin};
-use streamdeck_script::{
-    PreflightCheck, RunnerConfig, ScriptDef, ScriptPreflightOutcome, ScriptRunner,
-};
+use streamdeck_script::{RunnerConfig, ScriptDef, ScriptPreflightOutcome, ScriptRunner};
 use thiserror::Error;
 
 /// Minimum accepted mDNS TTL in seconds (matches `mdns-sd`).
@@ -543,12 +541,6 @@ pub fn preflight_warning_count(loaded: &LoadedConfig) -> usize {
         .filter(|outcome| outcome.result.is_err())
         .count()
 }
-
-/// Validate that every `[[scripts]]` preflight check is one of the documented
-/// shapes (deserialization already enforces the tagged enum; this helper is a
-/// compile-time reminder that the server depends on the crate's strict schema).
-#[allow(dead_code)]
-fn _schema_marker(_check: &PreflightCheck) {}
 
 #[cfg(test)]
 mod tests {

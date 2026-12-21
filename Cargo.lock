@@ -5422,6 +5422,7 @@ dependencies = [
  "specta-typescript",
  "streamdeck-client-core",
  "streamdeck-protocol",
+ "streamdeck-update",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
@@ -5540,6 +5541,7 @@ dependencies = [
  "streamdeck-protocol",
  "streamdeck-script",
  "streamdeck-transport",
+ "streamdeck-update",
  "subtle",
  "thiserror 2.0.21",
  "tokio",
@@ -5569,6 +5571,7 @@ dependencies = [
  "single-instance",
  "streamdeck-protocol",
  "streamdeck-server",
+ "streamdeck-update",
  "tokio",
  "tokio-util",
  "tracing",
@@ -5590,6 +5593,13 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+]
+
+[[package]]
+name = "streamdeck-update"
+version = "0.4.5"
+dependencies = [
+ "serde_json",
 ]
 
 [[package]]

@@ -1,20 +1,18 @@
 //! In-app GitHub release update check / installer for the Windows server app.
 //!
-//! The native GUI runs on Windows. Check and install use the built-in Windows
-//! PowerShell for HTTPS + SHA-256 verification (no extra runtime dependencies):
-//! download the release's headless installer and server-app sibling, verify both
-//! against the release SHA256SUMS.txt, then run the installer which replaces the
-//! installed executables and relaunches the GUI.
+//! The native GUI runs on Windows. Release lookup, version comparison, asset
+//! URL validation, and PowerShell execution live in the shared
+//! `streamdeck-update` crate. Installation uses the built-in Windows
+//! PowerShell for HTTPS + SHA-256 verification: download the release's
+//! headless installer and server-app sibling, verify both against the release
+//! SHA256SUMS.txt, then run the installer which replaces the installed
+//! executables and relaunches the GUI.
 
 use std::{
     path::PathBuf,
     sync::{Arc, Mutex},
     thread,
 };
-
-const LATEST_RELEASE_URL: &str =
-    "https://api.github.com/repos/AnassAzeroual/StreamDeckv2/releases/latest";
-const SUM_BASE_URL: &str = "https://github.com/AnassAzeroual/StreamDeckv2/releases/download";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum UpdateState {
@@ -72,10 +70,10 @@ impl UpdateHandle {
 
     #[must_use]
     pub fn state(&self) -> UpdateState {
-        self.state
-            .lock()
-            .map(|state| state.clone())
-            .unwrap_or_else(|_| UpdateState::Error("Update state lock failed".to_owned()))
+        self.state.lock().map_or_else(
+            |_| UpdateState::Error("Update state lock failed".to_owned()),
+            |state| state.clone(),
+        )
     }
 
     fn set(&self, state: UpdateState) {
@@ -125,18 +123,33 @@ impl UpdateHandle {
     }
 
     fn install(&self, candidate: &UpdateCandidate) -> Result<(), String> {
-        let sums_url = format!("{SUM_BASE_URL}/v{}/SHA256SUMS.txt", candidate.version);
+        let sums_url = streamdeck_update::checksums_url(&candidate.version);
         let script = INSTALL_SCRIPT
-            .replace("__SUMS_URL__", &ps_quote(&sums_url))
-            .replace("__INSTALLER_NAME__", &ps_quote(&candidate.installer_name))
-            .replace("__INSTALLER_URL__", &ps_quote(&candidate.installer_url))
-            .replace("__APP_NAME__", &ps_quote(&candidate.app_name))
-            .replace("__APP_URL__", &ps_quote(&candidate.app_url))
+            .replace("__SUMS_URL__", &streamdeck_update::ps_quote(&sums_url))
+            .replace(
+                "__INSTALLER_NAME__",
+                &streamdeck_update::ps_quote(&candidate.installer_name),
+            )
+            .replace(
+                "__INSTALLER_URL__",
+                &streamdeck_update::ps_quote(&candidate.installer_url),
+            )
+            .replace(
+                "__APP_NAME__",
+                &streamdeck_update::ps_quote(&candidate.app_name),
+            )
+            .replace(
+                "__APP_URL__",
+                &streamdeck_update::ps_quote(&candidate.app_url),
+            )
             .replace(
                 "__CONFIG__",
-                &ps_quote(&self.config_path.display().to_string()),
+                &streamdeck_update::ps_quote(&self.config_path.display().to_string()),
             )
-            .replace("__DATA__", &ps_quote(&self.data_dir.display().to_string()));
+            .replace(
+                "__DATA__",
+                &streamdeck_update::ps_quote(&self.data_dir.display().to_string()),
+            );
         run_powershell(&script).map(|_| ())
     }
 }
@@ -147,49 +160,18 @@ struct LatestRelease {
 }
 
 fn fetch_latest_release() -> Result<LatestRelease, String> {
-    let script = CHECK_SCRIPT.replace("__URL__", LATEST_RELEASE_URL);
-    let output = run_powershell(&script)?;
-    let value: serde_json::Value = serde_json::from_str(output.trim())
-        .map_err(|error| format!("Invalid update response: {error}"))?;
-    let tag = value
-        .get("tag")
-        .and_then(serde_json::Value::as_str)
-        .ok_or_else(|| "Update response has no release tag".to_owned())?;
-    let version = normalize_version(tag);
-    let newer = is_newer(&version, env!("CARGO_PKG_VERSION"));
-    let release_url = value
-        .get("html")
-        .and_then(serde_json::Value::as_str)
-        .unwrap_or_default()
-        .to_owned();
+    let release = streamdeck_update::fetch_latest_release("StreamDeck-Server-App")?;
+    let version = release.version.clone();
     let installer_name = format!("StreamDeck-Server-{version}-windows-x64.exe");
     let app_name = format!("StreamDeck-Server-App-{version}-windows-x64.exe");
-    let assets = value
-        .get("assets")
-        .and_then(serde_json::Value::as_array)
-        .ok_or_else(|| "Update response has no assets".to_owned())?;
-    let installer_url = asset_url(assets, &installer_name)?;
-    let app_url = asset_url(assets, &app_name)?;
-    if !newer {
-        // Return a syntactically complete candidate; callers only use it when
-        // `newer` is true.
-        return Ok(LatestRelease {
-            newer: false,
-            candidate: UpdateCandidate {
-                version,
-                release_url,
-                installer_url,
-                app_url,
-                installer_name,
-                app_name,
-            },
-        });
-    }
+    let installer_url = release.asset_url(&installer_name)?;
+    let app_url = release.asset_url(&app_name)?;
+    let newer = streamdeck_update::is_newer(&version, env!("CARGO_PKG_VERSION"));
     Ok(LatestRelease {
-        newer: true,
+        newer,
         candidate: UpdateCandidate {
             version,
-            release_url,
+            release_url: release.release_url,
             installer_url,
             app_url,
             installer_name,
@@ -198,103 +180,14 @@ fn fetch_latest_release() -> Result<LatestRelease, String> {
     })
 }
 
-fn asset_url(assets: &[serde_json::Value], name: &str) -> Result<String, String> {
-    let url = assets
-        .iter()
-        .find(|asset| asset.get("name").and_then(serde_json::Value::as_str) == Some(name))
-        .and_then(|asset| asset.get("url"))
-        .and_then(serde_json::Value::as_str)
-        .ok_or_else(|| format!("Release is missing asset {name}"))?;
-    if !allowed_asset_url(url) {
-        return Err("Release asset has an unexpected download URL".to_owned());
-    }
-    Ok(url.to_owned())
-}
-
-fn allowed_asset_url(url: &str) -> bool {
-    url.starts_with("https://github.com/AnassAzeroual/StreamDeckv2/releases/download/")
-}
-
-fn normalize_version(tag: &str) -> String {
-    tag.trim()
-        .trim_start_matches('v')
-        .trim_start_matches('V')
-        .to_owned()
-}
-
-pub(crate) fn is_newer(candidate: &str, current: &str) -> bool {
-    let parse = |value: &str| -> Option<Vec<i64>> {
-        let core = normalize_version(value);
-        let core = core.split(['-', '+']).next().unwrap_or(&core);
-        let numbers = core
-            .split('.')
-            .map(|part| part.parse::<i64>().ok())
-            .collect::<Option<Vec<_>>>()?;
-        (!numbers.is_empty()).then_some(numbers)
-    };
-    let Some(newer) = parse(candidate) else {
-        return false;
-    };
-    let Some(current) = parse(current) else {
-        return false;
-    };
-    let length = newer.len().max(current.len());
-    for index in 0..length {
-        let left = newer.get(index).copied().unwrap_or(0);
-        let right = current.get(index).copied().unwrap_or(0);
-        if left != right {
-            return left > right;
-        }
-    }
-    false
-}
-
-fn ps_quote(value: &str) -> String {
-    format!("'{}'", value.replace('\'', "''"))
-}
-
-#[cfg(windows)]
 fn run_powershell(script: &str) -> Result<String, String> {
-    use std::os::windows::process::CommandExt;
-
-    let output = std::process::Command::new("powershell.exe")
-        .args([
-            "-NoLogo",
-            "-NoProfile",
-            "-NonInteractive",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-Command",
-            script,
-        ])
-        .creation_flags(0x0800_0000)
-        .output()
-        .map_err(|error| format!("Could not run PowerShell: {error}"))?;
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        return Err(format!(
-            "PowerShell failed: {}",
-            stderr.lines().next().unwrap_or("unknown error")
-        ));
-    }
-    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    streamdeck_update::run_powershell(script, &[]).map_err(|error| match error {
+        streamdeck_update::PowerShellError::Unsupported => {
+            "Automatic server-app updates are supported on Windows only".to_owned()
+        }
+        other => other.to_string(),
+    })
 }
-
-#[cfg(not(windows))]
-fn run_powershell(_script: &str) -> Result<String, String> {
-    Err("Automatic server-app updates are supported on Windows only".to_owned())
-}
-
-const CHECK_SCRIPT: &str = r#"
-$ErrorActionPreference = 'Stop';
-$ProgressPreference = 'SilentlyContinue';
-[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12;
-try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8; } catch { };
-$headers = @{ 'User-Agent' = 'StreamDeck-Server-App'; 'Accept' = 'application/vnd.github+json' };
-$r = Invoke-RestMethod -Uri '__URL__' -Headers $headers;
-$assets = @($r.assets | ForEach-Object { @{ name = $_.name; url = $_.browser_download_url } });
-@{ tag = $r.tag_name; html = $r.html_url; assets = $assets } | ConvertTo-Json -Depth 5 -Compress
-"#;
 
 const INSTALL_SCRIPT: &str = r#"
 $ErrorActionPreference = 'Stop';
@@ -334,29 +227,3 @@ try {
   exit 1;
 }
 "#;
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn semver_comparison_handles_patch_releases() {
-        assert!(is_newer("0.4.2", "0.4.1"));
-        assert!(is_newer("v0.5.0", "0.4.9"));
-        assert!(!is_newer("0.4.1", "0.4.1"));
-        assert!(!is_newer("0.3.0", "0.4.1"));
-        assert!(is_newer("0.4.1", "0.4"));
-        assert!(!is_newer("not-a-version", "0.4.1"));
-    }
-
-    #[test]
-    fn asset_urls_must_be_release_downloads() {
-        assert!(allowed_asset_url(
-            "https://github.com/AnassAzeroual/StreamDeckv2/releases/download/v0.4.2/StreamDeck-Server-0.4.2-windows-x64.exe"
-        ));
-        assert!(!allowed_asset_url("https://example.com/file.exe"));
-        assert!(!allowed_asset_url(
-            "https://github.com/other/StreamDeckv2/releases/download/v0.4.2/file.exe"
-        ));
-    }
-}

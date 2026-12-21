@@ -93,6 +93,7 @@ const STARTER_PROFILES_JSON: &str = include_str!("../starter_profiles.json");
 /// Load the bundled starter profiles (15/32/40-key presets). If the embedded
 /// bundle were ever invalid, fall back to a single empty 15-key profile so the
 /// store still opens; a unit test guards the bundled file.
+#[allow(clippy::expect_used)] // Hard-coded fallback name is a compile-time literal.
 fn seed_profiles() -> Vec<Profile> {
     match ProfileBundle::from_json(STARTER_PROFILES_JSON) {
         Ok(bundle) => bundle.profiles,
@@ -433,6 +434,8 @@ impl ProfileStore {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
     use super::*;
     use streamdeck_protocol::{
         ActionId, ColorHex, GridLayout, IconName, KeyBinding, KeyLabel, PROFILE_SCHEMA_VERSION,

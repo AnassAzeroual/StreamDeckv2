@@ -42,14 +42,15 @@ use std::{
 };
 
 use streamdeck_protocol::{
-    ClientId, ClientInfo, ClientPlatform, ClientRequest, CustomAction, ErrorCode, PROTOCOL_VERSION,
-    PairingMode, PairingPin, ReplyFrame, RequestFrame, RpcError, ServerEvent, ServerReply,
-    SessionId, ShutdownReason, TimestampMs,
+    ClientId, ClientInfo, ClientPlatform, ClientRequest, ClientToken, CustomAction, ErrorCode,
+    InstalledApplication, PROTOCOL_VERSION, PairingMode, PairingPin, ReplyFrame, RequestFrame,
+    RpcError, ServerEvent, ServerReply, SessionId, ShutdownReason, StateSnapshot,
+    SystemActionDescriptor, TimestampMs, UserAccountDescriptor,
 };
 use streamdeck_transport::{
     TransportError, accept_control_stream, open_event_stream, quinn, read_frame, write_frame,
 };
-use tokio::sync::broadcast;
+use tokio::{sync::broadcast, task::JoinHandle};
 use tokio_util::sync::CancellationToken;
 
 use crate::{
@@ -284,6 +285,7 @@ fn spawn_stream_rejector(conn: &quinn::Connection) {
 
 /// Handshake loop: accepts `Hello` and `Pair` until the connection is
 /// authenticated (then hands off to [`run_authenticated`]) or closed.
+#[allow(clippy::too_many_lines)] // one linear Hello/Pair state machine
 async fn run_handshake(
     conn: &quinn::Connection,
     ctx: &Arc<SessionContext>,
@@ -473,6 +475,116 @@ async fn read_unauth_frame(
     }
 }
 
+/// Guidance returned when legacy console approval is unavailable.
+const CONSOLE_APPROVAL_UNAVAILABLE: &str = "console approval is unavailable; run the server interactively or set pairing_approval = \"auto\" on the PC";
+/// Guidance returned when a device-PIN approval request is unavailable.
+const DEVICE_APPROVAL_UNAVAILABLE: &str = "pairing approval is unavailable on the PC; open the StreamDeck Server app and approve requests interactively, or set this device PIN to auto-approve";
+
+/// The pairing backend an attempt is running against.
+///
+/// The two backends have different `begin_pairing`/`complete_pairing`
+/// contracts (a global rotating PIN vs per-device access entries), so a full
+/// shared pairing trait is deliberately deferred; this enum abstracts the
+/// abort step shared by the approval and token-issuance helpers below.
+#[derive(Clone, Copy)]
+enum PairingBackend<'a> {
+    /// Legacy global PIN managed by [`PairingManager`].
+    Legacy(&'a PairingManager),
+    /// Per-device PIN entries managed by [`DeviceAccessStore`].
+    Device(&'a DeviceAccessStore),
+}
+
+impl PairingBackend<'_> {
+    /// Release the pending pairing claim so another client can try.
+    async fn abort(self) {
+        match self {
+            Self::Legacy(pairing) => pairing.abort_pairing().await,
+            Self::Device(access) => access.abort_pairing(),
+        }
+    }
+}
+
+/// Apply an approval outcome for the active pairing backend.
+///
+/// Aborts the pending claim on every non-approved outcome and counts a failed
+/// attempt for denied, timed-out, and unavailable approvals (a busy approval
+/// does not count). Returns `Ok(())` when approved, else the error reply.
+async fn resolve_approval(
+    backend: PairingBackend<'_>,
+    outcome: ApprovalOutcome,
+    pair_failures: &mut u32,
+    unavailable_message: &str,
+) -> Result<(), Box<ServerReply>> {
+    let reply = match outcome {
+        ApprovalOutcome::Approved => return Ok(()),
+        ApprovalOutcome::Busy => ServerReply::Error {
+            error: RpcError::new(
+                ErrorCode::RateLimited,
+                "another pairing request is already awaiting approval",
+            )
+            .retryable(),
+        },
+        ApprovalOutcome::Denied => ServerReply::Error {
+            error: RpcError::new(
+                ErrorCode::PairingFailed,
+                "pairing request was denied on the PC",
+            ),
+        },
+        ApprovalOutcome::TimedOut => ServerReply::Error {
+            error: RpcError::new(
+                ErrorCode::PairingFailed,
+                "pairing approval timed out on the PC; try again",
+            ),
+        },
+        ApprovalOutcome::Unavailable => ServerReply::Error {
+            error: RpcError::new(ErrorCode::PairingFailed, unavailable_message),
+        },
+    };
+    backend.abort().await;
+    if outcome != ApprovalOutcome::Busy {
+        *pair_failures = pair_failures.saturating_add(1);
+    }
+    Err(Box::new(reply))
+}
+
+/// Generate a pairing token and persist its hash for `client`.
+///
+/// On token-generation or persistence failure the active claim is aborted and
+/// the shared internal-error reply is returned. `generate` is injectable so
+/// tests can exercise the token-failure path.
+async fn issue_token_and_pair<E: std::fmt::Display>(
+    paired: &PairedClients,
+    backend: PairingBackend<'_>,
+    client: &ClientInfo,
+    generate: impl FnOnce() -> Result<ClientToken, E>,
+) -> Result<(ClientId, ClientToken), Box<ServerReply>> {
+    let token = match generate() {
+        Ok(token) => token,
+        Err(error) => {
+            backend.abort().await;
+            tracing::error!(%error, "token generation failed");
+            return Err(Box::new(ServerReply::Error {
+                error: RpcError::new(
+                    ErrorCode::Internal,
+                    "the PC could not generate a pairing token; try again",
+                ),
+            }));
+        }
+    };
+    let client_id = client.client_id;
+    if let Err(error) = paired.add_or_replace(client_id, client.name.clone(), &token) {
+        backend.abort().await;
+        tracing::error!(%error, "could not persist pairing");
+        return Err(Box::new(ServerReply::Error {
+            error: RpcError::new(
+                ErrorCode::Internal,
+                "the PC could not save the pairing; check the server logs",
+            ),
+        }));
+    }
+    Ok((client_id, token))
+}
+
 /// Handle one `Pair` request while unauthenticated.
 ///
 /// Validates the PIN, runs the approval prompt, issues a token, rotates the PIN,
@@ -528,86 +640,39 @@ async fn handle_pair(
         ctx.identity.info().name.as_str(),
     );
     let approval = ctx.approver.request(&summary).await;
+    let approval_result = resolve_approval(
+        PairingBackend::Legacy(&ctx.pairing),
+        approval,
+        pair_failures,
+        CONSOLE_APPROVAL_UNAVAILABLE,
+    )
+    .await;
     match approval {
-        ApprovalOutcome::Approved => {}
-        ApprovalOutcome::Busy => {
-            ctx.pairing.abort_pairing().await;
-            return ServerReply::Error {
-                error: RpcError::new(
-                    ErrorCode::RateLimited,
-                    "another pairing request is already awaiting approval",
-                )
-                .retryable(),
-            };
-        }
-        ApprovalOutcome::Denied => {
-            ctx.pairing.abort_pairing().await;
-            *pair_failures = pair_failures.saturating_add(1);
-            tracing::info!(
-                client_id = %client.client_id,
-                "pairing request denied by the console operator"
-            );
-            return ServerReply::Error {
-                error: RpcError::new(
-                    ErrorCode::PairingFailed,
-                    "pairing request was denied on the PC",
-                ),
-            };
-        }
-        ApprovalOutcome::TimedOut => {
-            ctx.pairing.abort_pairing().await;
-            *pair_failures = pair_failures.saturating_add(1);
-            tracing::info!(
-                client_id = %client.client_id,
-                "pairing approval timed out"
-            );
-            return ServerReply::Error {
-                error: RpcError::new(
-                    ErrorCode::PairingFailed,
-                    "pairing approval timed out on the PC; try again",
-                ),
-            };
-        }
-        ApprovalOutcome::Unavailable => {
-            ctx.pairing.abort_pairing().await;
-            *pair_failures = pair_failures.saturating_add(1);
-            return ServerReply::Error {
-                error: RpcError::new(
-                    ErrorCode::PairingFailed,
-                    "console approval is unavailable; run the server interactively or set \
-                     pairing_approval = \"auto\" on the PC",
-                ),
-            };
-        }
+        ApprovalOutcome::Denied => tracing::info!(
+            client_id = %client.client_id,
+            "pairing request denied by the console operator"
+        ),
+        ApprovalOutcome::TimedOut => tracing::info!(
+            client_id = %client.client_id,
+            "pairing approval timed out"
+        ),
+        _ => {}
+    }
+    if let Err(reply) = approval_result {
+        return *reply;
     }
 
-    let token = match generate_token() {
-        Ok(token) => token,
-        Err(error) => {
-            ctx.pairing.abort_pairing().await;
-            tracing::error!(%error, "token generation failed");
-            return ServerReply::Error {
-                error: RpcError::new(
-                    ErrorCode::Internal,
-                    "the PC could not generate a pairing token; try again",
-                ),
-            };
-        }
-    };
-    let client_id = client.client_id;
-    if let Err(error) = ctx
-        .paired
-        .add_or_replace(client_id, client.name.clone(), &token)
+    let (client_id, token) = match issue_token_and_pair(
+        ctx.paired.as_ref(),
+        PairingBackend::Legacy(&ctx.pairing),
+        client,
+        generate_token,
+    )
+    .await
     {
-        ctx.pairing.abort_pairing().await;
-        tracing::error!(%error, "could not persist pairing");
-        return ServerReply::Error {
-            error: RpcError::new(
-                ErrorCode::Internal,
-                "the PC could not save the pairing; check the server logs",
-            ),
-        };
-    }
+        Ok(pair) => pair,
+        Err(reply) => return *reply,
+    };
     if let Some(next_pin) = ctx.pairing.complete_pairing(Instant::now()).await
         && ctx.console_announcements
     {
@@ -623,6 +688,7 @@ async fn handle_pair(
 }
 
 /// Pairing using a per-device PIN entry from the server GUI store.
+#[allow(clippy::too_many_lines)] // one linear device-PIN pairing flow
 async fn handle_device_pair(
     ctx: &SessionContext,
     client: &ClientInfo,
@@ -704,83 +770,35 @@ async fn handle_device_pair(
         // operator (the GUI channel), even if legacy global approval is auto.
         ctx.approver.request_interactive(&summary).await
     };
-    match outcome {
-        ApprovalOutcome::Approved => {}
-        ApprovalOutcome::Busy => {
-            ctx.access.abort_pairing();
-            return ServerReply::Error {
-                error: RpcError::new(
-                    ErrorCode::RateLimited,
-                    "another pairing request is already awaiting approval",
-                )
-                .retryable(),
-            };
-        }
-        ApprovalOutcome::Denied => {
-            ctx.access.abort_pairing();
-            *pair_failures = pair_failures.saturating_add(1);
-            tracing::info!(
-                client_id = %client.client_id,
-                access_label = %claim.label,
-                "device pairing request denied on the PC"
-            );
-            return ServerReply::Error {
-                error: RpcError::new(
-                    ErrorCode::PairingFailed,
-                    "pairing request was denied on the PC",
-                ),
-            };
-        }
-        ApprovalOutcome::TimedOut => {
-            ctx.access.abort_pairing();
-            *pair_failures = pair_failures.saturating_add(1);
-            return ServerReply::Error {
-                error: RpcError::new(
-                    ErrorCode::PairingFailed,
-                    "pairing approval timed out on the PC; try again",
-                ),
-            };
-        }
-        ApprovalOutcome::Unavailable => {
-            ctx.access.abort_pairing();
-            *pair_failures = pair_failures.saturating_add(1);
-            return ServerReply::Error {
-                error: RpcError::new(
-                    ErrorCode::PairingFailed,
-                    "pairing approval is unavailable on the PC; open the StreamDeck Server app and \
-                     approve requests interactively, or set this device PIN to auto-approve",
-                ),
-            };
-        }
+    let approval_result = resolve_approval(
+        PairingBackend::Device(&ctx.access),
+        outcome,
+        pair_failures,
+        DEVICE_APPROVAL_UNAVAILABLE,
+    )
+    .await;
+    if outcome == ApprovalOutcome::Denied {
+        tracing::info!(
+            client_id = %client.client_id,
+            access_label = %claim.label,
+            "device pairing request denied on the PC"
+        );
+    }
+    if let Err(reply) = approval_result {
+        return *reply;
     }
 
-    let token = match generate_token() {
-        Ok(token) => token,
-        Err(error) => {
-            ctx.access.abort_pairing();
-            tracing::error!(%error, "token generation failed");
-            return ServerReply::Error {
-                error: RpcError::new(
-                    ErrorCode::Internal,
-                    "the PC could not generate a pairing token; try again",
-                ),
-            };
-        }
-    };
-    let client_id = client.client_id;
-    if let Err(error) = ctx
-        .paired
-        .add_or_replace(client_id, client.name.clone(), &token)
+    let (client_id, token) = match issue_token_and_pair(
+        ctx.paired.as_ref(),
+        PairingBackend::Device(&ctx.access),
+        client,
+        generate_token,
+    )
+    .await
     {
-        ctx.access.abort_pairing();
-        tracing::error!(%error, "could not persist pairing");
-        return ServerReply::Error {
-            error: RpcError::new(
-                ErrorCode::Internal,
-                "the PC could not save the pairing; check the server logs",
-            ),
-        };
-    }
+        Ok(pair) => pair,
+        Err(reply) => return *reply,
+    };
     if let Err(error) = ctx.access.complete_pairing(
         claim.entry_id,
         client_id,
@@ -789,7 +807,13 @@ async fn handle_device_pair(
         &client.app_version,
     ) {
         // Do not leave a token issued if the access link could not be saved.
-        let _ = ctx.paired.remove(&client_id);
+        if let Err(cleanup_error) = ctx.paired.remove(&client_id) {
+            tracing::warn!(
+                %cleanup_error,
+                %client_id,
+                "could not roll back paired client after access-link failure"
+            );
+        }
         ctx.access.abort_pairing();
         tracing::error!(%error, "could not link pairing to device access entry");
         return ServerReply::Error {
@@ -894,56 +918,61 @@ fn client_platform_label(platform: ClientPlatform) -> &'static str {
     }
 }
 
-/// Authenticate a session: subscribe + snapshot atomically, reply
-/// `hello_accepted`, open the event stream, send the snapshot, then run the
-/// control loop and event forwarder concurrently.
-async fn run_authenticated(
-    conn: &quinn::Connection,
-    ctx: &Arc<SessionContext>,
-    send: &mut quinn::SendStream,
-    recv: &mut quinn::RecvStream,
-    hello_request_id: streamdeck_protocol::RequestId,
-    client: ClientInfo,
-) -> SessionExit {
-    let client_id = client.client_id;
-    let session_id = SessionId::new();
-    let session_cancel = CancellationToken::new();
+/// Client-facing capability lists gathered before superseding an old session.
+struct ClientCapabilities {
+    applications: Vec<InstalledApplication>,
+    system_actions: Vec<SystemActionDescriptor>,
+    user_accounts: Vec<UserAccountDescriptor>,
+}
 
-    // Enumerate applications before superseding an existing session: if the
-    // OS scan is slow (or a cold PowerShell startup), the old session stays
-    // connected until the new one is actually ready to receive HelloAccepted.
+/// Enumerate installed applications and OS capabilities.
+///
+/// Runs before superseding an existing session: if the OS scan is slow (or a
+/// cold PowerShell startup), the old session stays connected until the new one
+/// is actually ready to receive `HelloAccepted`.
+async fn gather_capabilities() -> ClientCapabilities {
     let applications = crate::apps::installed_applications_async().await;
     let system_actions = crate::system_actions::system_actions();
-    let user_accounts = tokio::task::spawn_blocking(crate::sessions::user_accounts)
-        .await
-        .unwrap_or_default();
-
-    // Subscribe and take the snapshot in one engine step so the snapshot
-    // precedes every event delivered on `events` and includes every mutation
-    // before it.
-    let (events, snapshot) = match ctx.engine.subscribe().await {
-        Ok(pair) => pair,
+    let user_accounts = match tokio::task::spawn_blocking(crate::sessions::user_accounts).await {
+        Ok(accounts) => accounts,
         Err(error) => {
-            tracing::warn!(client_id = %client_id, %error, "engine unavailable during hello");
-            let reply = ServerReply::Error {
-                error: RpcError::new(
-                    ErrorCode::Overloaded,
-                    "server is shutting down; retry shortly",
-                )
-                .retryable(),
-            };
-            return close_with_reply(
-                conn,
-                send,
-                hello_request_id,
-                reply,
-                CLOSE_SHUTDOWN,
-                b"server shutting down",
-            )
-            .await;
+            tracing::warn!(%error, "user account enumeration task failed");
+            Vec::new()
         }
     };
+    ClientCapabilities {
+        applications,
+        system_actions,
+        user_accounts,
+    }
+}
 
+/// Subscribe to engine events and take the matching snapshot in one engine
+/// step, so the snapshot precedes every event delivered on the receiver and
+/// includes every mutation before it.
+async fn subscribe_engine(
+    ctx: &SessionContext,
+    client_id: ClientId,
+) -> Result<(broadcast::Receiver<ServerEvent>, StateSnapshot), Box<ServerReply>> {
+    ctx.engine.subscribe().await.map_err(|error| {
+        tracing::warn!(client_id = %client_id, %error, "engine unavailable during hello");
+        Box::new(ServerReply::Error {
+            error: RpcError::new(
+                ErrorCode::Overloaded,
+                "server is shutting down; retry shortly",
+            )
+            .retryable(),
+        })
+    })
+}
+
+/// Register the authenticated session and log when it supersedes an older one.
+fn register_session(
+    ctx: &SessionContext,
+    client_id: ClientId,
+    session_id: SessionId,
+    session_cancel: &CancellationToken,
+) {
     let previous = ctx
         .sessions
         .register(client_id, session_id, session_cancel.clone());
@@ -955,45 +984,52 @@ async fn run_authenticated(
             "new session supersedes an existing authenticated session"
         );
     }
+}
 
-    // Read the shared profile state after subscribing to engine events: any
-    // profile change after this point is queued on `events`, so the client sees
-    // this state first and then the newer `ProfilesChanged` event.
-    let profile_state = ctx.profiles.state();
-    let hello_reply = ReplyFrame {
-        id: hello_request_id,
-        reply: ServerReply::HelloAccepted {
-            session_id,
-            server: ctx.identity.info(),
-            catalog: ctx.engine.catalog(),
-            profiles: profile_state,
-            applications,
-            system_actions,
-            user_accounts,
-        },
-    };
+/// Send `hello_accepted`, open the event stream, and write the initial
+/// `Snapshot`. On failure removes the session registration and returns the
+/// session exit.
+async fn send_hello_and_open_events(
+    conn: &quinn::Connection,
+    ctx: &SessionContext,
+    send: &mut quinn::SendStream,
+    client_id: ClientId,
+    session_id: SessionId,
+    reply_and_snapshot: (ReplyFrame, StateSnapshot),
+) -> Result<quinn::SendStream, SessionExit> {
+    let (hello_reply, snapshot) = reply_and_snapshot;
     if let Err(error) = write_frame(send, &hello_reply).await {
         tracing::debug!(client_id = %client_id, %error, "could not write hello_accepted");
         ctx.sessions.remove(&client_id, session_id);
-        return SessionExit::Disconnected;
+        return Err(SessionExit::Disconnected);
     }
-
     let mut event_send = match open_event_stream(conn).await {
         Ok(stream) => stream,
         Err(error) => {
             tracing::warn!(client_id = %client_id, %error, "could not open event stream");
             ctx.sessions.remove(&client_id, session_id);
             conn.close(CLOSE_PROTOCOL_ERROR.into(), b"event stream failed");
-            return SessionExit::StreamError;
+            return Err(SessionExit::StreamError);
         }
     };
     if let Err(error) = write_frame(&mut event_send, &ServerEvent::Snapshot { snapshot }).await {
         tracing::warn!(client_id = %client_id, %error, "could not send initial snapshot");
         ctx.sessions.remove(&client_id, session_id);
         conn.close(CLOSE_PROTOCOL_ERROR.into(), b"snapshot failed");
-        return SessionExit::StreamError;
+        return Err(SessionExit::StreamError);
     }
+    Ok(event_send)
+}
 
+/// Register the client in the presence registry and log authentication.
+fn publish_presence(
+    ctx: &SessionContext,
+    conn: &quinn::Connection,
+    client: &ClientInfo,
+    client_id: ClientId,
+    session_id: SessionId,
+    session_cancel: &CancellationToken,
+) {
     ctx.presence.register(ConnectedClient {
         client_id,
         session_id,
@@ -1012,33 +1048,34 @@ async fn run_authenticated(
         session_id = %session_id,
         "session authenticated"
     );
+}
 
-    let forwarder = tokio::spawn(forward_events(
-        conn.clone(),
-        event_send,
-        events,
-        ctx.shutdown.clone(),
-        session_cancel.clone(),
-    ));
-
-    let exit = control_loop(ctx, send, recv, client_id, &session_cancel).await;
-
+/// Close the connection according to how the authenticated control loop ended.
+async fn close_authenticated_session(
+    conn: &quinn::Connection,
+    forwarder: JoinHandle<SessionExit>,
+    client_id: ClientId,
+    exit: SessionExit,
+) {
     match exit {
         SessionExit::ServerShutdown => {
-            // Let the forwarder send ServerShutdown and finish the stream before
-            // closing the connection.
+            // Let the forwarder send ServerShutdown and finish the stream
+            // before closing the connection.
             if tokio::time::timeout(SHUTDOWN_FORWARD_GRACE, forwarder)
                 .await
                 .is_err()
             {
                 tracing::debug!(client_id = %client_id, "event forwarder did not finish in time");
-                conn.close(CLOSE_SHUTDOWN.into(), b"server shutting down");
-            } else {
-                conn.close(CLOSE_SHUTDOWN.into(), b"server shutting down");
             }
+            conn.close(CLOSE_SHUTDOWN.into(), b"server shutting down");
         }
         SessionExit::Replaced => {
-            let _ = tokio::time::timeout(Duration::from_millis(500), forwarder).await;
+            if tokio::time::timeout(Duration::from_millis(500), forwarder)
+                .await
+                .is_err()
+            {
+                tracing::warn!(%client_id, "event forwarder did not finish after session replacement");
+            }
             conn.close(CLOSE_SESSION_REPLACED.into(), b"session replaced");
         }
         SessionExit::Disconnected => {
@@ -1055,10 +1092,194 @@ async fn run_authenticated(
             tracing::debug!(client_id = %client_id, ?other, "unexpected authenticated exit");
         }
     }
+}
+
+/// Authenticate a session: subscribe + snapshot atomically, reply
+/// `hello_accepted`, open the event stream, send the snapshot, then run the
+/// control loop and event forwarder concurrently.
+async fn run_authenticated(
+    conn: &quinn::Connection,
+    ctx: &Arc<SessionContext>,
+    send: &mut quinn::SendStream,
+    recv: &mut quinn::RecvStream,
+    hello_request_id: streamdeck_protocol::RequestId,
+    client: ClientInfo,
+) -> SessionExit {
+    let client_id = client.client_id;
+    let session_id = SessionId::new();
+    let session_cancel = CancellationToken::new();
+
+    let capabilities = gather_capabilities().await;
+    let (events, snapshot) = match subscribe_engine(ctx, client_id).await {
+        Ok(pair) => pair,
+        Err(reply) => {
+            return close_with_reply(
+                conn,
+                send,
+                hello_request_id,
+                *reply,
+                CLOSE_SHUTDOWN,
+                b"server shutting down",
+            )
+            .await;
+        }
+    };
+    register_session(ctx, client_id, session_id, &session_cancel);
+
+    // Read the shared profile state after subscribing to engine events: any
+    // profile change after this point is queued on `events`, so the client sees
+    // this state first and then the newer `ProfilesChanged` event.
+    let hello_reply = ReplyFrame {
+        id: hello_request_id,
+        reply: ServerReply::HelloAccepted {
+            session_id,
+            server: ctx.identity.info(),
+            catalog: ctx.engine.catalog(),
+            profiles: ctx.profiles.state(),
+            applications: capabilities.applications,
+            system_actions: capabilities.system_actions,
+            user_accounts: capabilities.user_accounts,
+        },
+    };
+    let event_send = match send_hello_and_open_events(
+        conn,
+        ctx,
+        send,
+        client_id,
+        session_id,
+        (hello_reply, snapshot),
+    )
+    .await
+    {
+        Ok(event_send) => event_send,
+        Err(exit) => return exit,
+    };
+
+    publish_presence(ctx, conn, &client, client_id, session_id, &session_cancel);
+    let forwarder = tokio::spawn(forward_events(
+        conn.clone(),
+        event_send,
+        events,
+        ctx.shutdown.clone(),
+        session_cancel.clone(),
+    ));
+    let exit = control_loop(ctx, send, recv, client_id, &session_cancel).await;
+    close_authenticated_session(conn, forwarder, client_id, exit).await;
     ctx.presence.remove_if(&client_id, session_id);
     ctx.sessions.remove(&client_id, session_id);
     tracing::info!(client_id = %client_id, session_id = %session_id, ?exit, "session closed");
     exit
+}
+
+/// Reply for a `Hello` sent after authentication has already completed.
+fn late_hello_reply(first: bool) -> ServerReply {
+    let message = if first {
+        // Unreachable in normal flow: the handshake consumes the
+        // authenticating Hello. Defensive handling only.
+        "session is already authenticated"
+    } else {
+        "Hello was already completed for this session"
+    };
+    ServerReply::Error {
+        error: RpcError::new(ErrorCode::InvalidRequest, message),
+    }
+}
+
+/// Rename the connected PC and broadcast `ServerRenamed` to every session.
+async fn rename_server_reply(
+    ctx: &Arc<SessionContext>,
+    client_id: ClientId,
+    name: streamdeck_protocol::DisplayName,
+) -> ServerReply {
+    let before = ctx.identity.info().name;
+    match ctx.identity.rename_async(name).await {
+        Ok(server) => {
+            if before != server.name {
+                ctx.engine.publish_event(ServerEvent::ServerRenamed {
+                    server: server.clone(),
+                });
+                tracing::info!(
+                    client_id = %client_id,
+                    name = %server.name,
+                    "PC renamed by client"
+                );
+            }
+            ServerReply::ServerRenamed { server }
+        }
+        Err(message) => ServerReply::Error {
+            error: RpcError::new(ErrorCode::Internal, message),
+        },
+    }
+}
+
+/// Dispatch one authenticated control request to its handler.
+async fn dispatch_request(
+    ctx: &Arc<SessionContext>,
+    client_id: ClientId,
+    request_id: streamdeck_protocol::RequestId,
+    first: bool,
+    request: ClientRequest,
+) -> ServerReply {
+    match request {
+        ClientRequest::Hello { .. } => late_hello_reply(first),
+        ClientRequest::Pair { .. } => ServerReply::Error {
+            error: RpcError::new(
+                ErrorCode::InvalidRequest,
+                "session is already authenticated; Pair is only valid before Hello",
+            ),
+        },
+        ClientRequest::Execute { action_id } => {
+            match ctx.engine.execute(client_id, request_id, action_id).await {
+                Ok(admission) => admission.into_reply(),
+                Err(error) => ServerReply::Error { error },
+            }
+        }
+        ClientRequest::ProfileSave { profile } => {
+            let before = ctx.profiles.custom_actions();
+            profile_outcome(ctx, ctx.profiles.save(profile), before).await
+        }
+        ClientRequest::ProfileDelete { profile_id } => {
+            let before = ctx.profiles.custom_actions();
+            profile_outcome(ctx, ctx.profiles.delete(profile_id), before).await
+        }
+        ClientRequest::ProfileActivate { profile_id } => {
+            let before = ctx.profiles.custom_actions();
+            profile_outcome(ctx, ctx.profiles.activate(profile_id), before).await
+        }
+        ClientRequest::ProfilesImport { bundle, mode } => {
+            let before = ctx.profiles.custom_actions();
+            profile_outcome(ctx, ctx.profiles.import(&bundle, mode), before).await
+        }
+        ClientRequest::ProfilesBootstrap {
+            profiles,
+            active_profile_id,
+            custom_actions,
+        } => {
+            let before = ctx.profiles.custom_actions();
+            profile_outcome(
+                ctx,
+                ctx.profiles
+                    .bootstrap(profiles, active_profile_id, custom_actions),
+                before,
+            )
+            .await
+        }
+        ClientRequest::CustomActionSave { action } => {
+            let before = ctx.profiles.custom_actions();
+            profile_outcome(ctx, ctx.profiles.save_custom_action(action), before).await
+        }
+        ClientRequest::CustomActionDelete { action_id } => {
+            let before = ctx.profiles.custom_actions();
+            profile_outcome(ctx, ctx.profiles.delete_custom_action(&action_id), before).await
+        }
+        ClientRequest::Ping { nonce } => ServerReply::Pong {
+            nonce,
+            server_time_ms: TimestampMs::now(),
+        },
+        ClientRequest::RenameServer { name } => {
+            rename_server_reply(ctx, client_id, name).await
+        }
+    }
 }
 
 /// Control loop for an authenticated session.
@@ -1087,102 +1308,7 @@ async fn control_loop(
         };
         let request_id = frame.id;
         ctx.presence.touch(&client_id);
-        let reply = match frame.request {
-            ClientRequest::Hello { .. } => {
-                if first {
-                    // Unreachable in normal flow: the handshake consumes the
-                    // authenticating Hello. Defensive handling only.
-                    ServerReply::Error {
-                        error: RpcError::new(
-                            ErrorCode::InvalidRequest,
-                            "session is already authenticated",
-                        ),
-                    }
-                } else {
-                    ServerReply::Error {
-                        error: RpcError::new(
-                            ErrorCode::InvalidRequest,
-                            "Hello was already completed for this session",
-                        ),
-                    }
-                }
-            }
-            ClientRequest::Pair { .. } => ServerReply::Error {
-                error: RpcError::new(
-                    ErrorCode::InvalidRequest,
-                    "session is already authenticated; Pair is only valid before Hello",
-                ),
-            },
-            ClientRequest::Execute { action_id } => {
-                match ctx.engine.execute(client_id, request_id, action_id).await {
-                    Ok(admission) => admission.into_reply(),
-                    Err(error) => ServerReply::Error { error },
-                }
-            }
-            ClientRequest::ProfileSave { profile } => {
-                let before = ctx.profiles.custom_actions();
-                profile_outcome(ctx, ctx.profiles.save(profile), before).await
-            }
-            ClientRequest::ProfileDelete { profile_id } => {
-                let before = ctx.profiles.custom_actions();
-                profile_outcome(ctx, ctx.profiles.delete(profile_id), before).await
-            }
-            ClientRequest::ProfileActivate { profile_id } => {
-                let before = ctx.profiles.custom_actions();
-                profile_outcome(ctx, ctx.profiles.activate(profile_id), before).await
-            }
-            ClientRequest::ProfilesImport { bundle, mode } => {
-                let before = ctx.profiles.custom_actions();
-                profile_outcome(ctx, ctx.profiles.import(bundle, mode), before).await
-            }
-            ClientRequest::ProfilesBootstrap {
-                profiles,
-                active_profile_id,
-                custom_actions,
-            } => {
-                let before = ctx.profiles.custom_actions();
-                profile_outcome(
-                    ctx,
-                    ctx.profiles
-                        .bootstrap(profiles, active_profile_id, custom_actions),
-                    before,
-                )
-                .await
-            }
-            ClientRequest::CustomActionSave { action } => {
-                let before = ctx.profiles.custom_actions();
-                profile_outcome(ctx, ctx.profiles.save_custom_action(action), before).await
-            }
-            ClientRequest::CustomActionDelete { action_id } => {
-                let before = ctx.profiles.custom_actions();
-                profile_outcome(ctx, ctx.profiles.delete_custom_action(action_id), before).await
-            }
-            ClientRequest::Ping { nonce } => ServerReply::Pong {
-                nonce,
-                server_time_ms: TimestampMs::now(),
-            },
-            ClientRequest::RenameServer { name } => {
-                let before = ctx.identity.info().name;
-                match ctx.identity.rename_async(name).await {
-                    Ok(server) => {
-                        if before != server.name {
-                            ctx.engine.publish_event(ServerEvent::ServerRenamed {
-                                server: server.clone(),
-                            });
-                            tracing::info!(
-                                client_id = %client_id,
-                                name = %server.name,
-                                "PC renamed by client"
-                            );
-                        }
-                        ServerReply::ServerRenamed { server }
-                    }
-                    Err(message) => ServerReply::Error {
-                        error: RpcError::new(ErrorCode::Internal, message),
-                    },
-                }
-            }
-        };
+        let reply = dispatch_request(ctx, client_id, request_id, first, frame.request).await;
         first = false;
         if write_reply(send, request_id, reply).await.is_err() {
             return SessionExit::Disconnected;
@@ -1251,14 +1377,17 @@ async fn forward_events(
         tokio::select! {
             biased;
             () = shutdown.cancelled() => {
-                let _ = write_frame(
+                if let Err(error) = write_frame(
                     &mut event_send,
                     &ServerEvent::ServerShutdown {
                         reason: ShutdownReason::ShuttingDown,
                         retry_after_ms: None,
                     },
                 )
-                .await;
+                .await
+                {
+                    tracing::warn!(%error, "could not send server-shutdown event");
+                }
                 let _ = event_send.finish();
                 // Give the stream data a moment to be transmitted before the
                 // control loop closes the connection.
@@ -1320,9 +1449,273 @@ async fn close_with_reply(
     code: u32,
     reason: &'static [u8],
 ) -> SessionExit {
-    let _ = write_reply(send, request_id, reply).await;
-    let _ = send.finish();
+    if let Err(error) = write_reply(send, request_id, reply).await {
+        tracing::warn!(%error, "could not send error reply before closing connection");
+    }
+    if let Err(error) = send.finish() {
+        tracing::debug!(%error, "could not finish control stream before closing connection");
+    }
     tokio::time::sleep(CLOSE_GRACE).await;
     conn.close(code.into(), reason);
     SessionExit::ProtocolError
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+    use std::path::PathBuf;
+
+    use streamdeck_protocol::DisplayName;
+
+    use super::*;
+    use crate::access::{DeviceApproval, ExpectedPlatform};
+
+    fn temp_dir(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "streamdeck-session-{tag}-{}",
+            uuid::Uuid::new_v4()
+        ));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        dir
+    }
+
+    fn test_client() -> ClientInfo {
+        ClientInfo {
+            client_id: ClientId::new(),
+            name: DisplayName::new("Test Phone").expect("client name"),
+            platform: ClientPlatform::Android,
+            app_version: "0.4.5".to_owned(),
+        }
+    }
+
+    async fn fresh_legacy() -> (PairingManager, PairingPin) {
+        let manager = PairingManager::new(PairingMode::Pin, Duration::from_secs(60), 3);
+        let announcement = manager.current_pin(Instant::now()).await.expect("pin");
+        let pin = PairingPin::new(announcement.pin).expect("valid pin");
+        (manager, pin)
+    }
+
+    #[test]
+    fn backend_unavailable_messages_are_stable() {
+        assert_eq!(
+            CONSOLE_APPROVAL_UNAVAILABLE,
+            "console approval is unavailable; run the server interactively or set pairing_approval = \"auto\" on the PC"
+        );
+        assert_eq!(
+            DEVICE_APPROVAL_UNAVAILABLE,
+            "pairing approval is unavailable on the PC; open the StreamDeck Server app and approve requests interactively, or set this device PIN to auto-approve"
+        );
+    }
+
+    #[tokio::test]
+    async fn approval_rejections_abort_claim_count_failures_and_map_replies() {
+        let cases = [
+            (
+                ApprovalOutcome::Busy,
+                0_u32,
+                ErrorCode::RateLimited,
+                true,
+                "another pairing request is already awaiting approval",
+            ),
+            (
+                ApprovalOutcome::Denied,
+                1,
+                ErrorCode::PairingFailed,
+                false,
+                "pairing request was denied on the PC",
+            ),
+            (
+                ApprovalOutcome::TimedOut,
+                1,
+                ErrorCode::PairingFailed,
+                false,
+                "pairing approval timed out on the PC; try again",
+            ),
+            (
+                ApprovalOutcome::Unavailable,
+                1,
+                ErrorCode::PairingFailed,
+                false,
+                "custom unavailable guidance",
+            ),
+        ];
+        for (outcome, expected_bump, expected_code, expected_retryable, expected_message) in cases
+        {
+            let (manager, pin) = fresh_legacy().await;
+            manager
+                .begin_pairing(&pin, Instant::now())
+                .await
+                .expect("first claim");
+            let mut failures = 0_u32;
+            let reply = resolve_approval(
+                PairingBackend::Legacy(&manager),
+                outcome,
+                &mut failures,
+                "custom unavailable guidance",
+            )
+            .await
+            .expect_err("rejected outcome returns a reply");
+            let ServerReply::Error { error } = *reply else {
+                panic!("expected error reply for {outcome:?}");
+            };
+            assert_eq!(error.code, expected_code, "{outcome:?}");
+            assert_eq!(error.retryable, expected_retryable, "{outcome:?}");
+            assert_eq!(error.message, expected_message, "{outcome:?}");
+            assert_eq!(failures, expected_bump, "{outcome:?}");
+            manager
+                .begin_pairing(&pin, Instant::now())
+                .await
+                .expect("claim released after abort");
+        }
+    }
+
+    #[tokio::test]
+    async fn approved_outcome_keeps_claim_and_does_not_count_failure() {
+        let (manager, pin) = fresh_legacy().await;
+        manager
+            .begin_pairing(&pin, Instant::now())
+            .await
+            .expect("claim");
+        let mut failures = 0_u32;
+        let result = resolve_approval(
+            PairingBackend::Legacy(&manager),
+            ApprovalOutcome::Approved,
+            &mut failures,
+            "unused",
+        )
+        .await;
+        assert!(result.is_ok());
+        assert_eq!(failures, 0);
+        assert!(matches!(
+            manager.begin_pairing(&pin, Instant::now()).await,
+            Err(PinFailure::Busy)
+        ));
+    }
+
+    #[tokio::test]
+    async fn device_backend_rejections_abort_pending_claim() {
+        let dir = temp_dir("device-abort");
+        let store =
+            DeviceAccessStore::load(dir.join("device_access.json"), 5, Duration::from_secs(30))
+                .expect("store");
+        let pin = PairingPin::new("246810").expect("pin");
+        store
+            .add(
+                "My phone",
+                ExpectedPlatform::Phone,
+                DeviceApproval::AskOnPc,
+                &pin,
+            )
+            .expect("entry");
+        store
+            .begin_pairing(&pin, ClientPlatform::Android, 1)
+            .expect("claim");
+        let mut failures = 0_u32;
+        let reply = resolve_approval(
+            PairingBackend::Device(&store),
+            ApprovalOutcome::TimedOut,
+            &mut failures,
+            DEVICE_APPROVAL_UNAVAILABLE,
+        )
+        .await
+        .expect_err("rejected");
+        let ServerReply::Error { error } = *reply else {
+            panic!("expected error reply");
+        };
+        assert_eq!(error.code, ErrorCode::PairingFailed);
+        assert_eq!(failures, 1);
+        store
+            .begin_pairing(&pin, ClientPlatform::Android, 2)
+            .expect("claim released after abort");
+        let mut failures = 0_u32;
+        let reply = resolve_approval(
+            PairingBackend::Device(&store),
+            ApprovalOutcome::Unavailable,
+            &mut failures,
+            DEVICE_APPROVAL_UNAVAILABLE,
+        )
+        .await
+        .expect_err("rejected");
+        let ServerReply::Error { error } = *reply else {
+            panic!("expected error reply");
+        };
+        assert_eq!(error.message, DEVICE_APPROVAL_UNAVAILABLE);
+        assert_eq!(failures, 1);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn token_failure_aborts_claim_and_returns_internal_error() {
+        let dir = temp_dir("token-fail");
+        let paired = PairedClients::load(dir.join("paired_clients.json")).expect("paired store");
+        let (manager, pin) = fresh_legacy().await;
+        manager
+            .begin_pairing(&pin, Instant::now())
+            .await
+            .expect("claim");
+        let client = test_client();
+        let result = issue_token_and_pair(
+            &paired,
+            PairingBackend::Legacy(&manager),
+            &client,
+            || -> Result<ClientToken, String> { Err("entropy unavailable".to_owned()) },
+        )
+        .await;
+        let Err(reply) = result else {
+            panic!("expected error reply");
+        };
+        let ServerReply::Error { error } = *reply else {
+            panic!("expected error reply");
+        };
+        assert_eq!(error.code, ErrorCode::Internal);
+        assert_eq!(
+            error.message,
+            "the PC could not generate a pairing token; try again"
+        );
+        assert_eq!(paired.len(), 0);
+        manager
+            .begin_pairing(&pin, Instant::now())
+            .await
+            .expect("claim released after token failure");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn persistence_failure_aborts_claim_and_returns_internal_error() {
+        let dir = temp_dir("persist-fail");
+        let paired_path = dir.join("paired_clients.json");
+        let paired = PairedClients::load(paired_path.clone()).expect("paired store");
+        // Block the destination path with a directory so the atomic rename fails.
+        std::fs::create_dir(&paired_path).expect("blocking directory");
+        let (manager, pin) = fresh_legacy().await;
+        manager
+            .begin_pairing(&pin, Instant::now())
+            .await
+            .expect("claim");
+        let client = test_client();
+        let result = issue_token_and_pair(
+            &paired,
+            PairingBackend::Legacy(&manager),
+            &client,
+            generate_token,
+        )
+        .await;
+        let Err(reply) = result else {
+            panic!("expected error reply");
+        };
+        let ServerReply::Error { error } = *reply else {
+            panic!("expected error reply");
+        };
+        assert_eq!(error.code, ErrorCode::Internal);
+        assert_eq!(
+            error.message,
+            "the PC could not save the pairing; check the server logs"
+        );
+        assert_eq!(paired.len(), 0);
+        manager
+            .begin_pairing(&pin, Instant::now())
+            .await
+            .expect("claim released after persistence failure");
+        let _ = std::fs::remove_dir_all(dir);
+    }
 }

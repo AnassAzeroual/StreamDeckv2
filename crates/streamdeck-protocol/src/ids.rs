@@ -137,6 +137,12 @@ pub struct ActionId(String);
 
 impl ActionId {
     /// Validate and construct an action identifier.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ActionIdError`] when the value is empty, too long, does not
+    /// start/end with an ASCII alphanumeric character, or contains characters
+    /// outside lowercase ASCII letters, digits, `.`, `_`, and `-`.
     pub fn new(value: impl Into<String>) -> Result<Self, ActionIdError> {
         let value = value.into();
         validate_action_id(&value)?;
@@ -159,10 +165,11 @@ fn validate_action_id(value: &str) -> Result<(), ActionIdError> {
             max: MAX_ACTION_ID_LEN,
         });
     }
-    let mut chars = value.chars();
-    let first = chars.next().expect("non-empty verified above");
-    let last = value.chars().last().expect("non-empty verified above");
-    if !first.is_ascii_alphanumeric() || !last.is_ascii_alphanumeric() {
+    let first = value.chars().next();
+    let last = value.chars().last();
+    if !first.is_some_and(|ch| ch.is_ascii_alphanumeric())
+        || !last.is_some_and(|ch| ch.is_ascii_alphanumeric())
+    {
         return Err(ActionIdError::InvalidBoundary);
     }
     for ch in value.chars() {
@@ -242,6 +249,12 @@ impl ClientToken {
     pub const MAX_LEN: usize = 128;
 
     /// Validate and construct a client token.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ClientTokenError`] when the token length is outside
+    /// `MIN_LEN..=MAX_LEN` or contains a character outside the base64url
+    /// alphabet.
     pub fn new(value: impl Into<String>) -> Result<Self, ClientTokenError> {
         let value = value.into();
         if value.len() < Self::MIN_LEN {
@@ -307,6 +320,11 @@ impl PairingPin {
     pub const DIGITS: usize = 6;
 
     /// Validate and construct a pairing PIN.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PairingPinError::InvalidFormat`] unless the value is exactly
+    /// six ASCII digits.
     pub fn new(value: impl Into<String>) -> Result<Self, PairingPinError> {
         let value = value.into();
         if value.len() != Self::DIGITS || !value.bytes().all(|b| b.is_ascii_digit()) {
@@ -346,6 +364,8 @@ impl From<PairingPin> for String {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
     use super::*;
 
     #[test]

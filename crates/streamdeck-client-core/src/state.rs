@@ -56,6 +56,10 @@ pub enum KeyUnavailableReason {
 }
 
 /// UI-ready state for one bound key.
+///
+/// The boolean fields are independent capability/indicator flags; a bitset
+/// would obscure the UI model.
+#[allow(clippy::struct_excessive_bools)]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KeyView {
     /// Row-major cell index.
@@ -288,12 +292,12 @@ impl StateProjection {
     pub fn register_execute_accepted(
         &mut self,
         request_id: RequestId,
-        action_id: ActionId,
+        action_id: &ActionId,
     ) -> bool {
-        match self.pending.get(&request_id) {
-            Some(pending) if pending.action_id == action_id => true,
-            _ => false,
-        }
+        matches!(
+            self.pending.get(&request_id),
+            Some(pending) if &pending.action_id == action_id
+        )
     }
 
     /// Clear a pending request after a pre-admission RPC error or timeout.
@@ -552,6 +556,8 @@ fn remaining_seconds(ms: u32) -> u32 {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
     use super::*;
     use streamdeck_protocol::{
         ActionCountdown, ActionDescriptor, Appearance, ColorHex, DisplayName, KeyLabel,
@@ -682,7 +688,7 @@ mod tests {
         assert!(views[0].pending);
         assert!(views[0].executable);
 
-        assert!(projection.register_execute_accepted(request_id, action.clone()));
+        assert!(projection.register_execute_accepted(request_id, &action));
 
         // Protocol norm: final ActionStateChanged first, then ExecutionFinished.
         let final_state = state("mic.toggle", true, false);
@@ -748,7 +754,7 @@ mod tests {
             5,
             20,
         );
-        assert!(projection.pending_for_action(&action) == false);
+        assert!(!projection.pending_for_action(&action));
 
         // Reconnect snapshot replaces state and resets revision/pending/flashes.
         projection.apply_snapshot(&snapshot(10, vec![state("mic.toggle", true, false)]));

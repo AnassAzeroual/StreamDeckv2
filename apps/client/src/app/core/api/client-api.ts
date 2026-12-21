@@ -12,7 +12,10 @@ import {
   type AppSnapshotDto_Serialize as AppSnapshot,
   type ApplicationIconDto,
   type ClientUpdateDto_Serialize as ClientUpdateDto,
+  type CustomActionDto_Deserialize,
   type CustomActionDto_Serialize as CustomAction,
+  type CustomActionStepDto,
+  type CustomActionStepDto_Deserialize,
   type ImportModeDto,
   type ImportReportDto,
   type PingDto,
@@ -24,6 +27,81 @@ import { errorMessage, unwrap, type CommandResult } from './api-error';
 
 export type FeedbackPayload = ActionFeedbackEvent_Deserialize;
 export type ExportOutcome = 'saved' | 'cancelled' | 'failed';
+
+/** Convert an editor profile document to the command input shape. */
+export function profileSaveInput(
+  profile: ProfileDto | ProfileDto_Deserialize,
+): ProfileDto_Deserialize {
+  return {
+    id: profile.id,
+    name: profile.name,
+    layout: { columns: profile.layout.columns, rows: profile.layout.rows },
+    keys: profile.keys.map((key) => ({
+      slot: key.slot,
+      actionId: key.actionId ?? null,
+      label: key.label ?? null,
+      icon: key.icon ?? null,
+      color: key.color ?? null,
+    })),
+    appearance: {
+      theme: profile.appearance.theme,
+      accent: profile.appearance.accent ?? null,
+    },
+  };
+}
+
+function customActionStepSaveInput(step: CustomActionStepDto): CustomActionStepDto_Deserialize {
+  switch (step.type) {
+    case 'script':
+      return {
+        type: 'script',
+        language: step.language,
+        code: step.code,
+        timeoutMs: step.timeoutMs ?? null,
+        delayMs: step.delayMs ?? 0,
+      };
+    case 'hotkey':
+      return { type: 'hotkey', key: step.key, delayMs: step.delayMs ?? 0 };
+    case 'text':
+      return { type: 'text', text: step.text, delayMs: step.delayMs ?? 0 };
+    case 'open_url':
+      return { type: 'open_url', url: step.url, delayMs: step.delayMs ?? 0 };
+    case 'launch':
+      return {
+        type: 'launch',
+        target: step.target,
+        args: [...(step.args ?? [])],
+        delayMs: step.delayMs ?? 0,
+      };
+    case 'wait':
+      return { type: 'wait', ms: step.ms };
+    case 'switch_profile':
+      return {
+        type: 'switch_profile',
+        profileId: step.profileId,
+        delayMs: step.delayMs ?? 0,
+      };
+    case 'folder':
+      return { type: 'folder', profileId: step.profileId };
+  }
+}
+
+/** Convert an editor custom action to the command input shape. */
+export function customActionSaveInput(
+  action: CustomAction | CustomActionDto_Deserialize,
+): CustomActionDto_Deserialize {
+  return {
+    id: action.id,
+    name: action.name,
+    description: action.description ?? null,
+    icon: action.icon,
+    color: action.color ?? null,
+    feedback: action.feedback,
+    initialActive: action.initialActive,
+    concurrency: action.concurrency,
+    steps: action.steps.map(customActionStepSaveInput),
+  };
+}
 
 @Injectable({ providedIn: 'root' })
 export class ClientApi {
@@ -81,9 +159,7 @@ export class ClientApi {
   }
 
   saveProfile(profile: ProfileDto): Promise<ProfileDto> {
-    return this.call(
-      commands.saveProfile(profile as unknown as ProfileDto_Deserialize),
-    );
+    return this.call(commands.saveProfile(profileSaveInput(profile)));
   }
 
   createProfile(name: string, columns: number, rows: number): Promise<ProfileDto> {
@@ -103,11 +179,7 @@ export class ClientApi {
   }
 
   saveCustomAction(action: CustomAction): Promise<CustomAction> {
-    return this.call(
-      commands.saveCustomAction(
-        action as unknown as Parameters<typeof commands.saveCustomAction>[0],
-      ),
-    ) as Promise<CustomAction>;
+    return this.call(commands.saveCustomAction(customActionSaveInput(action)));
   }
 
   deleteCustomAction(actionId: string): Promise<void> {
@@ -122,10 +194,7 @@ export class ClientApi {
     return this.call(commands.exportProfiles());
   }
 
-  importProfilesFile(
-    path: string,
-    mode: ImportModeDto,
-  ): Promise<ImportReportDto> {
+  importProfilesFile(path: string, mode: ImportModeDto): Promise<ImportReportDto> {
     return this.call(commands.importProfilesFile(path, mode));
   }
 

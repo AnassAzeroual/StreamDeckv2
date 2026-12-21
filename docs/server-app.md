@@ -51,7 +51,9 @@ GUI with `--minimized`.
   restore the window. The tooltip/status row shows online state and client count.
 - A second launch uses the single-instance lock; it writes
   `<data>/server_app.show.request` and exits, which asks the running (possibly
-  hidden) instance to show its window.
+  hidden) instance to show its window. The running instance polls this marker
+  at most every 500 ms (not on every 200 ms UI repaint) because the
+  single-instance crate exposes no cross-process message channel.
 - Settings → Start with Windows creates/removes the per-user Startup shortcut
   `StreamDeck Server.lnk`; Settings → Start minimized controls normal launches.
 - Quit (tray or sidebar) gracefully shuts down sessions, cancels runs, closes the

@@ -114,14 +114,13 @@ impl Preferences {
     /// Resolve the active profile for a server, falling back to the global one.
     #[must_use]
     pub fn active_profile_for(&self, server_id: Option<ServerId>) -> Option<ProfileId> {
-        if let Some(server_id) = server_id {
-            if let Some(pref) = self
+        if let Some(server_id) = server_id
+            && let Some(pref) = self
                 .server_profiles
                 .iter()
                 .find(|pref| pref.server_id == server_id)
-            {
-                return Some(pref.profile_id);
-            }
+        {
+            return Some(pref.profile_id);
         }
         self.active_profile_id
     }
@@ -512,6 +511,8 @@ pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
     use super::*;
     use streamdeck_protocol::ClientToken;
 

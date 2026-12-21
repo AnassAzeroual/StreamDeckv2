@@ -5,6 +5,10 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 /// GUI preferences stored next to the server data.
+///
+/// Each field is an independent user-facing setting; the booleans map 1:1 to
+/// the serialized JSON keys.
+#[allow(clippy::struct_excessive_bools)]
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct GuiSettings {
     /// Close (X) hides the window to the tray and keeps serving.
@@ -86,10 +90,6 @@ pub fn startup_shortcut_path() -> Option<PathBuf> {
     )
 }
 
-fn ps_quote(value: &str) -> String {
-    value.replace('\'', "''")
-}
-
 /// Create or remove the per-user Startup shortcut for the GUI app.
 ///
 /// On Windows this writes `StreamDeck Server.lnk` pointing at the current
@@ -124,10 +124,10 @@ pub fn set_start_with_windows(enabled: bool) -> Result<(), String> {
          $sc=$ws.CreateShortcut('{}'); $sc.TargetPath='{}'; $sc.Arguments='--minimized'; \
          $sc.WorkingDirectory='{}'; $sc.WindowStyle=7; \
          $sc.Description='StreamDeck Server'; $sc.IconLocation='{},0'; $sc.Save()",
-        ps_quote(&shortcut.to_string_lossy()),
-        ps_quote(&exe),
-        ps_quote(&work),
-        ps_quote(&exe),
+        streamdeck_update::ps_quote(&shortcut.to_string_lossy()),
+        streamdeck_update::ps_quote(&exe),
+        streamdeck_update::ps_quote(&work),
+        streamdeck_update::ps_quote(&exe),
     );
     let status = Command::new("powershell.exe")
         .args([
@@ -156,6 +156,8 @@ pub fn set_start_with_windows(_enabled: bool) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
     use super::*;
 
     #[test]

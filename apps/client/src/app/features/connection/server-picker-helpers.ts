@@ -18,12 +18,11 @@ export function trustWarning(server: ServerDto): string | null {
 }
 
 export function canConnect(server: ServerDto): boolean {
-  return (
-    server.online &&
-    server.trust !== 'fingerprint_changed' &&
-    server.trust !== 'conflict'
-  );
+  return server.online && server.trust !== 'fingerprint_changed' && server.trust !== 'conflict';
 }
+
+/** Delay discovery is given to surface extra PCs before auto-entering. */
+export const STARTUP_AUTO_CONNECT_SETTLE_MS = 1200;
 
 /**
  * Startup auto-enter decision for the server picker:
@@ -36,14 +35,33 @@ export function startupAutoConnectChoice(
   incompatibleCount = 0,
 ): 'wait' | 'auto' | 'none' {
   if (rows.length === 0 && incompatibleCount === 0) return 'wait';
-  if (
-    rows.length === 1 &&
-    incompatibleCount === 0 &&
-    rows[0]!.connectable
-  ) {
+  if (rows.length === 1 && incompatibleCount === 0 && rows[0]!.connectable) {
     return 'auto';
   }
   return 'none';
+}
+
+export type StartupAutoConnectStep = 'off' | 'wait' | 'suppress' | 'schedule';
+
+/**
+ * Pure decision for the picker's reactive auto-connect effect:
+ * - `off`: the one-shot was already consumed/suppressed;
+ * - `wait`: discovery has not reported yet (no timer, keep waiting);
+ * - `suppress`: left the initial disconnected state or more than one PC;
+ * - `schedule`: exactly one connectable PC, arm the settle timer.
+ */
+export function startupAutoConnectStep(input: {
+  readonly pending: boolean;
+  readonly connected: boolean;
+  readonly phase: string;
+  readonly rows: readonly { connectable: boolean }[];
+  readonly incompatibleCount: number;
+}): StartupAutoConnectStep {
+  if (!input.pending) return 'off';
+  if (input.connected || input.phase !== 'disconnected') return 'suppress';
+  const choice = startupAutoConnectChoice(input.rows, input.incompatibleCount);
+  if (choice === 'wait') return 'wait';
+  return choice === 'auto' ? 'schedule' : 'suppress';
 }
 
 export function sortServers(servers: readonly ServerDto[]): ServerDto[] {

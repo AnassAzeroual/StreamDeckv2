@@ -10,57 +10,15 @@
     </div>
   </app-page-frame>
 } @else if (deleteConfirmOpen()) {
-  <app-page-frame title="Delete action" (close)="cancelDeleteConfirm()">
-    <div class="confirm-page" data-testid="delete-action-confirm">
-      @if (error(); as message) {
-        <app-banner kind="error">{{ message }}</app-banner>
-      }
-      @if (pendingDeleteAction(); as action) {
-        <p class="settings-help">
-          Delete custom action “{{ action.name }}”? Keys bound to it in any profile will be cleared
-          or become unavailable.
-        </p>
-        <div class="dialog-actions right">
-          <button
-            type="button"
-            class="ghost-button"
-            [disabled]="busy()"
-            (click)="cancelDeleteConfirm()"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            class="primary-button"
-            [disabled]="busy()"
-            (click)="confirmDeleteAction()"
-          >
-            Delete action
-          </button>
-        </div>
-      } @else {
-        <app-banner kind="warning">This action no longer exists.</app-banner>
-        <div class="dialog-actions right">
-          <button type="button" class="ghost-button" (click)="cancelDeleteConfirm()">Close</button>
-        </div>
-      }
-    </div>
-  </app-page-frame>
+  <app-delete-action-confirm
+    [action]="pendingDeleteAction()"
+    [busy]="busy()"
+    [error]="error()"
+    (cancel)="cancelDeleteConfirm()"
+    (confirm)="confirmDeleteAction()"
+  />
 } @else if (pendingDiscard()) {
-  <app-page-frame title="Discard unsaved changes?" (close)="cancelDiscard()">
-    <div class="confirm-page" data-testid="discard-changes-confirm">
-      <p class="settings-help">
-        This page has unsaved edits. If you discard them, the page will stay as it was saved on the
-        PC.
-      </p>
-      <div class="dialog-actions right">
-        <button type="button" class="ghost-button" (click)="cancelDiscard()">Keep editing</button>
-        <button type="button" class="primary-button" (click)="confirmDiscard()">
-          Discard changes
-        </button>
-      </div>
-    </div>
-  </app-page-frame>
+  <app-discard-changes-confirm (cancel)="cancelDiscard()" (confirm)="confirmDiscard()" />
 } @else if (keyEditorOpen() && draft()) {
   <app-page-frame
     [title]="effectiveKeyMode() === 'chooser' ? 'New key' : 'Edit key'"
@@ -101,7 +59,7 @@
                     @if (userAccounts().length >= 2) {
                       <div class="user-account-row user-account-row-toggle" data-testid="user-account-toggle">
                         <div class="user-account-info">
-                          <span class="user-account-name">Switch user</span>
+                          <span class="user-account-name wrap-anywhere">Switch user</span>
                           <span class="user-account-status user-account-status-in">
                             One key — switches to the other signed-in account and back
                           </span>
@@ -120,7 +78,7 @@
                     @for (account of userAccounts(); track account.name) {
                       <div class="user-account-row" [attr.data-testid]="'user-account-' + account.name">
                         <div class="user-account-info">
-                          <span class="user-account-name">{{ account.name }}</span>
+                          <span class="user-account-name wrap-anywhere">{{ account.name }}</span>
                           <span class="user-account-status user-account-status-in">
                             Signed in · {{ account.sessionState }}
                           </span>
@@ -291,7 +249,7 @@
                               {{ entry.initials }}
                             </span>
                           }
-                          <span class="app-choice-name">{{ entry.application.name }}</span>
+                          <span class="app-choice-name wrap-anywhere">{{ entry.application.name }}</span>
                         </button>
                       }
                     </div>
@@ -495,29 +453,10 @@
 
             <div class="field">
               <span>Color</span>
-              <div class="swatch-row" role="group" aria-label="Key accent color">
-                <button
-                  type="button"
-                  class="swatch swatch-default"
-                  [class.selected]="key.color === null"
-                  [attr.aria-pressed]="key.color === null"
-                  aria-label="Default color"
-                  (click)="setKeyColor(effectiveFocusSlot(), null)"
-                >
-                  Aa
-                </button>
-                @for (color of colorSwatches; track color) {
-                  <button
-                    type="button"
-                    class="swatch"
-                    [class.selected]="key.color === color"
-                    [style.background-color]="color"
-                    [attr.aria-pressed]="key.color === color"
-                    [attr.aria-label]="'Color ' + color"
-                    (click)="setKeyColor(effectiveFocusSlot(), color)"
-                  ></button>
-                }
-              </div>
+              <app-key-color-picker
+                [selected]="key.color"
+                (colorChange)="setKeyColor(effectiveFocusSlot(), $event)"
+              />
             </div>
 
             <div class="key-editor-actions">
@@ -589,7 +528,7 @@
           <input
             type="text"
             [value]="profile.name"
-            maxlength="48"
+            [attr.maxlength]="nameMax"
             data-testid="profile-name"
             (input)="updateName($event)"
           />
@@ -614,8 +553,8 @@
               <span>Cols</span>
               <input
                 type="number"
-                min="1"
-                max="8"
+                [attr.min]="minGrid"
+                [attr.max]="maxGrid"
                 data-testid="profile-columns"
                 [value]="columns()"
                 (input)="onColumnsInput($event)"
@@ -626,8 +565,8 @@
               <span>Rows</span>
               <input
                 type="number"
-                min="1"
-                max="8"
+                [attr.min]="minGrid"
+                [attr.max]="maxGrid"
                 data-testid="profile-rows"
                 [value]="rows()"
                 (input)="onRowsInput($event)"
@@ -809,29 +748,10 @@
 
             <div class="field">
               <span>Color</span>
-              <div class="swatch-row" role="group" aria-label="Key accent color">
-                <button
-                  type="button"
-                  class="swatch swatch-default"
-                  [class.selected]="key.color === null"
-                  [attr.aria-pressed]="key.color === null"
-                  aria-label="Default color"
-                  (click)="setKeyColor(selectedSlot(), null)"
-                >
-                  Aa
-                </button>
-                @for (color of colorSwatches; track color) {
-                  <button
-                    type="button"
-                    class="swatch"
-                    [class.selected]="key.color === color"
-                    [style.background-color]="color"
-                    [attr.aria-pressed]="key.color === color"
-                    [attr.aria-label]="'Color ' + color"
-                    (click)="setKeyColor(selectedSlot(), color)"
-                  ></button>
-                }
-              </div>
+              <app-key-color-picker
+                [selected]="key.color"
+                (colorChange)="setKeyColor(selectedSlot(), $event)"
+              />
             </div>
           }
         </aside>

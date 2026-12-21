@@ -16,7 +16,7 @@ use thiserror::Error;
 
 use crate::{PROTOCOL_VERSION, ids::ServerId, text::DisplayName};
 
-/// DNS-SD service type advertised by every StreamDeck v2 PC server.
+/// DNS-SD service type advertised by every `StreamDeck` v2 PC server.
 ///
 /// The transport is QUIC, which runs directly over UDP; there is no TCP
 /// listener. The service type intentionally uses `_udp` so network tooling
@@ -316,6 +316,11 @@ impl CertificateFingerprint {
     }
 
     /// Parse a 64-character hex representation.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`FingerprintError`] when the string is not exactly 64 hex
+    /// characters.
     pub fn from_hex(value: &str) -> Result<Self, FingerprintError> {
         if value.len() != Self::HEX_LEN {
             return Err(FingerprintError::InvalidLength {
@@ -455,6 +460,11 @@ impl DiscoveryTxt {
 
     /// Parse TXT key/value pairs. Keys are matched case-insensitively (per
     /// DNS-SD); unknown keys are ignored for forward compatibility.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DiscoveryTxtError`] when a required key is missing, a value is
+    /// malformed, or the transport protocol is unsupported.
     pub fn from_properties<I, K, V>(properties: I) -> Result<Self, DiscoveryTxtError>
     where
         I: IntoIterator<Item = (K, V)>,
@@ -513,6 +523,11 @@ impl DiscoveryTxt {
     }
 
     /// Check that this build can speak the advertised protocol version.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DiscoveryTxtError::UnsupportedProtocolVersion`] when the
+    /// advertised version differs from [`PROTOCOL_VERSION`].
     pub fn ensure_compatible(&self) -> Result<(), DiscoveryTxtError> {
         if self.protocol_version == PROTOCOL_VERSION {
             Ok(())
@@ -527,6 +542,8 @@ impl DiscoveryTxt {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
     use super::*;
 
     fn sample() -> DiscoveryTxt {

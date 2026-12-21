@@ -146,6 +146,9 @@ fn run_runtime(
     });
 }
 
+/// Boot the headless server for the GUI. Startup order (config validation,
+/// data dir, logging, engine, ready hand-off) is sequential and explicit.
+#[allow(clippy::too_many_lines)]
 async fn start_server(
     config_path: &Path,
     data_dir: &Path,

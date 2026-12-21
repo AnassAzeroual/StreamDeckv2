@@ -489,11 +489,7 @@ fn validate_definition(
             } => {
                 validate_launch(id, step_number, target, args)?;
             }
-            ActionStep::SwitchProfile {
-                profile_id: _,
-                delay_ms: _,
-            } => {}
-            ActionStep::Wait { ms: _ } => {}
+            ActionStep::SwitchProfile { .. } | ActionStep::Wait { .. } => {}
         }
     }
 

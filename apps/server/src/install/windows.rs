@@ -1,28 +1,10 @@
-//! Windows per-user installation and auto-start for the PC server.
-//!
-//! `streamdeck-server --install` makes the server discoverable and persistent
-//! for the current Windows user without an installer framework:
-//!
-//! * copies the server executable, configuration, scripts and data to
-//!   `%LOCALAPPDATA%\\StreamDeck\\` (a stable location independent of Downloads);
-//! * creates **StreamDeck Server** shortcuts in the Start Menu, on the Desktop,
-//!   and in the Startup folder (so it runs minimized at every sign-in);
-//! * registers an **Installed apps** entry whose Uninstall runs
-//!   `streamdeck-server.exe --uninstall`;
-//! * starts the installed server now (unless `--no-start`).
-//!
-//! `--uninstall` removes shortcuts, the Installed-apps entry and program files
-//! while keeping data (identities, pairings, profiles, logs) unless
-//! `--purge-data` is passed. The server needs the interactive desktop session
-//! for input injection, so a per-user Startup shortcut is used rather than a
-//! Windows service.
+//! Windows implementation of per-user install/uninstall and startup shortcuts.
 
 use std::{
+    fs,
     path::{Component, Path, PathBuf},
     process::Command,
 };
-
-use crate::AppError;
 
 /// The installer can be started by an always-on server app that is killed during
 /// the install; that closes our inherited stdout pipe. Rust's `println!` panics on
@@ -35,14 +17,12 @@ macro_rules! outln {
     }};
 }
 
-/// Name of the Start Menu / Desktop / Startup shortcut.
-pub const SHORTCUT_NAME: &str = "StreamDeck Server";
 /// Clean example configuration embedded as the installer default.
-const EMBEDDED_CONFIG: &str = include_str!("../../../config/server.example.toml");
+const EMBEDDED_CONFIG: &str = include_str!("../../../../config/server.example.toml");
 /// StreamDeck Server icon (server-rack artwork), written next to the installed
 /// exe and used by shortcuts / Installed apps. A standalone `.ico` path avoids
 /// Explorer's stale icon cache for a replaced executable.
-const SERVER_ICON: &[u8] = include_bytes!("../assets/server-icon.ico");
+const SERVER_ICON: &[u8] = include_bytes!("../../assets/server-icon.ico");
 
 const CREATE_SHORTCUTS_PS: &str = r#"
 $ErrorActionPreference = 'Stop'
@@ -116,23 +96,19 @@ Get-CimInstance Win32_Process -Filter "Name='streamdeck-server.exe' OR Name='str
 Start-Sleep -Milliseconds 800
 "#;
 
-const START_SERVER_PS: &str = r#"
+const START_SERVER_PS: &str = r"
 $ErrorActionPreference = 'Stop'
 Start-Process -FilePath $env:SD_TARGET -ArgumentList @('--config', $env:SD_CONFIG, '--data-dir', $env:SD_DATA) -WorkingDirectory $env:SD_WORK
-"#;
+";
 
-const DELAYED_REMOVE_PS: &str = r#"
+const DELAYED_REMOVE_PS: &str = r"
 $ErrorActionPreference = 'SilentlyContinue'
 $selfPid = 0
 [void][int]::TryParse($env:SD_SELF_PID, [ref]$selfPid)
 if ($selfPid -gt 0) { Wait-Process -Id $selfPid -Timeout 30 -ErrorAction SilentlyContinue }
 Start-Sleep -Milliseconds 400
 Remove-Item -LiteralPath $env:SD_APP_DIR -Recurse -Force
-if ($env:SD_PURGE -eq '1') {
-  Remove-Item -LiteralPath $env:SD_DATA_DIR -Recurse -Force
-  Remove-Item -LiteralPath $env:SD_SCRIPTS_DIR -Recurse -Force
-}
-"#;
+";
 
 #[derive(Clone, Debug)]
 struct InstallPaths {
@@ -191,60 +167,13 @@ impl InstallPaths {
     }
 }
 
-/// Install the server for the current Windows user and optionally start it.
-///
-/// # Errors
-///
-/// Returns an [`AppError`] when the config is invalid, files cannot be copied,
-/// or shortcuts/registry entries cannot be created.
-pub fn install_cli(config: &Path, data_dir: Option<&Path>, start: bool) -> Result<(), AppError> {
-    install_impl(config, data_dir, start, false)
-        .map_err(|message| AppError::runtime(anyhow::anyhow!(message)))
+/// Prepared configuration state for a fresh or existing installation.
+struct ConfigPrep {
+    existing_install: bool,
+    loaded_from_source: Option<crate::config::LoadedConfig>,
 }
 
-/// Install from the native server app executable. The headless CLI is copied
-/// from a sibling if available; the GUI becomes the Start Menu/Desktop/Startup
-/// target.
-///
-/// # Errors
-///
-/// Returns an [`AppError`] when the configuration is invalid or installation
-/// fails.
-pub fn install_from_app(
-    config: &Path,
-    data_dir: Option<&Path>,
-    start: bool,
-) -> Result<(), AppError> {
-    install_impl(config, data_dir, start, true)
-        .map_err(|message| AppError::runtime(anyhow::anyhow!(message)))
-}
-
-/// Remove the installed server shortcuts and program files.
-///
-/// # Errors
-///
-/// Returns an [`AppError`] when files or shortcuts cannot be removed.
-pub fn uninstall_cli(purge_data: bool) -> Result<(), AppError> {
-    uninstall_impl(purge_data).map_err(|message| AppError::runtime(anyhow::anyhow!(message)))
-}
-
-#[cfg(not(windows))]
-fn install_impl(
-    _config: &Path,
-    _data_dir: Option<&Path>,
-    _start: bool,
-    _current_is_app: bool,
-) -> Result<(), String> {
-    Err("--install is currently supported on Windows only; on Linux/macOS run the server directly or install a user service".to_owned())
-}
-
-#[cfg(not(windows))]
-fn uninstall_impl(_purge_data: bool) -> Result<(), String> {
-    Err("--uninstall is currently supported on Windows only".to_owned())
-}
-
-#[cfg(windows)]
-fn install_impl(
+pub(super) fn install_impl(
     config: &Path,
     data_dir: Option<&Path>,
     start: bool,
@@ -253,9 +182,10 @@ fn install_impl(
     use std::fs;
 
     let paths = InstallPaths::resolve()?;
-    let current_exe = std::env::current_exe()
-        .map_err(|error| format!("could not determine the running executable: {error}"))?;
-    let current_exe = normalize(&current_exe);
+    let current_exe = normalize(
+        &std::env::current_exe()
+            .map_err(|error| format!("could not determine the running executable: {error}"))?,
+    );
     let installed_self =
         same_path(&current_exe, &paths.app_exe) || same_path(&current_exe, &paths.cli_exe);
 
@@ -264,20 +194,55 @@ fn install_impl(
     fs::create_dir_all(&paths.app_dir)
         .map_err(|error| format!("could not create {}: {error}", paths.app_dir.display()))?;
 
-    // --- configuration -----------------------------------------------------
+    let config_prep = prepare_config(&paths, config, installed_self)?;
+    copy_configured_scripts(&paths, &config_prep)?;
+    fs::create_dir_all(&paths.scripts_dir)
+        .map_err(|error| format!("could not create {}: {error}", paths.scripts_dir.display()))?;
+
+    prepare_data(&paths, data_dir, installed_self)?;
+    if !installed_self {
+        install_executables(&paths, &current_exe, current_is_app)?;
+    }
+
+    // --- icon --------------------------------------------------------------
+    // Shortcuts and Installed apps point at this standalone file (not at the
+    // exe) so Explorer refreshes the icon even after an upgrade replaces the
+    // executable at the same path.
+    fs::write(&paths.icon, SERVER_ICON)
+        .map_err(|error| format!("could not write {} ({error})", paths.icon.display()))?;
+
+    create_shortcuts(&paths)?;
+    print_install_summary(&paths);
+    start_installed(&paths, start, installed_self);
+    Ok(())
+}
+
+/// Prepare the installed config: keep an existing one, copy and validate the
+/// source config, or generate the embedded default.
+fn prepare_config(
+    paths: &InstallPaths,
+    config: &Path,
+    installed_self: bool,
+) -> Result<ConfigPrep, String> {
+    use std::fs;
+
     let source_config = if installed_self {
         paths.config.clone()
     } else {
         config.to_path_buf()
     };
     let existing_install = paths.config.exists();
-    let mut config_for_scripts: Option<crate::config::LoadedConfig> = None;
     if existing_install {
         outln!(
             "Keeping existing installed config: {}",
             paths.config.display()
         );
-    } else if source_config.is_file() {
+        return Ok(ConfigPrep {
+            existing_install,
+            loaded_from_source: None,
+        });
+    }
+    if source_config.is_file() {
         let loaded = crate::config::load_config(&source_config)
             .map_err(|error| format!("config {} is not valid: {error}", source_config.display()))?;
         fs::copy(&source_config, &paths.config).map_err(|error| {
@@ -292,47 +257,65 @@ fn install_impl(
             source_config.display(),
             paths.config.display()
         );
-        config_for_scripts = Some(loaded);
-    } else {
-        let name = default_pc_name();
-        let generated =
-            EMBEDDED_CONFIG.replace("name = \"Streaming Rig\"", &format!("name = \"{name}\""));
-        fs::write(&paths.config, generated)
-            .map_err(|error| format!("could not write {}: {error}", paths.config.display()))?;
-        // Validate what we just wrote so installation never creates a broken install.
-        crate::config::load_config(&paths.config)
-            .map_err(|error| format!("generated default config is invalid: {error}"))?;
-        outln!("Generated default config: {}", paths.config.display());
-        config_for_scripts = None;
+        return Ok(ConfigPrep {
+            existing_install,
+            loaded_from_source: Some(loaded),
+        });
     }
+    let name = default_pc_name();
+    let generated =
+        EMBEDDED_CONFIG.replace("name = \"Streaming Rig\"", &format!("name = \"{name}\""));
+    fs::write(&paths.config, generated)
+        .map_err(|error| format!("could not write {}: {error}", paths.config.display()))?;
+    // Validate what we just wrote so installation never creates a broken install.
+    crate::config::load_config(&paths.config)
+        .map_err(|error| format!("generated default config is invalid: {error}"))?;
+    outln!("Generated default config: {}", paths.config.display());
+    Ok(ConfigPrep {
+        existing_install,
+        loaded_from_source: None,
+    })
+}
 
-    // For a freshly installed config, copy the configured script root next to
-    // the install (the shipped config uses `../scripts`).
-    if !existing_install {
-        if let Some(loaded) = &config_for_scripts {
-            let script_root = loaded.config.runner.script_root.clone();
-            if script_root.is_relative() {
-                let src_root = normalize(&loaded.config_dir.join(&script_root));
-                let dest_root = normalize(&paths.app_dir.join(&script_root));
-                if dest_root.starts_with(normalize(&paths.base))
-                    && src_root.is_dir()
-                    && !same_path(&src_root, &dest_root)
-                    && !dest_root.exists()
-                {
-                    copy_dir(&src_root, &dest_root)?;
-                    outln!(
-                        "Copied scripts: {} -> {}",
-                        src_root.display(),
-                        dest_root.display()
-                    );
-                }
-            }
-        }
+/// For a freshly installed config, copy the configured script root next to the
+/// install (the shipped config uses `../scripts`).
+fn copy_configured_scripts(paths: &InstallPaths, prep: &ConfigPrep) -> Result<(), String> {
+    if prep.existing_install {
+        return Ok(());
     }
-    fs::create_dir_all(&paths.scripts_dir)
-        .map_err(|error| format!("could not create {}: {error}", paths.scripts_dir.display()))?;
+    let Some(loaded) = &prep.loaded_from_source else {
+        return Ok(());
+    };
+    let script_root = loaded.config.runner.script_root.clone();
+    if !script_root.is_relative() {
+        return Ok(());
+    }
+    let src_root = normalize(&loaded.config_dir.join(&script_root));
+    let dest_root = normalize(&paths.app_dir.join(&script_root));
+    if dest_root.starts_with(normalize(&paths.base))
+        && src_root.is_dir()
+        && !same_path(&src_root, &dest_root)
+        && !dest_root.exists()
+    {
+        copy_dir(&src_root, &dest_root)?;
+        outln!(
+            "Copied scripts: {} -> {}",
+            src_root.display(),
+            dest_root.display()
+        );
+    }
+    Ok(())
+}
 
-    // --- data --------------------------------------------------------------
+/// Prepare the data directory, copying an existing data set when the
+/// destination is empty.
+fn prepare_data(
+    paths: &InstallPaths,
+    data_dir: Option<&Path>,
+    installed_self: bool,
+) -> Result<(), String> {
+    use std::fs;
+
     let source_data = if installed_self {
         Some(paths.data_dir.clone())
     } else if let Some(explicit) = data_dir {
@@ -371,80 +354,82 @@ fn install_impl(
             paths.data_dir.display()
         );
     }
+    Ok(())
+}
 
-    // --- executable --------------------------------------------------------
-    if !installed_self {
-        // Installed processes may still be running from the destination exes
-        // (e.g. re-running the installer while the GUI app is open). Stop them
-        // so both executables can be replaced; the GUI is started again below.
-        if paths.exe.exists() || paths.app_exe.exists() || paths.cli_exe.exists() {
-            let _ = run_powershell(
-                STOP_INSTALLED_SERVER_PS,
-                &[
-                    ("SD_TARGET", paths.exe.display().to_string()),
-                    ("SD_APP_DIR", paths.app_dir.display().to_string()),
-                    ("SD_SELF_PID", std::process::id().to_string()),
-                ],
-            );
-        }
-        let app_source = if current_is_app {
-            Some(current_exe.clone())
-        } else {
-            find_sibling_exe(&current_exe, SiblingKind::App)
-        };
-        let cli_source = if current_is_app {
-            find_sibling_exe(&current_exe, SiblingKind::Cli)
-        } else {
-            Some(current_exe.clone())
-        };
-        let app_source = app_source
-            .or_else(|| paths.app_exe.is_file().then(|| paths.app_exe.clone()))
-            .ok_or_else(|| {
+/// Copy the app/CLI executables into the install directory, stopping any
+/// running installed processes first so both executables can be replaced.
+fn install_executables(
+    paths: &InstallPaths,
+    current_exe: &Path,
+    current_is_app: bool,
+) -> Result<(), String> {
+    use std::fs;
+
+    if paths.exe.exists() || paths.app_exe.exists() || paths.cli_exe.exists() {
+        let _ = run_powershell(
+            STOP_INSTALLED_SERVER_PS,
+            &[
+                ("SD_TARGET", paths.exe.display().to_string()),
+                ("SD_APP_DIR", paths.app_dir.display().to_string()),
+                ("SD_SELF_PID", std::process::id().to_string()),
+            ],
+        );
+    }
+    let app_source = if current_is_app {
+        Some(current_exe.to_path_buf())
+    } else {
+        find_sibling_exe(current_exe, SiblingKind::App)
+    };
+    let cli_source = if current_is_app {
+        find_sibling_exe(current_exe, SiblingKind::Cli)
+    } else {
+        Some(current_exe.to_path_buf())
+    };
+    let app_source = app_source
+        .or_else(|| paths.app_exe.is_file().then(|| paths.app_exe.clone()))
+        .ok_or_else(|| {
             format!(
                 "could not find the native server app (streamdeck-server-app.exe) next to {}. Put both executables in the same folder and run --install again.",
                 current_exe.display()
             )
         })?;
-        if !same_path(&app_source, &paths.app_exe) {
-            copy_with_retry(&app_source, &paths.app_exe).map_err(|error| {
+    if !same_path(&app_source, &paths.app_exe) {
+        copy_with_retry(&app_source, &paths.app_exe).map_err(|error| {
+            format!(
+                "could not copy the native server app to {} ({error}). If the installed app is running, quit it from the tray and run --install again",
+                paths.app_exe.display()
+            )
+        })?;
+        outln!("Installed app: {}", paths.app_exe.display());
+    }
+    if let Some(cli_source) = cli_source {
+        if !same_path(&cli_source, &paths.cli_exe) {
+            copy_with_retry(&cli_source, &paths.cli_exe).map_err(|error| {
                 format!(
-                    "could not copy the native server app to {} ({error}). If the installed app is running, quit it from the tray and run --install again",
-                    paths.app_exe.display()
+                    "could not copy the headless CLI to {} ({error}); stop the installed server first if it is running",
+                    paths.cli_exe.display()
                 )
             })?;
-            outln!("Installed app: {}", paths.app_exe.display());
+            outln!("Installed CLI: {}", paths.cli_exe.display());
         }
-        if let Some(cli_source) = cli_source {
-            if !same_path(&cli_source, &paths.cli_exe) {
-                copy_with_retry(&cli_source, &paths.cli_exe).map_err(|error| {
-                    format!(
-                        "could not copy the headless CLI to {} ({error}); stop the installed server first if it is running",
-                        paths.cli_exe.display()
-                    )
-                })?;
-                outln!("Installed CLI: {}", paths.cli_exe.display());
-            }
-        } else if !paths.cli_exe.exists() {
-            outln!(
-                "Note: streamdeck-server.exe was not found next to this installer; the GUI app was installed without the optional headless CLI."
-            );
-        }
-        // Retire the old GUI filename from the first 0.4.0 layout; the GUI now
-        // lives at streamdeck-server.exe so existing firewall allowances apply.
-        let retired_app = paths.app_dir.join("streamdeck-server-app.exe");
-        if retired_app.exists() && !same_path(&current_exe, &retired_app) {
-            let _ = fs::remove_file(&retired_app);
-        }
+    } else if !paths.cli_exe.exists() {
+        outln!(
+            "Note: streamdeck-server.exe was not found next to this installer; the GUI app was installed without the optional headless CLI."
+        );
     }
+    // Retire the old GUI filename from the first 0.4.0 layout; the GUI now
+    // lives at streamdeck-server.exe so existing firewall allowances apply.
+    let retired_app = paths.app_dir.join("streamdeck-server-app.exe");
+    if retired_app.exists() && !same_path(current_exe, &retired_app) {
+        let _ = fs::remove_file(&retired_app);
+    }
+    Ok(())
+}
 
-    // --- icon --------------------------------------------------------------
-    // Shortcuts and Installed apps point at this standalone file (not at the
-    // exe) so Explorer refreshes the icon even after an upgrade replaces the
-    // executable at the same path.
-    fs::write(&paths.icon, SERVER_ICON)
-        .map_err(|error| format!("could not write {} ({error})", paths.icon.display()))?;
-
-    // --- shortcuts + Installed-apps entry ----------------------------------
+/// Create Start Menu, Desktop, and Startup shortcuts plus the Installed-apps
+/// registry entry.
+fn create_shortcuts(paths: &InstallPaths) -> Result<(), String> {
     run_powershell(
         CREATE_SHORTCUTS_PS,
         &[
@@ -457,8 +442,10 @@ fn install_impl(
             ("SD_APP_DIR", paths.app_dir.display().to_string()),
             ("SD_ICON", paths.icon.display().to_string()),
         ],
-    )?;
+    )
+}
 
+fn print_install_summary(paths: &InstallPaths) {
     outln!();
     outln!("StreamDeck Server installed for this Windows user:");
     outln!("  app:       {}", paths.app_exe.display());
@@ -474,7 +461,9 @@ fn install_impl(
         "  uninstall: {} --uninstall  (or Installed apps -> StreamDeck Server)",
         paths.app_exe.display()
     );
+}
 
+fn start_installed(paths: &InstallPaths, start: bool, installed_self: bool) {
     if start && !installed_self {
         // Launch the GUI hidden in the tray; Start-Process avoids inheriting
         // this process's stdout/stderr pipes (which would keep `--install | ...`
@@ -506,17 +495,63 @@ fn install_impl(
             "Open \"StreamDeck Server\" from the Start Menu to start it now; it will start automatically at sign-in."
         );
     }
+}
+
+/// Schedule a hidden cleanup helper that removes installed files after this
+/// process exits (the running executable cannot delete itself on Windows).
+fn spawn_delayed_remove(paths: &InstallPaths) -> Result<(), String> {
+    use std::os::windows::process::CommandExt as _;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let mut helper = Command::new("powershell.exe");
+    helper
+        .args([
+            "-NoLogo",
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command",
+            DELAYED_REMOVE_PS,
+        ])
+        .env("SD_APP_DIR", paths.app_dir.display().to_string())
+        .env("SD_SELF_PID", std::process::id().to_string())
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .creation_flags(CREATE_NO_WINDOW);
+    helper
+        .spawn()
+        .map_err(|error| format!("could not start the cleanup helper: {error}"))?;
     Ok(())
 }
 
-#[cfg(windows)]
-fn uninstall_impl(purge_data: bool) -> Result<(), String> {
-    use std::fs;
+/// Remove data and scripts during `--uninstall --purge-data`, reporting every
+/// directory that could not be removed instead of silently ignoring failures.
+fn purge_data_dirs(data_dir: &Path, scripts_dir: &Path) -> Result<(), String> {
+    let mut failures = Vec::new();
+    for (label, path) in [("data", data_dir), ("scripts", scripts_dir)] {
+        match fs::remove_dir_all(path) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => failures.push(format!("{label} {}: {error}", path.display())),
+        }
+    }
+    if failures.is_empty() {
+        Ok(())
+    } else {
+        Err(format!(
+            "could not purge StreamDeck data: {}",
+            failures.join("; ")
+        ))
+    }
+}
 
+pub(super) fn uninstall_impl(purge_data: bool) -> Result<(), String> {
     let paths = InstallPaths::resolve()?;
-    let current_exe = std::env::current_exe()
-        .map_err(|error| format!("could not determine the running executable: {error}"))?;
-    let current_exe = normalize(&current_exe);
+    let current_exe = normalize(
+        &std::env::current_exe()
+            .map_err(|error| format!("could not determine the running executable: {error}"))?,
+    );
     let self_running_from_install =
         same_path(&current_exe, &paths.app_exe) || same_path(&current_exe, &paths.cli_exe);
 
@@ -530,33 +565,10 @@ fn uninstall_impl(purge_data: bool) -> Result<(), String> {
     )?;
 
     if self_running_from_install {
-        // The running executable cannot delete itself on Windows; schedule a
-        // hidden cleanup after this process exits.
-        use std::os::windows::process::CommandExt as _;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        let mut helper = Command::new("powershell.exe");
-        helper
-            .args([
-                "-NoLogo",
-                "-NoProfile",
-                "-NonInteractive",
-                "-ExecutionPolicy",
-                "Bypass",
-                "-Command",
-                DELAYED_REMOVE_PS,
-            ])
-            .env("SD_APP_DIR", paths.app_dir.display().to_string())
-            .env("SD_DATA_DIR", paths.data_dir.display().to_string())
-            .env("SD_SCRIPTS_DIR", paths.scripts_dir.display().to_string())
-            .env("SD_PURGE", if purge_data { "1" } else { "0" })
-            .env("SD_SELF_PID", std::process::id().to_string())
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .creation_flags(CREATE_NO_WINDOW);
-        helper
-            .spawn()
-            .map_err(|error| format!("could not start the cleanup helper: {error}"))?;
+        if purge_data {
+            purge_data_dirs(&paths.data_dir, &paths.scripts_dir)?;
+        }
+        spawn_delayed_remove(&paths)?;
         outln!(
             "StreamDeck Server uninstalled. Program files will be removed as this process exits."
         );
@@ -570,8 +582,7 @@ fn uninstall_impl(purge_data: bool) -> Result<(), String> {
             })?;
         }
         if purge_data {
-            let _ = fs::remove_dir_all(&paths.data_dir);
-            let _ = fs::remove_dir_all(&paths.scripts_dir);
+            purge_data_dirs(&paths.data_dir, &paths.scripts_dir)?;
         }
         outln!("StreamDeck Server uninstalled.");
     }
@@ -587,6 +598,57 @@ fn uninstall_impl(purge_data: bool) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+
+    use super::*;
+
+    fn temp_base(name: &str) -> PathBuf {
+        let base =
+            std::env::temp_dir().join(format!("streamdeck-purge-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(&base).expect("temp base");
+        base
+    }
+
+    #[test]
+    fn purge_removes_data_and_scripts_and_ignores_missing_dirs() {
+        let base = temp_base("ok");
+        let data_dir = base.join("data");
+        let scripts_dir = base.join("scripts");
+        fs::create_dir_all(&data_dir).unwrap();
+        fs::create_dir_all(&scripts_dir).unwrap();
+        fs::write(data_dir.join("pairings.json"), b"{}").unwrap();
+        fs::write(scripts_dir.join("action.sh"), b"echo hi").unwrap();
+
+        purge_data_dirs(&data_dir, &scripts_dir).expect("purge existing dirs");
+        assert!(!data_dir.exists());
+        assert!(!scripts_dir.exists());
+        purge_data_dirs(&data_dir, &scripts_dir).expect("missing dirs are not an error");
+        fs::remove_dir_all(&base).ok();
+    }
+
+    #[test]
+    fn purge_reports_directory_that_cannot_be_removed() {
+        let base = temp_base("fail");
+        let data_path = base.join("data-not-a-dir");
+        let scripts_dir = base.join("scripts");
+        fs::write(&data_path, b"not a directory").unwrap();
+
+        let error = purge_data_dirs(&data_path, &scripts_dir).expect_err("purge must fail");
+        assert!(error.contains("data"));
+        assert!(error.contains(&data_path.display().to_string()));
+        fs::remove_dir_all(&base).ok();
+    }
+}
+
+/// Default display name for a freshly generated config.
+///
+/// Windows-only by construction: this module is compiled only on Windows (see
+/// `install/mod.rs`), where `COMPUTERNAME` is always provided by the OS. If the
+/// installer ever expands to other platforms, swap in a platform hostname
+/// lookup here; an unset or control-only value already falls back below.
 fn default_pc_name() -> String {
     let raw = std::env::var("COMPUTERNAME").unwrap_or_default();
     let cleaned: String = raw.chars().filter(|c| !c.is_control()).take(48).collect();
@@ -633,16 +695,17 @@ fn find_sibling_exe(current: &Path, kind: SiblingKind) -> Option<PathBuf> {
             continue;
         };
         let lower = name.to_ascii_lowercase();
+        let is_exe = path
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("exe"));
         let matches = match kind {
-            SiblingKind::App => {
-                lower.starts_with("streamdeck-server-app") && lower.ends_with(".exe")
-            }
+            SiblingKind::App => lower.starts_with("streamdeck-server-app") && is_exe,
             SiblingKind::Cli => {
                 lower.starts_with("streamdeck-server-")
                     && !lower.starts_with("streamdeck-server-app")
                     && !lower.contains("setup")
                     && !lower.contains("installer")
-                    && lower.ends_with(".exe")
+                    && is_exe
             }
         };
         if matches && path.is_file() && !same_path(&path, current) {
@@ -678,7 +741,7 @@ fn copy_with_retry(source: &Path, destination: &Path) -> std::io::Result<()> {
             Ok(_) => return Ok(()),
             Err(error)
                 if std::time::Instant::now() < deadline
-                    && matches!(error.raw_os_error(), Some(5) | Some(32) | Some(33)) =>
+                    && matches!(error.raw_os_error(), Some(5 | 32 | 33)) =>
             {
                 std::thread::sleep(std::time::Duration::from_millis(200));
             }
@@ -699,9 +762,7 @@ fn same_path(left: &Path, right: &Path) -> bool {
 }
 
 fn dir_has_files(path: &Path) -> bool {
-    std::fs::read_dir(path)
-        .map(|mut entries| entries.next().is_some())
-        .unwrap_or(false)
+    std::fs::read_dir(path).is_ok_and(|mut entries| entries.next().is_some())
 }
 
 fn copy_dir(source: &Path, destination: &Path) -> Result<(), String> {
@@ -729,42 +790,27 @@ fn copy_dir(source: &Path, destination: &Path) -> Result<(), String> {
     Ok(())
 }
 
-#[cfg(windows)]
 fn run_powershell(script: &str, envs: &[(&str, String)]) -> Result<(), String> {
-    use std::os::windows::process::CommandExt as _;
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    let mut command = Command::new("powershell.exe");
-    command
-        .args([
-            "-NoLogo",
-            "-NoProfile",
-            "-NonInteractive",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-Command",
-            script,
-        ])
-        .stdin(std::process::Stdio::null())
-        .creation_flags(CREATE_NO_WINDOW);
-    for (key, value) in envs {
-        command.env(key, value);
-    }
-    let output = command
-        .output()
-        .map_err(|error| format!("could not run PowerShell for shortcuts/registry: {error}"))?;
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        return Err(format!(
-            "shortcut/registry setup failed ({}): {}{}",
-            output.status,
+    match streamdeck_update::run_powershell(script, envs) {
+        Ok(_) => Ok(()),
+        Err(streamdeck_update::PowerShellError::Spawn(error)) => Err(format!(
+            "could not run PowerShell for shortcuts/registry: {error}"
+        )),
+        Err(streamdeck_update::PowerShellError::Failed {
+            status,
+            stdout,
+            stderr,
+        }) => Err(format!(
+            "shortcut/registry setup failed ({status}): {}{}",
             stderr.trim(),
             if stdout.trim().is_empty() {
                 String::new()
             } else {
                 format!(" / {}", stdout.trim())
             }
-        ));
+        )),
+        Err(streamdeck_update::PowerShellError::Unsupported) => {
+            Err("PowerShell is only available on Windows".to_owned())
+        }
     }
-    Ok(())
 }

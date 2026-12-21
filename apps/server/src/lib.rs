@@ -25,13 +25,10 @@
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
-// Product names ("StreamDeck", "mDNS", "QUIC", ...) and long orchestration
-// functions are deliberate; errors are documented in prose on each entry point.
-#![allow(
-    clippy::doc_markdown,
-    clippy::missing_errors_doc,
-    clippy::too_many_lines
-)]
+// Product names ("StreamDeck", "mDNS", "QUIC", ...) are deliberate; errors are
+// documented in prose on each entry point. Long functions are not exempted
+// crate-wide: genuinely cohesive ones carry a documented per-function allow.
+#![allow(clippy::doc_markdown, clippy::missing_errors_doc)]
 
 pub mod access;
 pub mod apps;

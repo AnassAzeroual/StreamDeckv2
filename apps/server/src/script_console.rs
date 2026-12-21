@@ -101,7 +101,15 @@ fn open_console_windows(console_dir: &Path, run_id: &str, title: &str) -> Option
         })
         .collect();
     let transcript = console_dir.join(format!("{safe_run}.txt"));
-    let _ = std::fs::remove_file(&transcript);
+    if let Err(error) = std::fs::remove_file(&transcript)
+        && error.kind() != std::io::ErrorKind::NotFound
+    {
+        tracing::warn!(
+            %error,
+            path = %transcript.display(),
+            "could not remove stale script console transcript"
+        );
+    }
     let _ = title; // Action name is included in the transcript header.
 
     // Git Bash needs forward-slash paths; Windows verbatim (`\\?\`) prefixes and

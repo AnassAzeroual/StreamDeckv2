@@ -15,12 +15,6 @@ import type {
   UserAccountDto,
 } from '../../core/api/bindings';
 
-export const PRESETS = [
-  { label: '15 · 3×5', columns: 3, rows: 5 },
-  { label: '32 · 4×8', columns: 4, rows: 8 },
-  { label: '40 · 5×8', columns: 5, rows: 8 },
-] as const;
-
 export const COLOR_SWATCHES = [
   '#38bdf8',
   '#22c55e',
@@ -185,7 +179,10 @@ export function newProfileId(): string {
   if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
     return crypto.randomUUID();
   }
-  const hex = () => Math.floor(Math.random() * 0x10000).toString(16).padStart(4, '0');
+  const hex = () =>
+    Math.floor(Math.random() * 0x10000)
+      .toString(16)
+      .padStart(4, '0');
   return `${hex()}${hex()}-${hex()}-4${hex().slice(1)}-a${hex().slice(1)}-${hex()}${hex()}${hex()}`;
 }
 

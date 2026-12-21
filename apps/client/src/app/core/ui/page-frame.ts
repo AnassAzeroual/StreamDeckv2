@@ -13,7 +13,7 @@ import { Icon } from './icon';
     <div class="page-screen">
       <header class="page-header">
         <div class="page-heading">
-          <h1>{{ title() }}</h1>
+          <h1 class="wrap-anywhere">{{ title() }}</h1>
           @if (subtitle()) {
             <p class="page-subtitle">{{ subtitle() }}</p>
           }
@@ -69,7 +69,6 @@ import { Icon } from './icon';
       font-size: clamp(1.25rem, 4vw, 1.6rem);
       font-weight: 700;
       letter-spacing: -0.01em;
-      overflow-wrap: anywhere;
     }
 
     .page-subtitle {

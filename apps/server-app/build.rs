@@ -1,3 +1,6 @@
+// Build script: fail loudly when the compiled Windows resource cannot embed.
+#![allow(clippy::expect_used)]
+
 fn main() {
     println!("cargo:rerun-if-changed=assets/server.rc");
     println!("cargo:rerun-if-changed=../server/assets/server-icon.ico");

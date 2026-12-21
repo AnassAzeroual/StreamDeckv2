@@ -96,6 +96,12 @@ pub struct ClientInfo {
 
 impl ClientInfo {
     /// Validate free-form fields the protocol newtypes do not cover.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`RpcError`] with [`ErrorCode::InvalidRequest`] when
+    /// `app_version` is empty, longer than 32 characters, or contains control
+    /// characters.
     pub fn validate(&self) -> Result<(), RpcError> {
         let version = self.app_version.trim();
         if version.is_empty()
@@ -617,6 +623,11 @@ pub enum FrameError {
 }
 
 /// Validate a payload length read from the wire before allocating a buffer.
+///
+/// # Errors
+///
+/// Returns [`FrameError::EmptyPayload`] for zero or [`FrameError::TooLarge`]
+/// above [`MAX_FRAME_BYTES`].
 pub fn validate_frame_length(length: usize) -> Result<(), FrameError> {
     if length == 0 {
         return Err(FrameError::EmptyPayload);
@@ -631,6 +642,11 @@ pub fn validate_frame_length(length: usize) -> Result<(), FrameError> {
 }
 
 /// Encode a value as a length-prefixed JSON frame.
+///
+/// # Errors
+///
+/// Returns [`FrameError`] when serialization fails or the payload is empty/too
+/// large.
 pub fn encode_frame<T: Serialize>(value: &T) -> Result<Vec<u8>, FrameError> {
     let payload = serde_json::to_vec(value)?;
     validate_frame_length(payload.len())?;
@@ -651,12 +667,22 @@ pub fn encode_frame<T: Serialize>(value: &T) -> Result<Vec<u8>, FrameError> {
 }
 
 /// Decode a payload that has already had its 4-byte prefix stripped.
+///
+/// # Errors
+///
+/// Returns [`FrameError`] when the payload length is invalid or the JSON does
+/// not match `T`.
 pub fn decode_payload<T: for<'de> Deserialize<'de>>(payload: &[u8]) -> Result<T, FrameError> {
     validate_frame_length(payload.len())?;
     Ok(serde_json::from_slice(payload)?)
 }
 
 /// Decode one complete length-prefixed frame.
+///
+/// # Errors
+///
+/// Returns [`FrameError`] when the prefix is missing, the declared length is
+/// invalid or mismatched, or the payload cannot be decoded.
 pub fn decode_frame<T: for<'de> Deserialize<'de>>(frame: &[u8]) -> Result<T, FrameError> {
     if frame.len() < 4 {
         return Err(FrameError::MissingPrefix);
@@ -712,6 +738,11 @@ impl FromStr for ErrorCode {
 }
 
 /// Validate a catalog received from a server before exposing it to the UI.
+///
+/// # Errors
+///
+/// Returns [`RpcError`] with [`ErrorCode::InvalidRequest`] when the catalog
+/// exceeds the size limit or contains duplicate action ids.
 pub fn validate_catalog(catalog: &ActionCatalog) -> Result<(), RpcError> {
     if catalog.actions.len() > MAX_ACTIONS_IN_CATALOG {
         return Err(RpcError::new(
@@ -733,6 +764,8 @@ pub fn validate_catalog(catalog: &ActionCatalog) -> Result<(), RpcError> {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::too_many_lines)]
+
     use super::*;
     use crate::{
         action::ActionDescriptor,
@@ -1071,7 +1104,7 @@ mod tests {
             Err(FrameError::TooLarge { .. })
         ));
 
-        let payload_len = (MAX_FRAME_BYTES + 1) as u32;
+        let payload_len = u32::try_from(MAX_FRAME_BYTES + 1).expect("test length fits u32");
         let mut bytes = payload_len.to_be_bytes().to_vec();
         bytes.extend_from_slice(b"{}");
         assert!(matches!(

@@ -98,6 +98,10 @@ app-root {
   color: var(--muted);
 }
 
+.wrap-anywhere {
+  overflow-wrap: anywhere;
+}
+
 .status-banner {
   width: min(100%, 520px);
   text-align: left;

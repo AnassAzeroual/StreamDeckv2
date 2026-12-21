@@ -399,12 +399,9 @@ fn validate_step(
             }
             Ok(())
         }
-        CustomActionStep::Wait { ms: _ } => Ok(()),
-        CustomActionStep::SwitchProfile {
-            profile_id: _,
-            delay_ms: _,
-        } => Ok(()),
-        CustomActionStep::Folder { profile_id: _ } => Ok(()),
+        CustomActionStep::Wait { .. }
+        | CustomActionStep::SwitchProfile { .. }
+        | CustomActionStep::Folder { .. } => Ok(()),
     }
 }
 

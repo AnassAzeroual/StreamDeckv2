@@ -1,7 +1,7 @@
 //! # streamdeck-protocol
 //!
 //! Pure, transport-agnostic domain and wire types shared by every component of
-//! StreamDeck v2. This crate performs no I/O and spawns no tasks.
+//! `StreamDeck` v2. This crate performs no I/O and spawns no tasks.
 //!
 //! * [`wire`] — control/event messages, framing, error codes, protocol version.
 //! * [`profile`] — portable JSON profile bundle schema and validation.

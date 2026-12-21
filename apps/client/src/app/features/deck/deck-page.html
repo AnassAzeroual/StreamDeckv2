@@ -1,0 +1,251 @@
+    <div class="deck-screen">
+      <header class="deck-header">
+        <div class="deck-brand" aria-hidden="true">
+          <app-icon name="zap" [size]="19" />
+        </div>
+        <div class="deck-header-main">
+          <div class="deck-server-row">
+            <app-status-dot [connected]="connected()" [phase]="phase()" />
+            <span class="deck-server-name" [title]="serverName()">{{ serverName() }}</span>
+            @if (rttMs() != null && connected()) {
+              <span class="chip chip-rtt" title="Round-trip latency">{{ rttMs() }} ms</span>
+            }
+          </div>
+          @if (view()?.folderId) {
+            <div class="deck-profile-row">
+              <div class="folder-nav">
+                <span class="folder-title" data-testid="folder-title">
+                  {{ view()?.folderProfileName }}
+                </span>
+              </div>
+            </div>
+          }
+        </div>
+        <nav class="deck-actions" aria-label="Deck controls">
+          @if (showUpdateButton()) {
+            <button
+              type="button"
+              class="icon-button update-button"
+              [class.update-available]="updatePhase() === 'available'"
+              (click)="tapUpdate()"
+              [disabled]="updateDownloading()"
+              [title]="updateTitle()"
+              [attr.aria-label]="updateTitle()"
+              data-testid="update-button"
+            >
+              @if (updateDownloading()) {
+                <app-spinner [size]="16" />
+              } @else {
+                <app-icon name="download" [size]="18" />
+              }
+            </button>
+          }
+          <button
+            type="button"
+            class="icon-button"
+            (click)="ping()"
+            [disabled]="!connected() || pingBusy()"
+            title="Ping PC"
+            aria-label="Ping PC"
+          >
+            @if (pingBusy()) {
+              <app-spinner [size]="16" />
+            } @else {
+              <app-icon name="signal" [size]="18" />
+            }
+          </button>
+          <button
+            type="button"
+            class="icon-button"
+            (click)="openSettings()"
+            title="Settings"
+            aria-label="Settings"
+          >
+            <app-icon name="settings" [size]="18" />
+          </button>
+          <button
+            type="button"
+            class="icon-button danger"
+            (click)="disconnect()"
+            title="Disconnect"
+            aria-label="Disconnect from PC"
+          >
+            <app-icon name="power-off" [size]="18" />
+          </button>
+        </nav>
+      </header>
+
+      @if (reconnecting()) {
+        <div class="deck-banner">
+          <app-banner kind="warning" [flush]="true">
+            <strong>Connection lost.</strong>
+            {{ connection()?.message ?? 'Reconnecting…' }}
+            @if ((connection()?.attempt ?? 0) > 0) {
+              (attempt {{ connection()?.attempt }})
+            }
+            Taps are disabled until the PC is back.
+          </app-banner>
+        </div>
+      }
+      @if (phase() === 'error') {
+        <div class="deck-banner">
+          <app-banner kind="error" [flush]="true">
+            <app-icon name="circle-alert" [size]="15" />
+            {{ connection()?.message ?? 'The session ended unexpectedly.' }}
+            <button
+              bannerAction
+              type="button"
+              class="ghost-button small"
+              (click)="disconnect()"
+            >
+              Back to PCs
+            </button>
+          </app-banner>
+        </div>
+      }
+      @if (!connected() && !reconnecting() && phase() !== 'error') {
+        <div class="deck-banner">
+          <app-banner kind="info" [flush]="true">
+            The deck is offline. It will resume when the PC is reachable.
+          </app-banner>
+        </div>
+      }
+
+      <main
+        class="deck-main"
+        [class.folder-main]="view()?.folderId"
+        [class.deck-empty]="view() !== null && !view()!.deck && !view()!.folderMissing"
+        [attr.data-testid]="view()?.folderId ? 'folder-view' : null"
+      >
+        @if (view(); as v) {
+          @if (v.folderMissing) {
+            <div class="folder-missing">
+              <button
+                type="button"
+                class="folder-back"
+                data-testid="folder-back-fallback"
+                (click)="backFolder()"
+              >
+                <app-icon name="arrow-left" [size]="17" /> Back
+              </button>
+              <p>This folder page is no longer available on the PC.</p>
+            </div>
+          } @else if (v.deck) {
+            <div
+              [class]="'deck-grid ' + v.density"
+              [style.--cols]="v.columns"
+              [style.--rows]="v.rows"
+              role="grid"
+              [attr.aria-label]="v.gridLabel"
+              [attr.data-connected]="connected() ? 'true' : 'false'"
+            >
+              @for (cell of v.cells; track $index) {
+                @if (v.backSlot === $index) {
+                  <button
+                    type="button"
+                    class="key-tile key-back"
+                    data-testid="folder-back"
+                    (click)="backFolder()"
+                    aria-label="Back"
+                    title="Back to the previous deck"
+                  >
+                    <span class="key-icon" aria-hidden="true">
+                      <app-icon name="arrow-left" [size]="v.iconSize" [strokeWidth]="1.9" />
+                    </span>
+                    <span class="key-label wrap-anywhere">Back</span>
+                  </button>
+                } @else if (v.homeSlot === $index) {
+                  <button
+                    type="button"
+                    class="key-tile key-home"
+                    data-testid="folder-home"
+                    (click)="homeFolder()"
+                    aria-label="Home"
+                    title="Go to the main level"
+                  >
+                    <span class="key-icon" aria-hidden="true">
+                      <app-icon name="home" [size]="v.iconSize" [strokeWidth]="1.9" />
+                    </span>
+                    <span class="key-label wrap-anywhere">Home</span>
+                  </button>
+                } @else if (cell; as tile) {
+                  @if (tile.key.actionId) {
+                    <button
+                      type="button"
+                      [class]="tile.classes"
+                      [style.--key-accent]="tile.key.color"
+                      (click)="onTileClick(tile)"
+                      (contextmenu)="onTileContextMenu($event, $index)"
+                      (pointerdown)="onTilePointerDown($event, $index)"
+                      (pointerup)="cancelPress()"
+                      (pointercancel)="cancelPress()"
+                      (pointerleave)="cancelPress()"
+                      [attr.aria-disabled]="tile.canRun ? null : 'true'"
+                      [attr.aria-label]="tile.aria"
+                      [attr.aria-pressed]="tile.key.feedback === 'toggle' ? tile.key.active : null"
+                      [title]="tile.title"
+                      [attr.data-testid]="'key-' + tile.key.slot"
+                    >
+                      <span class="key-icon" aria-hidden="true">
+                        @if (tile.key.countdownSeconds != null) {
+                          <span
+                            class="key-countdown"
+                            [attr.data-testid]="'key-countdown-' + tile.key.slot"
+                            [style.font-size.px]="countdownFontSize(v.iconSize)"
+                          >
+                            {{ tile.key.countdownSeconds }}
+                          </span>
+                        } @else {
+                          <app-icon
+                            [name]="tile.key.icon"
+                            [size]="v.iconSize"
+                            [strokeWidth]="1.9"
+                          />
+                        }
+                      </span>
+                      <span class="key-label wrap-anywhere">{{ tile.key.label }}</span>
+                      @if (tile.badge; as badge) {
+                        <span [class]="'key-badge ' + badge.kind">{{ badge.text }}</span>
+                      }
+                      @if (tile.key.running || tile.key.pending) {
+                        <span class="key-pulse" aria-hidden="true"></span>
+                      }
+                    </button>
+                  } @else {
+                    <button
+                      type="button"
+                      class="key-tile key-empty"
+                      [attr.data-testid]="'empty-key-' + $index"
+                      (click)="onEmptyKeyClick($index)"
+                      [attr.aria-label]="'Empty key ' + ($index + 1) + ': add an action'"
+                      title="Add an action"
+                    >
+                      <span class="key-empty-dot" aria-hidden="true"></span>
+                    </button>
+                  }
+                } @else {
+                  <button
+                    type="button"
+                    class="key-tile key-empty"
+                    [attr.data-testid]="'empty-key-' + $index"
+                    (click)="onEmptyKeyClick($index)"
+                    [attr.aria-label]="'Empty key ' + ($index + 1) + ': add an action'"
+                    title="Add an action"
+                  >
+                    <span class="key-empty-dot" aria-hidden="true"></span>
+                  </button>
+                }
+              }
+            </div>
+          } @else {
+            <div class="empty-state">
+              <h2>No profile selected</h2>
+              <p>Create or choose a profile to lay out your deck.</p>
+              <a class="primary-button" routerLink="/profiles">
+                <app-icon name="layout-grid" [size]="16" /> Open profiles
+              </a>
+            </div>
+          }
+        }
+      </main>
+    </div>

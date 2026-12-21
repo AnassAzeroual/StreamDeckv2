@@ -1,0 +1,238 @@
+    <div class="picker-screen">
+      <header class="picker-hero">
+        @if (showBack()) {
+          <button
+            type="button"
+            class="icon-button picker-back"
+            (click)="back()"
+            aria-label="Back"
+            title="Back"
+          >
+            <app-icon name="arrow-left" [size]="18" />
+          </button>
+        }
+        <div class="brand-mark" aria-hidden="true">
+          <app-icon name="monitor-smartphone" [size]="26" />
+        </div>
+        <div>
+          <h1>StreamDeck</h1>
+          <p>Choose the PC you want to control.</p>
+        </div>
+        <button
+          type="button"
+          class="icon-button"
+          (click)="refresh()"
+          [disabled]="busy()"
+          aria-label="Refresh discovered PCs"
+          title="Refresh"
+        >
+          <app-icon name="refresh-cw" [size]="18" [class.spin]="busy()" />
+        </button>
+      </header>
+
+      @if (discovery()?.error; as discoveryError) {
+        <app-banner kind="warning">
+          Local discovery could not start: {{ discoveryError }}. You can still retry; if it keeps
+          failing, restart the app.
+        </app-banner>
+      }
+      @if (discoveryInactive()) {
+        <app-banner kind="info">
+          Discovery is starting… PCs on the same Wi‑Fi will appear here automatically.
+        </app-banner>
+      }
+
+      @if (rows().length === 0) {
+        <div class="empty-state">
+          <div class="empty-radar" aria-hidden="true">
+            <app-icon name="radio" [size]="34" />
+          </div>
+          <h2>Looking for StreamDeck PCs…</h2>
+          <p>
+            Make sure the StreamDeck server is running on your PC, both devices are on the same
+            Wi‑Fi network, and your router does not isolate clients (AP isolation).
+          </p>
+          @if (discovery()?.wifiOnly) {
+            <p class="hint">
+              On Android 17 and newer, allow <strong>Nearby devices</strong> when the system asks.
+              Without it, the app cannot discover or reach PCs on your local network.
+            </p>
+          }
+          <button type="button" class="primary-button" (click)="refresh()" [disabled]="busy()">
+            @if (busy()) {
+              <app-spinner [size]="16" />
+            } @else {
+              <app-icon name="refresh-cw" [size]="16" />
+            }
+            Scan again
+          </button>
+        </div>
+      } @else {
+        <ul class="server-list" aria-label="Discovered PCs">
+          @for (row of rows(); track row.server.id) {
+            <li class="server-item" [class.server-offline]="!row.server.online">
+              <button
+                type="button"
+                class="server-card"
+                (click)="connect(row)"
+                [disabled]="!row.connectable || busy()"
+                [attr.aria-label]="row.aria"
+              >
+                <div class="server-icon" aria-hidden="true">
+                  <app-icon [name]="row.server.online ? 'monitor' : 'wifi-off'" [size]="24" />
+                </div>
+                <div class="server-main">
+                  <div class="server-title-row">
+                    <span class="server-name wrap-anywhere">{{ row.server.name }}</span>
+                    @if (row.server.online) {
+                      <span class="chip chip-online">
+                        <app-icon name="wifi" [size]="12" /> Online
+                      </span>
+                    } @else {
+                      <span class="chip chip-offline">Offline</span>
+                    }
+                    @if (row.isLast) {
+                      <span class="chip">Last used</span>
+                    }
+                  </div>
+                  <div class="server-meta wrap-anywhere">{{ platformLabel(row.server) }} · {{ row.address }}</div>
+                  <div class="server-meta wrap-anywhere">
+                    ID {{ row.server.id.slice(0, 8) }} · certificate
+                    {{ row.server.fingerprintShort }}… · {{ row.pairing }}
+                  </div>
+                  @if (row.warning; as warning) {
+                    <div class="server-warning">
+                      <app-icon name="shield-alert" [size]="14" /> {{ warning }}
+                    </div>
+                  }
+                </div>
+                <div class="server-cta" aria-hidden="true">
+                  @if (row.cta) {
+                    <span class="cta-text">{{ row.cta }}</span>
+                  }
+                </div>
+              </button>
+
+              @if (row.server.paired || row.canRename) {
+                <div class="server-links">
+                  @if (row.canRename) {
+                    <button
+                      type="button"
+                      class="link-button small"
+                      [attr.data-testid]="'rename-pc-' + row.server.id"
+                      (click)="startRename(row.server)"
+                    >
+                      <app-icon name="pencil" [size]="13" /> Rename PC
+                    </button>
+                  }
+                  @if (row.server.paired) {
+                    @if (confirmForget() === row.server.id) {
+                      <div class="forget-confirm">
+                        <span>
+                          Remove the pairing with this PC? Its saved fingerprint and token are
+                          deleted from this device.
+                        </span>
+                        <button
+                          type="button"
+                          class="danger-button small"
+                          (click)="forget(row.server.id)"
+                        >
+                          Remove
+                        </button>
+                        <button
+                          type="button"
+                          class="ghost-button small"
+                          (click)="confirmForget.set(null)"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    } @else {
+                      <button
+                        type="button"
+                        class="link-button small"
+                        (click)="confirmForget.set(row.server.id)"
+                      >
+                        Remove pairing
+                      </button>
+                    }
+                  }
+                </div>
+              }
+
+              @if (renamingId() === row.server.id) {
+                <form
+                  class="pc-rename-form"
+                  data-testid="pc-rename-form"
+                  (submit)="submitRename($event)"
+                >
+                  <label class="field grow">
+                    <span>PC name</span>
+                    <input
+                      #renameInput
+                      type="text"
+                      [formControl]="renameControl"
+                      maxlength="48"
+                      placeholder="e.g. Editing Studio"
+                      data-testid="pc-rename-input"
+                      autocomplete="off"
+                    />
+                  </label>
+                  <div class="pc-rename-actions">
+                    <button
+                      type="submit"
+                      class="primary-button small"
+                      data-testid="pc-rename-save"
+                      [disabled]="renameBusy() || renameValue().trim().length === 0"
+                    >
+                      @if (renameBusy()) {
+                        <app-spinner [size]="14" />
+                      } @else {
+                        Save name
+                      }
+                    </button>
+                    <button
+                      type="button"
+                      class="ghost-button small"
+                      [disabled]="renameBusy()"
+                      (click)="cancelRename()"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                  @if (renameError(); as renameFailure) {
+                    <div class="form-error" role="alert" data-testid="pc-rename-error">
+                      {{ renameFailure }}
+                    </div>
+                  }
+                </form>
+              }
+            </li>
+          }
+        </ul>
+      }
+
+      @if (incompatible().length > 0) {
+        <section class="incompatible" aria-label="Incompatible services">
+          <h2><app-icon name="circle-alert" [size]="16" /> Incompatible services</h2>
+          <ul>
+            @for (entry of incompatible(); track entry.instanceLabel + '|' + entry.reason) {
+              <li>
+                <strong>{{ entry.instanceLabel || 'Unknown device' }}</strong> — {{ entry.reason }}
+              </li>
+            }
+          </ul>
+        </section>
+      }
+
+      <footer class="picker-footer">
+        <p>
+          First time on a PC? Tap it, then enter the 6‑digit PIN shown in the server window. You
+          approve the phone on the PC.
+        </p>
+        <p class="hint">
+          Android 17+: allow <strong>Nearby devices</strong> for local network access. Local
+          discovery needs Wi‑Fi and does not cross VPNs or guest networks.
+        </p>
+      </footer>
+    </div>

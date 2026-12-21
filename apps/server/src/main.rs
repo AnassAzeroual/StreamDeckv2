@@ -55,6 +55,10 @@ fn parse_unpair_target(value: &str) -> Result<UnpairTarget, String> {
 
 /// StreamDeck v2 PC server: mDNS identity, QUIC sessions, action engine, and
 /// script/input execution.
+///
+/// Boolean CLI flags are independent switches; grouping them into an enum
+/// would complicate clap's flat argument API.
+#[allow(clippy::struct_excessive_bools)]
 #[derive(Debug, Parser)]
 #[command(name = "streamdeck-server", version, about, long_about = None)]
 struct Cli {

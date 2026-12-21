@@ -26,11 +26,11 @@ use std::{
 };
 
 use streamdeck_protocol::{
-    ActionCatalog, ActionId, ClientInfo, ClientPlatform, ClientRequest, CustomAction, DisplayName,
-    ErrorCode, InstalledApplication, PROTOCOL_VERSION, PairingMode, PairingPin, Profile,
-    ProfileBundle, ProfileId, ProfileImportMode, ProfilesState, ReplyFrame, RequestFrame,
-    RequestId, RpcError, ServerEvent, ServerId, ServerInfo, ServerReply, SystemActionDescriptor,
-    UserAccountDescriptor, wire::validate_catalog,
+    ActionCatalog, ActionId, CertificateFingerprint, ClientInfo, ClientPlatform, ClientRequest,
+    ClientToken, CustomAction, DisplayName, ErrorCode, InstalledApplication, PROTOCOL_VERSION,
+    PairingMode, PairingPin, Profile, ProfileBundle, ProfileId, ProfileImportMode, ProfilesState,
+    ReplyFrame, RequestFrame, RequestId, RpcError, ServerEvent, ServerId, ServerInfo, ServerReply,
+    StateSnapshot, SystemActionDescriptor, UserAccountDescriptor, wire::validate_catalog,
 };
 use streamdeck_transport::{
     ClientEndpoint, accept_event_stream, open_control_stream,
@@ -45,7 +45,7 @@ use tokio::{
 use tracing::{debug, warn};
 
 use crate::{
-    discovery::{DiscoveryManager, ServerCache, lock_cache},
+    discovery::{DiscoveryManager, ServerCache, ServerRoute, lock_cache},
     error::CoreError,
     events::ClientEvent,
     profiles::ProfileStore,
@@ -247,22 +247,6 @@ impl fmt::Display for RpcFailure {
     }
 }
 
-enum HelloOutcome {
-    Accepted {
-        server: ServerInfo,
-        catalog: ActionCatalog,
-        profiles: ProfilesState,
-        applications: Vec<InstalledApplication>,
-        system_actions: Vec<SystemActionDescriptor>,
-        user_accounts: Vec<UserAccountDescriptor>,
-    },
-    PairingRequired {
-        server: ServerInfo,
-        pairing: PairingMode,
-    },
-    Fatal(String),
-}
-
 /// Owns the selected server's session task and exposes the typed client API.
 pub struct ConnectionSupervisor {
     shared: Arc<Mutex<SupervisorShared>>,
@@ -335,7 +319,15 @@ impl ConnectionSupervisor {
     }
 
     fn emit(&self, event: ClientEvent) {
-        let _ = self.event_tx.send(event);
+        if self.event_tx.send(event).is_err() {
+            warn!("client event channel closed; dropped supervisor event");
+        }
+    }
+
+    fn persist_last_server(&self, server_id: Option<ServerId>) {
+        if let Err(error) = self.store.set_last_server(server_id) {
+            warn!(%error, "could not persist last selected server");
+        }
     }
 
     fn session_context(&self) -> SessionContext {
@@ -388,7 +380,7 @@ impl ConnectionSupervisor {
                 shared.session_abort = Some(handle.abort_handle());
             }
         }
-        let _ = self.store.set_last_server(Some(server_id));
+        self.persist_last_server(Some(server_id));
         self.emit(ClientEvent::ConnectionChanged);
         self.emit(ClientEvent::CatalogChanged);
         self.emit(ClientEvent::StateChanged);
@@ -398,13 +390,13 @@ impl ConnectionSupervisor {
     /// Disconnect and clear the selection.
     pub fn disconnect(&self) {
         self.reset_session(None, "Disconnected");
-        let _ = self.store.set_last_server(None);
+        self.persist_last_server(None);
     }
 
     /// Cancel an in-progress pairing and return to the server picker.
     pub fn cancel_pairing(&self) {
         self.reset_session(None, "Pairing cancelled");
-        let _ = self.store.set_last_server(None);
+        self.persist_last_server(None);
     }
 
     fn reset_session(&self, message: Option<&str>, fallback_message: &str) {
@@ -438,7 +430,7 @@ impl ConnectionSupervisor {
         self.store.forget_server(server_id)?;
         if selected {
             self.reset_session(Some("Server pairing forgotten"), "Server pairing forgotten");
-            let _ = self.store.set_last_server(None);
+            self.persist_last_server(None);
         }
         self.emit(ClientEvent::ServersChanged);
         Ok(())
@@ -799,7 +791,7 @@ fn profile_request_frame(request: ProfileRequest) -> RequestFrame {
     }
 }
 
-fn profile_rpc_error(error: RpcError) -> CoreError {
+fn profile_rpc_error(error: &RpcError) -> CoreError {
     CoreError::Rejected(format!("{}: {}", error.code, error.message))
 }
 
@@ -817,7 +809,9 @@ fn update_view<F: FnOnce(&mut SupervisorView)>(
 }
 
 fn emit(ctx: &SessionContext, event: ClientEvent) {
-    let _ = ctx.event_tx.send(event);
+    if ctx.event_tx.send(event).is_err() {
+        warn!("client event channel closed; dropped session event");
+    }
 }
 
 /// Apply a live PC rename to the header, discovery cache, and stored pairing name.
@@ -830,7 +824,9 @@ fn apply_server_renamed(
     let fingerprint = lock_cache(&ctx.cache)
         .route(server_id)
         .map(|route| route.txt.fingerprint);
-    let _ = lock_cache(&ctx.cache).rename_server(server_id, server.name.clone());
+    if !lock_cache(&ctx.cache).rename_server(server_id, server.name.clone()) {
+        debug!(server_id = %server_id, "server was not in discovery cache during rename");
+    }
     {
         let mut shared = lock_shared(&ctx.shared);
         if shared.generation != generation {
@@ -840,10 +836,12 @@ fn apply_server_renamed(
             shared.view.server_name = Some(server.name.to_string());
         }
     }
-    if let Some(fingerprint) = fingerprint {
-        let _ = ctx
-            .store
-            .save_pairing(server_id, fingerprint, None, Some(server.name.clone()));
+    if let Some(fingerprint) = fingerprint
+        && let Err(error) =
+            ctx.store
+                .save_pairing(server_id, fingerprint, None, Some(server.name.clone()))
+    {
+        warn!(server_id = %server_id, %error, "could not persist renamed server pairing");
     }
     emit(ctx, ClientEvent::ServersChanged);
     emit(ctx, ClientEvent::ConnectionChanged);
@@ -904,12 +902,12 @@ async fn rpc_frame(
         .map_err(|error| RpcFailure::Transport(error.to_string()))?;
     match timeout(wait, read_frame::<ReplyFrame>(recv)).await {
         Ok(Ok(Some(reply))) => {
-            if reply.id != frame.id {
+            if reply.id == frame.id {
+                Ok(reply)
+            } else {
                 Err(RpcFailure::Protocol(
                     "reply id does not match the request id".to_owned(),
                 ))
-            } else {
-                Ok(reply)
             }
         }
         Ok(Ok(None)) => Err(RpcFailure::Closed),
@@ -931,10 +929,131 @@ fn client_info(ctx: &SessionContext) -> Result<ClientInfo, CoreError> {
     Ok(info)
 }
 
-// The handshake loop keeps `authenticated` and `connection_lost` as loop state;
-// every exit path that reads them assigns them first, so the initializers are
-// overwritten before use (harmless, but rustc warns).
-#[allow(unused_assignments)]
+/// Result of one session step. `Reconnect` carries the delay to wait before
+/// the next attempt; the other variants end the session task.
+#[derive(Debug, PartialEq, Eq)]
+enum SessionStep {
+    /// Transient failure: sleep, then start a fresh attempt.
+    Reconnect(Duration),
+    /// Non-retryable failure already reported in the view.
+    Fatal,
+    /// The session was cancelled, superseded, or shut down.
+    Stopped,
+}
+
+type StepResult<T> = Result<T, SessionStep>;
+
+/// Payload of a successful `Hello` reply, kept together for the sync phase.
+struct AuthenticatedSession {
+    server: ServerInfo,
+    catalog: ActionCatalog,
+    profiles: ProfilesState,
+    applications: Vec<InstalledApplication>,
+    system_actions: Vec<SystemActionDescriptor>,
+    user_accounts: Vec<UserAccountDescriptor>,
+}
+
+/// Classification of one Hello round-trip.
+enum HelloOutcome {
+    Accepted(AuthenticatedSession),
+    PairingRequired {
+        server: ServerInfo,
+        pairing: PairingMode,
+    },
+    Fatal(String),
+}
+
+/// Result of one `Pair` plus follow-up `Hello` attempt.
+enum PairAttempt {
+    Authenticated(Box<AuthenticatedSession>),
+    /// A failure was shown in the view; wait for the next PIN.
+    Retry,
+}
+
+/// Outcome of a connected-loop command or event handler.
+enum LoopControl {
+    Continue,
+    /// The session was stopped or superseded; abort the reader and end.
+    Stopped,
+    /// The transport dropped; reconnect with backoff.
+    ConnectionLost,
+}
+
+/// Session state shared by the per-phase helpers below.
+struct SessionRun {
+    ctx: SessionContext,
+    server_id: ServerId,
+    generation: u64,
+    client_info: ClientInfo,
+}
+
+const IDENTITY_CHANGED_MESSAGE: &str = "Server identity changed: the certificate fingerprint no longer matches the stored pairing. Forget the server and pair again.";
+
+/// Whether a stored pairing fingerprint conflicts with the advertised one.
+fn identity_changed(
+    stored: Option<&CertificateFingerprint>,
+    advertised: &CertificateFingerprint,
+) -> bool {
+    stored.is_some_and(|fingerprint| *fingerprint != *advertised)
+}
+
+/// Classification of a `Hello` reply for the auth and pairing paths.
+enum HelloReply {
+    Accepted(Box<AuthenticatedSession>),
+    AuthRequired {
+        server: ServerInfo,
+        pairing: PairingMode,
+    },
+    Error(RpcError),
+    Unexpected,
+}
+
+fn classify_hello_reply(reply: ServerReply) -> HelloReply {
+    match reply {
+        ServerReply::HelloAccepted {
+            server,
+            catalog,
+            profiles,
+            applications,
+            system_actions,
+            user_accounts,
+            ..
+        } => HelloReply::Accepted(Box::new(AuthenticatedSession {
+            server,
+            catalog,
+            profiles,
+            applications,
+            system_actions,
+            user_accounts,
+        })),
+        ServerReply::AuthRequired { server, pairing } => {
+            HelloReply::AuthRequired { server, pairing }
+        }
+        ServerReply::Error { error } => HelloReply::Error(error),
+        _ => HelloReply::Unexpected,
+    }
+}
+
+fn hello_frame(client: &ClientInfo, token: Option<ClientToken>) -> RequestFrame {
+    RequestFrame {
+        id: RequestId::new(),
+        request: ClientRequest::Hello {
+            protocol_version: PROTOCOL_VERSION,
+            client: client.clone(),
+            token,
+        },
+    }
+}
+
+/// Runs one selected server's session task until cancelled or superseded.
+///
+/// The task loops over connection attempts ([`SessionRun::run_attempt`]):
+/// resolve the discovered route and verify the pinned identity, connect over
+/// QUIC with address fallback, authenticate (Hello plus optional PIN pairing),
+/// sync the event stream and shared profiles, then serve the connected command
+/// and event loops. Transient failures return [`SessionStep::Reconnect`] with
+/// a backoff delay; cancellations, superseded generations, and fatal errors
+/// return [`SessionStep::Fatal`] or [`SessionStep::Stopped`].
 async fn run_session(
     ctx: SessionContext,
     server_id: ServerId,
@@ -961,515 +1080,550 @@ async fn run_session(
         });
     }
 
+    let run = SessionRun {
+        ctx,
+        server_id,
+        generation,
+        client_info,
+    };
     let mut attempt: u32 = 0;
-    'session: loop {
-        let route = { lock_cache(&ctx.cache).route(server_id) };
-        let Some(route) = route else {
-            let delay = backoff_delay(attempt);
-            attempt = attempt.saturating_add(1);
-            let delay_ms = u64::try_from(delay.as_millis()).unwrap_or(u64::MAX);
-            if !set_connection(
-                &ctx,
-                generation,
-                ConnectionPhase::Reconnecting,
-                Some("Waiting for the PC to appear on the local network…".to_owned()),
-            ) {
-                return;
-            }
-            update_view(&ctx, generation, |view| {
-                view.attempt = attempt;
-                view.reconnect_in_ms = Some(delay_ms);
-            });
-            emit(&ctx, ClientEvent::ConnectionChanged);
-            tokio::time::sleep(delay).await;
-            continue;
+    loop {
+        let step = match run.run_attempt(&mut cmd_rx, &mut attempt).await {
+            Ok(step) | Err(step) => step,
         };
-
-        let server_name = route.txt.name.to_string();
-        update_view(&ctx, generation, |view| {
-            view.server_name = Some(server_name.clone());
-        });
-
-        // Block auto-connect when the advertised identity no longer matches a
-        // stored pin. The user must explicitly forget the server first.
-        if let Some(pairing) = ctx.store.pairing(server_id) {
-            if pairing.fingerprint != route.txt.fingerprint {
-                let _ = set_pairing(&ctx, generation, PairingPhase::Idle, None);
-                set_connection(
-                    &ctx,
-                    generation,
-                    ConnectionPhase::Error,
-                    Some(
-                        "Server identity changed: the certificate fingerprint no longer matches the stored pairing. Forget the server and pair again."
-                            .to_owned(),
-                    ),
-                );
-                return;
-            }
+        match step {
+            SessionStep::Reconnect(delay) => tokio::time::sleep(delay).await,
+            SessionStep::Fatal | SessionStep::Stopped => return,
         }
+    }
+}
 
-        if route.addresses.is_empty() {
-            let delay = backoff_delay(attempt);
-            attempt = attempt.saturating_add(1);
-            let delay_ms = u64::try_from(delay.as_millis()).unwrap_or(u64::MAX);
+impl SessionRun {
+    /// Run one full connection attempt. Early failures return `Err(step)`;
+    /// the connected loop returns its `Reconnect` step as `Ok`.
+    async fn run_attempt(
+        &self,
+        cmd_rx: &mut mpsc::Receiver<SessionCommand>,
+        attempt: &mut u32,
+    ) -> StepResult<SessionStep> {
+        let route = self.resolve_route(attempt).await?;
+        let conn = self.connect_peer(&route, attempt).await?;
+        let (mut send, mut recv) = self.open_control(&conn, &route, attempt).await?;
+        let session = self.authenticate(&mut send, &mut recv, cmd_rx, &route).await?;
+
+        if let Err(error) = validate_catalog(&session.catalog) {
             set_connection(
-                &ctx,
-                generation,
-                ConnectionPhase::Reconnecting,
-                Some("No address for the PC yet; retrying discovery…".to_owned()),
-            );
-            update_view(&ctx, generation, |view| {
-                view.attempt = attempt;
-                view.reconnect_in_ms = Some(delay_ms);
-            });
-            emit(&ctx, ClientEvent::ConnectionChanged);
-            if let Some(discovery) = &ctx.discovery {
-                let discovery = Arc::clone(discovery);
-                let _ = discovery.verify(server_id).await;
-            }
-            tokio::time::sleep(delay).await;
-            continue;
-        }
-
-        // Try every resolved address before backing off.
-        set_connection(
-            &ctx,
-            generation,
-            ConnectionPhase::Connecting,
-            Some(format!("Connecting to {server_name}…")),
-        );
-        update_view(&ctx, generation, |view| {
-            view.attempt = attempt;
-            view.reconnect_in_ms = None;
-        });
-        emit(&ctx, ClientEvent::ConnectionChanged);
-        let mut connection: Option<Connection> = None;
-        let mut last_error = String::new();
-        for address in &route.addresses {
-            let socket = SocketAddr::new(*address, route.port);
-            match ctx
-                .endpoint
-                .connect(socket, server_id, route.txt.fingerprint)
-                .await
-            {
-                Ok(conn) => {
-                    connection = Some(conn);
-                    break;
-                }
-                Err(error) => {
-                    last_error = error.to_string();
-                    debug!(%server_id, %socket, %error, "QUIC connect attempt failed");
-                }
-            }
-        }
-        let Some(conn) = connection else {
-            if let Some(discovery) = &ctx.discovery {
-                let discovery = Arc::clone(discovery);
-                let _ = discovery.verify(server_id).await;
-            }
-            let delay = backoff_delay(attempt);
-            attempt = attempt.saturating_add(1);
-            let delay_ms = u64::try_from(delay.as_millis()).unwrap_or(u64::MAX);
-            set_connection(
-                &ctx,
-                generation,
-                ConnectionPhase::Reconnecting,
-                Some(format!("Could not reach {server_name}; retrying…")),
-            );
-            update_view(&ctx, generation, |view| {
-                view.attempt = attempt;
-                view.reconnect_in_ms = Some(delay_ms);
-            });
-            emit(&ctx, ClientEvent::ConnectionChanged);
-            debug!(%server_id, %last_error, "all connect attempts failed");
-            tokio::time::sleep(delay).await;
-            continue;
-        };
-
-        set_connection(
-            &ctx,
-            generation,
-            ConnectionPhase::Authenticating,
-            Some(format!("Authenticating with {server_name}…")),
-        );
-
-        let (mut send, mut recv) = match open_control_stream(&conn).await {
-            Ok(streams) => streams,
-            Err(error) => {
-                warn!(%server_id, %error, "failed to open control stream");
-                let delay = backoff_delay(attempt);
-                attempt = attempt.saturating_add(1);
-                set_connection(
-                    &ctx,
-                    generation,
-                    ConnectionPhase::Reconnecting,
-                    Some("Connection was interrupted; retrying…".to_owned()),
-                );
-                tokio::time::sleep(delay).await;
-                continue;
-            }
-        };
-
-        // --- Hello / pairing phase -----------------------------------------
-        let mut authenticated: Option<(
-            ServerInfo,
-            ActionCatalog,
-            ProfilesState,
-            Vec<InstalledApplication>,
-            Vec<SystemActionDescriptor>,
-            Vec<UserAccountDescriptor>,
-        )> = None;
-        loop {
-            let token = ctx
-                .store
-                .pairing(server_id)
-                .and_then(|pairing| pairing.token);
-            let hello = RequestFrame {
-                id: RequestId::new(),
-                request: ClientRequest::Hello {
-                    protocol_version: PROTOCOL_VERSION,
-                    client: client_info.clone(),
-                    token: token.clone(),
-                },
-            };
-            let outcome = match rpc_frame(&mut send, &mut recv, &hello, RPC_TIMEOUT).await {
-                Ok(reply) => match reply.reply {
-                    ServerReply::HelloAccepted {
-                        session_id: _,
-                        server,
-                        catalog,
-                        profiles,
-                        applications,
-                        system_actions,
-                        user_accounts,
-                    } => HelloOutcome::Accepted {
-                        server,
-                        catalog,
-                        profiles,
-                        applications,
-                        system_actions,
-                        user_accounts,
-                    },
-                    ServerReply::AuthRequired { server, pairing } => {
-                        if token.is_some() {
-                            if let Err(error) = ctx.store.clear_token(server_id) {
-                                warn!(%error, "failed to clear rejected token");
-                            }
-                        }
-                        HelloOutcome::PairingRequired { server, pairing }
-                    }
-                    ServerReply::Error { error } => {
-                        if error.code == ErrorCode::Unauthorized && token.is_some() {
-                            if let Err(clear_error) = ctx.store.clear_token(server_id) {
-                                warn!(%clear_error, "failed to clear rejected token");
-                            }
-                            continue;
-                        }
-                        HelloOutcome::Fatal(format!("{}: {}", error.code, error.message))
-                    }
-                    _ => HelloOutcome::Fatal("unexpected reply to Hello".to_owned()),
-                },
-                Err(failure) => HelloOutcome::Fatal(failure.to_string()),
-            };
-
-            match outcome {
-                HelloOutcome::Accepted {
-                    server,
-                    catalog,
-                    profiles,
-                    applications,
-                    system_actions,
-                    user_accounts,
-                } => {
-                    authenticated = Some((
-                        server,
-                        catalog,
-                        profiles,
-                        applications,
-                        system_actions,
-                        user_accounts,
-                    ));
-                    break;
-                }
-                HelloOutcome::Fatal(message) => {
-                    set_connection(&ctx, generation, ConnectionPhase::Error, Some(message));
-                    return;
-                }
-                HelloOutcome::PairingRequired { server, pairing } => {
-                    let server_name = server.name.to_string();
-                    let guidance = if pairing == PairingMode::Disabled {
-                        "This PC does not require a PIN, but requested authentication.".to_owned()
-                    } else {
-                        format!("Enter the 6-digit PIN shown on {server_name}.")
-                    };
-                    update_view(&ctx, generation, |view| {
-                        view.server_name = Some(server_name.clone());
-                        view.phase = ConnectionPhase::Pairing;
-                        view.message = Some("Pairing required".to_owned());
-                    });
-                    if !set_pairing(&ctx, generation, PairingPhase::PinRequired, Some(guidance)) {
-                        return;
-                    }
-                    emit(&ctx, ClientEvent::ConnectionChanged);
-
-                    // Pairing retry loop: wait for a PIN, submit, wait for approval.
-                    loop {
-                        let pin = loop {
-                            match cmd_rx.recv().await {
-                                None => return,
-                                Some(SessionCommand::SubmitPin(pin)) => break Some(pin),
-                                Some(SessionCommand::Execute { .. }) => {}
-                                Some(SessionCommand::Ping { reply, .. }) => {
-                                    let _ = reply.send(Err(CoreError::NotConnected));
-                                }
-                                Some(SessionCommand::RenameServer { reply, .. }) => {
-                                    let _ = reply.send(Err(CoreError::NotConnected));
-                                }
-                                Some(SessionCommand::Profile { reply, .. }) => {
-                                    let _ = reply.send(Err(CoreError::NotConnected));
-                                }
-                            }
-                        };
-                        let Some(pin) = pin else { return };
-                        if !set_pairing(
-                            &ctx,
-                            generation,
-                            PairingPhase::AwaitingApproval,
-                            Some("Waiting for approval on the PC…".to_owned()),
-                        ) {
-                            return;
-                        }
-                        let pair_frame = RequestFrame {
-                            id: RequestId::new(),
-                            request: ClientRequest::Pair {
-                                client: client_info.clone(),
-                                pin,
-                            },
-                        };
-                        let pair_reply = match rpc_frame(
-                            &mut send,
-                            &mut recv,
-                            &pair_frame,
-                            PAIR_TIMEOUT,
-                        )
-                        .await
-                        {
-                            Ok(reply) => reply,
-                            Err(failure) => {
-                                set_pairing(
-                                    &ctx,
-                                    generation,
-                                    PairingPhase::Failed,
-                                    Some(failure.to_string()),
-                                );
-                                continue;
-                            }
-                        };
-                        match pair_reply.reply {
-                            ServerReply::PairAccepted {
-                                client_id: _,
-                                token,
-                            } => {
-                                if let Err(error) = ctx.store.save_pairing(
-                                    server_id,
-                                    route.txt.fingerprint,
-                                    Some(token.clone()),
-                                    Some(server.name.clone()),
-                                ) {
-                                    set_connection(
-                                        &ctx,
-                                        generation,
-                                        ConnectionPhase::Error,
-                                        Some(format!("Could not store pairing: {error}")),
-                                    );
-                                    return;
-                                }
-                                let hello = RequestFrame {
-                                    id: RequestId::new(),
-                                    request: ClientRequest::Hello {
-                                        protocol_version: PROTOCOL_VERSION,
-                                        client: client_info.clone(),
-                                        token: Some(token),
-                                    },
-                                };
-                                let reply = match rpc_frame(
-                                    &mut send,
-                                    &mut recv,
-                                    &hello,
-                                    RPC_TIMEOUT,
-                                )
-                                .await
-                                {
-                                    Ok(reply) => reply,
-                                    Err(failure) => {
-                                        set_pairing(
-                                            &ctx,
-                                            generation,
-                                            PairingPhase::Failed,
-                                            Some(failure.to_string()),
-                                        );
-                                        continue;
-                                    }
-                                };
-                                match reply.reply {
-                                    ServerReply::HelloAccepted {
-                                        session_id: _,
-                                        server: accepted_server,
-                                        catalog,
-                                        profiles,
-                                        applications,
-                                        system_actions,
-                                        user_accounts,
-                                    } => {
-                                        authenticated = Some((
-                                            accepted_server,
-                                            catalog,
-                                            profiles,
-                                            applications,
-                                            system_actions,
-                                            user_accounts,
-                                        ));
-                                        break;
-                                    }
-                                    ServerReply::AuthRequired { .. } => {
-                                        if let Err(error) = ctx.store.clear_token(server_id) {
-                                            warn!(%error, "failed to clear token after failed Hello");
-                                        }
-                                        set_pairing(
-                                            &ctx,
-                                            generation,
-                                            PairingPhase::Failed,
-                                            Some("The PC did not accept the new pairing token. Try again.".to_owned()),
-                                        );
-                                    }
-                                    ServerReply::Error { error } => {
-                                        set_pairing(
-                                            &ctx,
-                                            generation,
-                                            PairingPhase::Failed,
-                                            Some(format!("{}: {}", error.code, error.message)),
-                                        );
-                                    }
-                                    _ => {
-                                        set_pairing(
-                                            &ctx,
-                                            generation,
-                                            PairingPhase::Failed,
-                                            Some("Unexpected reply from the PC.".to_owned()),
-                                        );
-                                    }
-                                }
-                            }
-                            ServerReply::Error { error } => {
-                                let message = format!("{}: {}", error.code, error.message);
-                                set_pairing(
-                                    &ctx,
-                                    generation,
-                                    PairingPhase::Failed,
-                                    Some(message.clone()),
-                                );
-                                if matches!(
-                                    error.code,
-                                    ErrorCode::PairingDisabled | ErrorCode::UnsupportedProtocol
-                                ) {
-                                    set_connection(
-                                        &ctx,
-                                        generation,
-                                        ConnectionPhase::Error,
-                                        Some(message),
-                                    );
-                                    return;
-                                }
-                            }
-                            _ => {
-                                set_pairing(
-                                    &ctx,
-                                    generation,
-                                    PairingPhase::Failed,
-                                    Some("Unexpected reply to pairing request.".to_owned()),
-                                );
-                            }
-                        }
-                    }
-                    if authenticated.is_some() {
-                        break;
-                    }
-                }
-            }
-        }
-
-        let Some((
-            server_info,
-            catalog,
-            initial_profiles,
-            applications,
-            system_actions,
-            user_accounts,
-        )) = authenticated
-        else {
-            return;
-        };
-
-        if let Err(error) = validate_catalog(&catalog) {
-            set_connection(
-                &ctx,
-                generation,
+                &self.ctx,
+                self.generation,
                 ConnectionPhase::Error,
                 Some(format!(
                     "The PC sent an invalid action catalog: {}",
                     error.message
                 )),
             );
-            return;
+            return Err(SessionStep::Fatal);
         }
 
-        // --- Syncing: install catalog, accept event stream, read Snapshot ----
-        {
-            let mut shared = lock_shared(&ctx.shared);
-            if shared.generation != generation {
-                return;
+        if !self.begin_sync(&session) {
+            return Err(SessionStep::Stopped);
+        }
+        let (event_stream, snapshot) = self.accept_initial_state(&conn, attempt).await?;
+        if !self.apply_initial_snapshot(&snapshot) {
+            return Err(SessionStep::Stopped);
+        }
+        self.sync_shared_profiles(&mut send, &mut recv, &session, attempt)
+            .await?;
+        if !self.mark_connected(&session, &route) {
+            return Err(SessionStep::Stopped);
+        }
+        self.run_connected(&conn, send, recv, cmd_rx, event_stream, attempt)
+            .await
+    }
+
+    async fn verify_discovery(&self) {
+        if let Some(discovery) = &self.ctx.discovery {
+            let discovery = Arc::clone(discovery);
+            if !discovery.verify(self.server_id).await {
+                debug!(
+                    server_id = %self.server_id,
+                    "mDNS verification did not confirm server presence"
+                );
             }
-            shared.view.server_name = Some(server_info.name.to_string());
-            shared.view.phase = ConnectionPhase::Syncing;
-            shared.view.message = Some("Loading deck state…".to_owned());
-            shared.view.pairing = PairingPhase::Idle;
-            shared.view.pairing_message = None;
-            shared.view.attempt = 0;
-            shared.view.reconnect_in_ms = None;
-            shared.view.applications = applications;
-            shared.view.system_actions = system_actions;
-            shared.view.user_accounts = user_accounts;
-            shared.view.projection.reset();
-            shared.view.projection.set_catalog(catalog.clone());
         }
-        emit(&ctx, ClientEvent::CatalogChanged);
-        emit(&ctx, ClientEvent::PairingChanged);
-        emit(&ctx, ClientEvent::ConnectionChanged);
+    }
 
-        let event_stream = match timeout(EVENT_STREAM_TIMEOUT, accept_event_stream(&conn)).await {
-            Ok(Ok(stream)) => stream,
-            Ok(Err(error)) => {
-                warn!(%server_id, %error, "failed to accept event stream");
-                attempt = attempt.saturating_add(1);
-                set_connection(
-                    &ctx,
-                    generation,
+    /// Put the view into `Reconnecting` with the new attempt number and delay,
+    /// emitting `ConnectionChanged`. Returns `false` when superseded.
+    fn show_reconnect_attempt(&self, attempt: u32, delay: Duration, message: String) -> bool {
+        if !set_connection(
+            &self.ctx,
+            self.generation,
+            ConnectionPhase::Reconnecting,
+            Some(message),
+        ) {
+            return false;
+        }
+        let delay_ms = u64::try_from(delay.as_millis()).unwrap_or(u64::MAX);
+        update_view(&self.ctx, self.generation, |view| {
+            view.attempt = attempt;
+            view.reconnect_in_ms = Some(delay_ms);
+        });
+        emit(&self.ctx, ClientEvent::ConnectionChanged);
+        true
+    }
+
+    /// Advance the attempt counter and show a reconnecting notice for a
+    /// mid-handshake or sync failure; returns the backoff delay.
+    fn retry_delay(&self, attempt: &mut u32, message: &str) -> StepResult<Duration> {
+        *attempt = attempt.saturating_add(1);
+        let delay = backoff_delay(*attempt);
+        if !set_connection(
+            &self.ctx,
+            self.generation,
+            ConnectionPhase::Reconnecting,
+            Some(message.to_owned()),
+        ) {
+            return Err(SessionStep::Stopped);
+        }
+        Ok(delay)
+    }
+
+    /// Resolve discovery state for the server: wait for a route, verify the
+    /// pinned identity, and wait for at least one address.
+    async fn resolve_route(&self, attempt: &mut u32) -> StepResult<ServerRoute> {
+        let route = { lock_cache(&self.ctx.cache).route(self.server_id) };
+        let Some(route) = route else {
+            let delay = backoff_delay(*attempt);
+            *attempt = attempt.saturating_add(1);
+            if !self.show_reconnect_attempt(
+                *attempt,
+                delay,
+                "Waiting for the PC to appear on the local network…".to_owned(),
+            ) {
+                return Err(SessionStep::Stopped);
+            }
+            return Err(SessionStep::Reconnect(delay));
+        };
+
+        let server_name = route.txt.name.to_string();
+        update_view(&self.ctx, self.generation, |view| {
+            view.server_name = Some(server_name);
+        });
+
+        // Block auto-connect when the advertised identity no longer matches a
+        // stored pin. The user must explicitly forget the server first.
+        if let Some(pairing) = self.ctx.store.pairing(self.server_id)
+            && identity_changed(Some(&pairing.fingerprint), &route.txt.fingerprint)
+        {
+            let _ = set_pairing(&self.ctx, self.generation, PairingPhase::Idle, None);
+            set_connection(
+                &self.ctx,
+                self.generation,
+                ConnectionPhase::Error,
+                Some(IDENTITY_CHANGED_MESSAGE.to_owned()),
+            );
+            return Err(SessionStep::Fatal);
+        }
+
+        if route.addresses.is_empty() {
+            let delay = backoff_delay(*attempt);
+            *attempt = attempt.saturating_add(1);
+            if !self.show_reconnect_attempt(
+                *attempt,
+                delay,
+                "No address for the PC yet; retrying discovery…".to_owned(),
+            ) {
+                return Err(SessionStep::Stopped);
+            }
+            self.verify_discovery().await;
+            return Err(SessionStep::Reconnect(delay));
+        }
+        Ok(route)
+    }
+
+    /// Try every resolved address; on failure show reconnecting and back off.
+    async fn connect_peer(
+        &self,
+        route: &ServerRoute,
+        attempt: &mut u32,
+    ) -> StepResult<Connection> {
+        let server_name = route.txt.name.to_string();
+        set_connection(
+            &self.ctx,
+            self.generation,
+            ConnectionPhase::Connecting,
+            Some(format!("Connecting to {server_name}…")),
+        );
+        update_view(&self.ctx, self.generation, |view| {
+            view.attempt = *attempt;
+            view.reconnect_in_ms = None;
+        });
+        emit(&self.ctx, ClientEvent::ConnectionChanged);
+
+        let mut last_error = String::new();
+        for address in &route.addresses {
+            let socket = SocketAddr::new(*address, route.port);
+            match self
+                .ctx
+                .endpoint
+                .connect(socket, self.server_id, route.txt.fingerprint)
+                .await
+            {
+                Ok(conn) => return Ok(conn),
+                Err(error) => {
+                    last_error = error.to_string();
+                    debug!(server_id = %self.server_id, %socket, %error, "QUIC connect attempt failed");
+                }
+            }
+        }
+
+        self.verify_discovery().await;
+        let delay = backoff_delay(*attempt);
+        *attempt = attempt.saturating_add(1);
+        if !self.show_reconnect_attempt(
+            *attempt,
+            delay,
+            format!("Could not reach {server_name}; retrying…"),
+        ) {
+            return Err(SessionStep::Stopped);
+        }
+        debug!(server_id = %self.server_id, %last_error, "all connect attempts failed");
+        Err(SessionStep::Reconnect(delay))
+    }
+
+    /// Move through `Authenticating` and open the control stream.
+    async fn open_control(
+        &self,
+        conn: &Connection,
+        route: &ServerRoute,
+        attempt: &mut u32,
+    ) -> StepResult<(SendStream, RecvStream)> {
+        let server_name = route.txt.name.to_string();
+        set_connection(
+            &self.ctx,
+            self.generation,
+            ConnectionPhase::Authenticating,
+            Some(format!("Authenticating with {server_name}…")),
+        );
+        match open_control_stream(conn).await {
+            Ok(streams) => Ok(streams),
+            Err(error) => {
+                warn!(server_id = %self.server_id, %error, "failed to open control stream");
+                let delay = backoff_delay(*attempt);
+                *attempt = attempt.saturating_add(1);
+                if !set_connection(
+                    &self.ctx,
+                    self.generation,
                     ConnectionPhase::Reconnecting,
                     Some("Connection was interrupted; retrying…".to_owned()),
+                ) {
+                    return Err(SessionStep::Stopped);
+                }
+                Err(SessionStep::Reconnect(delay))
+            }
+        }
+    }
+
+    /// Run the Hello/pairing handshake until authenticated or ended.
+    async fn authenticate(
+        &self,
+        send: &mut SendStream,
+        recv: &mut RecvStream,
+        cmd_rx: &mut mpsc::Receiver<SessionCommand>,
+        route: &ServerRoute,
+    ) -> StepResult<AuthenticatedSession> {
+        match self.perform_hello(send, recv).await {
+            HelloOutcome::Accepted(session) => Ok(session),
+            HelloOutcome::Fatal(message) => {
+                set_connection(
+                    &self.ctx,
+                    self.generation,
+                    ConnectionPhase::Error,
+                    Some(message),
                 );
-                tokio::time::sleep(backoff_delay(attempt)).await;
-                continue 'session;
+                Err(SessionStep::Fatal)
+            }
+            HelloOutcome::PairingRequired { server, pairing } => {
+                self.run_pairing(send, recv, cmd_rx, route, &server, pairing)
+                    .await
+            }
+        }
+    }
+
+    /// Send `Hello`; a rejected stored token is cleared and retried once.
+    async fn perform_hello(
+        &self,
+        send: &mut SendStream,
+        recv: &mut RecvStream,
+    ) -> HelloOutcome {
+        loop {
+            let token = self
+                .ctx
+                .store
+                .pairing(self.server_id)
+                .and_then(|pairing| pairing.token);
+            let hello = hello_frame(&self.client_info, token.clone());
+            let reply = match rpc_frame(send, recv, &hello, RPC_TIMEOUT).await {
+                Ok(reply) => reply,
+                Err(failure) => return HelloOutcome::Fatal(failure.to_string()),
+            };
+            match classify_hello_reply(reply.reply) {
+                HelloReply::Accepted(session) => return HelloOutcome::Accepted(*session),
+                HelloReply::AuthRequired { server, pairing } => {
+                    if token.is_some()
+                        && let Err(error) = self.ctx.store.clear_token(self.server_id)
+                    {
+                        warn!(%error, "failed to clear rejected token");
+                    }
+                    return HelloOutcome::PairingRequired { server, pairing };
+                }
+                HelloReply::Error(error) => {
+                    if error.code == ErrorCode::Unauthorized && token.is_some() {
+                        if let Err(clear_error) = self.ctx.store.clear_token(self.server_id) {
+                            warn!(%clear_error, "failed to clear rejected token");
+                        }
+                        continue;
+                    }
+                    return HelloOutcome::Fatal(format!("{}: {}", error.code, error.message));
+                }
+                HelloReply::Unexpected => {
+                    return HelloOutcome::Fatal("unexpected reply to Hello".to_owned());
+                }
+            }
+        }
+    }
+
+    /// Drive the PIN pairing retry loop until a token is accepted.
+    async fn run_pairing(
+        &self,
+        send: &mut SendStream,
+        recv: &mut RecvStream,
+        cmd_rx: &mut mpsc::Receiver<SessionCommand>,
+        route: &ServerRoute,
+        server: &ServerInfo,
+        pairing: PairingMode,
+    ) -> StepResult<AuthenticatedSession> {
+        let server_name = server.name.to_string();
+        let guidance = if pairing == PairingMode::Disabled {
+            "This PC does not require a PIN, but requested authentication.".to_owned()
+        } else {
+            format!("Enter the 6-digit PIN shown on {server_name}.")
+        };
+        update_view(&self.ctx, self.generation, |view| {
+            view.server_name = Some(server_name);
+            view.phase = ConnectionPhase::Pairing;
+            view.message = Some("Pairing required".to_owned());
+        });
+        if !set_pairing(
+            &self.ctx,
+            self.generation,
+            PairingPhase::PinRequired,
+            Some(guidance),
+        ) {
+            return Err(SessionStep::Stopped);
+        }
+        emit(&self.ctx, ClientEvent::ConnectionChanged);
+
+        loop {
+            let pin = self.wait_for_submitted_pin(cmd_rx).await?;
+            if !set_pairing(
+                &self.ctx,
+                self.generation,
+                PairingPhase::AwaitingApproval,
+                Some("Waiting for approval on the PC…".to_owned()),
+            ) {
+                return Err(SessionStep::Stopped);
+            }
+            match self.pair_attempt(send, recv, route, server, pin).await? {
+                PairAttempt::Authenticated(session) => return Ok(*session),
+                PairAttempt::Retry => {}
+            }
+        }
+    }
+
+    /// Wait for the user's PIN while rejecting other commands.
+    async fn wait_for_submitted_pin(
+        &self,
+        cmd_rx: &mut mpsc::Receiver<SessionCommand>,
+    ) -> StepResult<PairingPin> {
+        loop {
+            match cmd_rx.recv().await {
+                None => return Err(SessionStep::Stopped),
+                Some(SessionCommand::SubmitPin(pin)) => return Ok(pin),
+                Some(SessionCommand::Execute { .. }) => {}
+                Some(SessionCommand::Ping { reply, .. }) => {
+                    let _ = reply.send(Err(CoreError::NotConnected));
+                }
+                Some(SessionCommand::RenameServer { reply, .. }) => {
+                    let _ = reply.send(Err(CoreError::NotConnected));
+                }
+                Some(SessionCommand::Profile { reply, .. }) => {
+                    let _ = reply.send(Err(CoreError::NotConnected));
+                }
+            }
+        }
+    }
+
+    async fn pair_attempt(
+        &self,
+        send: &mut SendStream,
+        recv: &mut RecvStream,
+        route: &ServerRoute,
+        server: &ServerInfo,
+        pin: PairingPin,
+    ) -> StepResult<PairAttempt> {
+        let pair_frame = RequestFrame {
+            id: RequestId::new(),
+            request: ClientRequest::Pair {
+                client: self.client_info.clone(),
+                pin,
+            },
+        };
+        let pair_reply = match rpc_frame(send, recv, &pair_frame, PAIR_TIMEOUT).await {
+            Ok(reply) => reply,
+            Err(failure) => {
+                self.fail_pairing(failure.to_string());
+                return Ok(PairAttempt::Retry);
+            }
+        };
+        match pair_reply.reply {
+            ServerReply::PairAccepted {
+                client_id: _,
+                token,
+            } => {
+                self.finish_pairing(send, recv, route, server, token)
+                    .await
+            }
+            ServerReply::Error { error } => {
+                let message = format!("{}: {}", error.code, error.message);
+                self.fail_pairing(message.clone());
+                if matches!(
+                    error.code,
+                    ErrorCode::PairingDisabled | ErrorCode::UnsupportedProtocol
+                ) {
+                    set_connection(
+                        &self.ctx,
+                        self.generation,
+                        ConnectionPhase::Error,
+                        Some(message),
+                    );
+                    return Err(SessionStep::Fatal);
+                }
+                Ok(PairAttempt::Retry)
+            }
+            _ => {
+                self.fail_pairing("Unexpected reply to pairing request.".to_owned());
+                Ok(PairAttempt::Retry)
+            }
+        }
+    }
+
+    /// Store the issued token and complete authentication with a fresh Hello.
+    async fn finish_pairing(
+        &self,
+        send: &mut SendStream,
+        recv: &mut RecvStream,
+        route: &ServerRoute,
+        server: &ServerInfo,
+        token: ClientToken,
+    ) -> StepResult<PairAttempt> {
+        if let Err(error) = self.ctx.store.save_pairing(
+            self.server_id,
+            route.txt.fingerprint,
+            Some(token.clone()),
+            Some(server.name.clone()),
+        ) {
+            set_connection(
+                &self.ctx,
+                self.generation,
+                ConnectionPhase::Error,
+                Some(format!("Could not store pairing: {error}")),
+            );
+            return Err(SessionStep::Fatal);
+        }
+        let hello = hello_frame(&self.client_info, Some(token));
+        let reply = match rpc_frame(send, recv, &hello, RPC_TIMEOUT).await {
+            Ok(reply) => reply,
+            Err(failure) => {
+                self.fail_pairing(failure.to_string());
+                return Ok(PairAttempt::Retry);
+            }
+        };
+        match classify_hello_reply(reply.reply) {
+            HelloReply::Accepted(session) => Ok(PairAttempt::Authenticated(session)),
+            HelloReply::AuthRequired { .. } => {
+                if let Err(error) = self.ctx.store.clear_token(self.server_id) {
+                    warn!(%error, "failed to clear token after failed Hello");
+                }
+                self.fail_pairing(
+                    "The PC did not accept the new pairing token. Try again.".to_owned(),
+                );
+                Ok(PairAttempt::Retry)
+            }
+            HelloReply::Error(error) => {
+                self.fail_pairing(format!("{}: {}", error.code, error.message));
+                Ok(PairAttempt::Retry)
+            }
+            HelloReply::Unexpected => {
+                self.fail_pairing("Unexpected reply from the PC.".to_owned());
+                Ok(PairAttempt::Retry)
+            }
+        }
+    }
+
+    fn fail_pairing(&self, message: String) {
+        set_pairing(
+            &self.ctx,
+            self.generation,
+            PairingPhase::Failed,
+            Some(message),
+        );
+    }
+
+    /// Switch the view to `Syncing` with the accepted catalog and capabilities.
+    fn begin_sync(&self, session: &AuthenticatedSession) -> bool {
+        let mut shared = lock_shared(&self.ctx.shared);
+        if shared.generation != self.generation {
+            return false;
+        }
+        shared.view.server_name = Some(session.server.name.to_string());
+        shared.view.phase = ConnectionPhase::Syncing;
+        shared.view.message = Some("Loading deck state…".to_owned());
+        shared.view.pairing = PairingPhase::Idle;
+        shared.view.pairing_message = None;
+        shared.view.attempt = 0;
+        shared.view.reconnect_in_ms = None;
+        shared.view.applications.clone_from(&session.applications);
+        shared.view.system_actions.clone_from(&session.system_actions);
+        shared.view.user_accounts.clone_from(&session.user_accounts);
+        shared.view.projection.reset();
+        shared.view.projection.set_catalog(session.catalog.clone());
+        drop(shared);
+        emit(&self.ctx, ClientEvent::CatalogChanged);
+        emit(&self.ctx, ClientEvent::PairingChanged);
+        emit(&self.ctx, ClientEvent::ConnectionChanged);
+        true
+    }
+
+    /// Accept the event stream and read its first `Snapshot` message.
+    async fn accept_initial_state(
+        &self,
+        conn: &Connection,
+        attempt: &mut u32,
+    ) -> StepResult<(RecvStream, StateSnapshot)> {
+        let event_stream = match timeout(EVENT_STREAM_TIMEOUT, accept_event_stream(conn)).await {
+            Ok(Ok(stream)) => stream,
+            Ok(Err(error)) => {
+                warn!(server_id = %self.server_id, %error, "failed to accept event stream");
+                let delay = self.retry_delay(attempt, "Connection was interrupted; retrying…")?;
+                return Err(SessionStep::Reconnect(delay));
             }
             Err(_) => {
-                attempt = attempt.saturating_add(1);
-                set_connection(
-                    &ctx,
-                    generation,
-                    ConnectionPhase::Reconnecting,
-                    Some("Timed out waiting for the state stream; retrying…".to_owned()),
-                );
-                tokio::time::sleep(backoff_delay(attempt)).await;
-                continue 'session;
+                let delay = self.retry_delay(
+                    attempt,
+                    "Timed out waiting for the state stream; retrying…",
+                )?;
+                return Err(SessionStep::Reconnect(delay));
             }
         };
         let mut event_stream = event_stream;
@@ -1481,513 +1635,554 @@ async fn run_session(
         {
             Ok(Ok(Some(event))) => event,
             Ok(Ok(None)) => {
-                attempt = attempt.saturating_add(1);
-                set_connection(
-                    &ctx,
-                    generation,
-                    ConnectionPhase::Reconnecting,
-                    Some("The PC closed the state stream; retrying…".to_owned()),
-                );
-                tokio::time::sleep(backoff_delay(attempt)).await;
-                continue 'session;
+                let delay = self.retry_delay(attempt, "The PC closed the state stream; retrying…")?;
+                return Err(SessionStep::Reconnect(delay));
             }
             Ok(Err(error)) => {
-                warn!(%server_id, %error, "failed to read initial snapshot");
-                attempt = attempt.saturating_add(1);
-                set_connection(
-                    &ctx,
-                    generation,
-                    ConnectionPhase::Reconnecting,
-                    Some("Could not read the deck snapshot; retrying…".to_owned()),
-                );
-                tokio::time::sleep(backoff_delay(attempt)).await;
-                continue 'session;
+                warn!(server_id = %self.server_id, %error, "failed to read initial snapshot");
+                let delay = self.retry_delay(attempt, "Could not read the deck snapshot; retrying…")?;
+                return Err(SessionStep::Reconnect(delay));
             }
             Err(_) => {
-                attempt = attempt.saturating_add(1);
-                set_connection(
-                    &ctx,
-                    generation,
-                    ConnectionPhase::Reconnecting,
-                    Some("Timed out waiting for the deck snapshot; retrying…".to_owned()),
-                );
-                tokio::time::sleep(backoff_delay(attempt)).await;
-                continue 'session;
+                let delay = self.retry_delay(
+                    attempt,
+                    "Timed out waiting for the deck snapshot; retrying…",
+                )?;
+                return Err(SessionStep::Reconnect(delay));
             }
         };
         let ServerEvent::Snapshot { snapshot } = first_event else {
-            warn!(%server_id, "first event stream message was not a snapshot");
-            attempt = attempt.saturating_add(1);
-            set_connection(
-                &ctx,
-                generation,
-                ConnectionPhase::Reconnecting,
-                Some("The PC sent an unexpected state message; retrying…".to_owned()),
-            );
-            tokio::time::sleep(backoff_delay(attempt)).await;
-            continue 'session;
+            warn!(server_id = %self.server_id, "first event stream message was not a snapshot");
+            let delay = self.retry_delay(
+                attempt,
+                "The PC sent an unexpected state message; retrying…",
+            )?;
+            return Err(SessionStep::Reconnect(delay));
         };
+        Ok((event_stream, snapshot))
+    }
 
-        {
-            let mut shared = lock_shared(&ctx.shared);
-            if shared.generation != generation {
-                return;
-            }
-            shared
-                .view
-                .projection
-                .apply_snapshot_at(&snapshot, now_ms());
-            shared.view.message = Some("Syncing shared profilesâ€¦".to_owned());
+    fn apply_initial_snapshot(&self, snapshot: &StateSnapshot) -> bool {
+        let mut shared = lock_shared(&self.ctx.shared);
+        if shared.generation != self.generation {
+            return false;
         }
+        shared
+            .view
+            .projection
+            .apply_snapshot_at(snapshot, now_ms());
+        shared.view.message = Some("Syncing shared profiles…".to_owned());
+        true
+    }
 
-        // --- Shared profiles: adopt server state or seed an empty server -----
-        //
-        // The server owns profiles. If it has none yet, this client publishes
-        // its local set as the one-time seed (preserving edits made before
-        // sync existed). Otherwise the server's set replaces the local cache.
-        let synced_profiles = if initial_profiles.is_initialized() {
-            initial_profiles.clone()
+    /// Adopt the server's shared profile state, seeding it from local profiles
+    /// when the server has none yet.
+    async fn sync_shared_profiles(
+        &self,
+        send: &mut SendStream,
+        recv: &mut RecvStream,
+        session: &AuthenticatedSession,
+        attempt: &mut u32,
+    ) -> StepResult<()> {
+        let synced_profiles = if session.profiles.is_initialized() {
+            session.profiles.clone()
         } else {
-            let (local_profiles, local_active, local_custom_actions) = {
-                let profiles = lock_profiles(&ctx.profiles);
-                let list = profiles.profiles().to_vec();
-                let active = local_active_profile(&ctx, server_id, &list);
-                (list, active, profiles.custom_actions().to_vec())
-            };
-            if local_profiles.is_empty() {
-                ProfilesState::default()
-            } else {
-                let frame = RequestFrame {
-                    id: RequestId::new(),
-                    request: ClientRequest::ProfilesBootstrap {
-                        profiles: local_profiles,
-                        active_profile_id: local_active,
-                        custom_actions: local_custom_actions,
-                    },
-                };
-                let reply = match rpc_frame(&mut send, &mut recv, &frame, RPC_TIMEOUT).await {
-                    Ok(reply) => reply,
-                    Err(failure) => {
-                        warn!(%server_id, %failure, "shared profile bootstrap failed");
-                        attempt = attempt.saturating_add(1);
-                        set_connection(
-                            &ctx,
-                            generation,
-                            ConnectionPhase::Reconnecting,
-                            Some("Could not sync shared profiles; retryingâ€¦".to_owned()),
-                        );
-                        tokio::time::sleep(backoff_delay(attempt)).await;
-                        continue 'session;
-                    }
-                };
-                match reply.reply {
-                    ServerReply::ProfilesAccepted { state, .. } => state,
-                    ServerReply::Error { error } => {
-                        warn!(
-                            %server_id,
-                            code = %error.code,
-                            message = %error.message,
-                            "shared profile bootstrap rejected"
-                        );
-                        attempt = attempt.saturating_add(1);
-                        set_connection(
-                            &ctx,
-                            generation,
-                            ConnectionPhase::Reconnecting,
-                            Some(format!("Could not sync shared profiles: {}", error.message)),
-                        );
-                        tokio::time::sleep(backoff_delay(attempt)).await;
-                        continue 'session;
-                    }
-                    _ => {
-                        warn!(%server_id, "unexpected reply to shared profile bootstrap");
-                        attempt = attempt.saturating_add(1);
-                        set_connection(
-                            &ctx,
-                            generation,
-                            ConnectionPhase::Reconnecting,
-                            Some(
-                                "Unexpected reply while syncing shared profiles; retryingâ€¦"
-                                    .to_owned(),
-                            ),
-                        );
-                        tokio::time::sleep(backoff_delay(attempt)).await;
-                        continue 'session;
-                    }
-                }
-            }
+            self.seed_or_wait_profiles(send, recv, attempt).await?
         };
         if synced_profiles.profiles.is_empty() {
-            warn!(%server_id, "shared profile synchronization produced no profiles");
-            attempt = attempt.saturating_add(1);
-            set_connection(
-                &ctx,
-                generation,
-                ConnectionPhase::Reconnecting,
-                Some("No shared profiles available; retryingâ€¦".to_owned()),
-            );
-            tokio::time::sleep(backoff_delay(attempt)).await;
-            continue 'session;
+            warn!(server_id = %self.server_id, "shared profile synchronization produced no profiles");
+            let delay = self.retry_delay(attempt, "No shared profiles available; retrying…")?;
+            return Err(SessionStep::Reconnect(delay));
         }
-        if let Err(error) = apply_profiles_state(&ctx, server_id, &synced_profiles) {
+        if let Err(error) = apply_profiles_state(&self.ctx, self.server_id, &synced_profiles) {
             set_connection(
-                &ctx,
-                generation,
+                &self.ctx,
+                self.generation,
                 ConnectionPhase::Error,
                 Some(format!("Could not store synced profiles: {error}")),
             );
-            return;
+            return Err(SessionStep::Fatal);
         }
+        Ok(())
+    }
 
+    async fn seed_or_wait_profiles(
+        &self,
+        send: &mut SendStream,
+        recv: &mut RecvStream,
+        attempt: &mut u32,
+    ) -> StepResult<ProfilesState> {
+        let (local_profiles, local_active, local_custom_actions) = {
+            let profiles = lock_profiles(&self.ctx.profiles);
+            let list = profiles.profiles().to_vec();
+            let active = local_active_profile(&self.ctx, self.server_id, &list);
+            (list, active, profiles.custom_actions().to_vec())
+        };
+        if local_profiles.is_empty() {
+            return Ok(ProfilesState::default());
+        }
+        let frame = RequestFrame {
+            id: RequestId::new(),
+            request: ClientRequest::ProfilesBootstrap {
+                profiles: local_profiles,
+                active_profile_id: local_active,
+                custom_actions: local_custom_actions,
+            },
+        };
+        let reply = match rpc_frame(send, recv, &frame, RPC_TIMEOUT).await {
+            Ok(reply) => reply,
+            Err(failure) => {
+                warn!(server_id = %self.server_id, %failure, "shared profile bootstrap failed");
+                let delay = self.retry_delay(attempt, "Could not sync shared profiles; retrying…")?;
+                return Err(SessionStep::Reconnect(delay));
+            }
+        };
+        match reply.reply {
+            ServerReply::ProfilesAccepted { state, .. } => Ok(state),
+            ServerReply::Error { error } => {
+                warn!(
+                    server_id = %self.server_id,
+                    code = %error.code,
+                    message = %error.message,
+                    "shared profile bootstrap rejected"
+                );
+                let delay = self.retry_delay(
+                    attempt,
+                    &format!("Could not sync shared profiles: {}", error.message),
+                )?;
+                Err(SessionStep::Reconnect(delay))
+            }
+            _ => {
+                warn!(server_id = %self.server_id, "unexpected reply to shared profile bootstrap");
+                let delay = self.retry_delay(
+                    attempt,
+                    "Unexpected reply while syncing shared profiles; retrying…",
+                )?;
+                Err(SessionStep::Reconnect(delay))
+            }
+        }
+    }
+
+    /// Move the view to `Connected` and persist connection metadata.
+    fn mark_connected(&self, session: &AuthenticatedSession, route: &ServerRoute) -> bool {
         {
-            let mut shared = lock_shared(&ctx.shared);
-            if shared.generation != generation {
-                return;
+            let mut shared = lock_shared(&self.ctx.shared);
+            if shared.generation != self.generation {
+                return false;
             }
             shared.view.phase = ConnectionPhase::Connected;
             shared.view.message = None;
             shared.view.attempt = 0;
             shared.view.reconnect_in_ms = None;
         }
-        let _ = ctx.store.mark_connected(server_id);
-        let _ = ctx.store.save_pairing(
-            server_id,
+        if let Err(error) = self.ctx.store.mark_connected(self.server_id) {
+            warn!(server_id = %self.server_id, %error, "could not mark server connected in store");
+        }
+        if let Err(error) = self.ctx.store.save_pairing(
+            self.server_id,
             route.txt.fingerprint,
             None,
-            Some(server_info.name.clone()),
-        );
-        emit(&ctx, ClientEvent::StateChanged);
-        emit(&ctx, ClientEvent::ConnectionChanged);
-        emit_profiles_events(&ctx);
+            Some(session.server.name.clone()),
+        ) {
+            warn!(server_id = %self.server_id, %error, "could not persist server pairing after connect");
+        }
+        emit(&self.ctx, ClientEvent::StateChanged);
+        emit(&self.ctx, ClientEvent::ConnectionChanged);
+        emit_profiles_events(&self.ctx);
+        true
+    }
 
-        // --- Connected loops ------------------------------------------------
+    /// Serve commands and server events while the session is connected.
+    async fn run_connected(
+        &self,
+        conn: &Connection,
+        mut send: SendStream,
+        mut recv: RecvStream,
+        cmd_rx: &mut mpsc::Receiver<SessionCommand>,
+        event_stream: RecvStream,
+        attempt: &mut u32,
+    ) -> StepResult<SessionStep> {
         let (event_tx_internal, mut event_rx) =
             mpsc::channel::<ServerEvent>(EVENT_CHANNEL_CAPACITY);
         let reader = tokio::spawn(async move {
-            loop {
-                match read_frame::<ServerEvent>(&mut event_stream).await {
-                    Ok(Some(event)) => {
-                        if event_tx_internal.send(event).await.is_err() {
-                            break;
-                        }
-                    }
-                    Ok(None) | Err(_) => break,
+            let mut event_stream = event_stream;
+            while let Ok(Some(event)) = read_frame::<ServerEvent>(&mut event_stream).await {
+                if event_tx_internal.send(event).await.is_err() {
+                    break;
                 }
             }
         });
 
         let mut ticker = tokio::time::interval(Duration::from_millis(250));
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-        let mut connection_lost = false;
 
         loop {
             tokio::select! {
                 _ = ticker.tick() => {
                     let changed = {
-                        let mut shared = lock_shared(&ctx.shared);
-                        if shared.generation != generation {
+                        let mut shared = lock_shared(&self.ctx.shared);
+                        if shared.generation != self.generation {
                             reader.abort();
-                            return;
+                            return Err(SessionStep::Stopped);
                         }
                         shared.view.projection.tick(now_ms())
                     };
                     if changed {
-                        emit(&ctx, ClientEvent::StateChanged);
+                        emit(&self.ctx, ClientEvent::StateChanged);
                     }
                 }
                 command = cmd_rx.recv() => {
                     let Some(command) = command else {
                         reader.abort();
-                        return;
+                        return Err(SessionStep::Stopped);
                     };
-                    match command {
-                        SessionCommand::SubmitPin(_) => {
-                            // Pairing finished; ignore late PIN submissions.
+                    match self.handle_command(command, &mut send, &mut recv).await {
+                        LoopControl::Continue => {}
+                        LoopControl::Stopped => {
+                            reader.abort();
+                            return Err(SessionStep::Stopped);
                         }
-                        SessionCommand::Execute { request_id, action_id } => {
-                            let frame = RequestFrame {
-                                id: request_id,
-                                request: ClientRequest::Execute { action_id: action_id.clone() },
-                            };
-                            match rpc_frame(&mut send, &mut recv, &frame, RPC_TIMEOUT).await {
-                                Ok(reply) => match reply.reply {
-                                    ServerReply::ExecuteAccepted { action_id: accepted, .. } => {
-                                        let mut shared = lock_shared(&ctx.shared);
-                                        if shared.generation != generation {
-                                            reader.abort();
-                                            return;
-                                        }
-                                        let _ = shared.view.projection.register_execute_accepted(request_id, accepted);
-                                    }
-                                    ServerReply::Error { error } => {
-                                        let feedback = {
-                                            let mut shared = lock_shared(&ctx.shared);
-                                            if shared.generation != generation {
-                                                reader.abort();
-                                                return;
-                                            }
-                                            shared.view.projection.fail_execute(
-                                                request_id,
-                                                action_id.clone(),
-                                                format!("{}: {}", error.code, error.message),
-                                                now_ms(),
-                                            )
-                                        };
-                                        emit(&ctx, ClientEvent::ActionFeedback(feedback));
-                                        emit(&ctx, ClientEvent::StateChanged);
-                                    }
-                                    _ => {
-                                        let feedback = {
-                                            let mut shared = lock_shared(&ctx.shared);
-                                            if shared.generation != generation {
-                                                reader.abort();
-                                                return;
-                                            }
-                                            shared.view.projection.fail_execute(
-                                                request_id,
-                                                action_id.clone(),
-                                                "Unexpected reply from the PC".to_owned(),
-                                                now_ms(),
-                                            )
-                                        };
-                                        emit(&ctx, ClientEvent::ActionFeedback(feedback));
-                                        emit(&ctx, ClientEvent::StateChanged);
-                                    }
-                                },
-                                Err(failure) => {
-                                    let message = failure.to_string();
-                                    let feedback = {
-                                        let mut shared = lock_shared(&ctx.shared);
-                                        if shared.generation != generation {
-                                            reader.abort();
-                                            return;
-                                        }
-                                        shared.view.projection.fail_execute(
-                                            request_id,
-                                            action_id.clone(),
-                                            message,
-                                            now_ms(),
-                                        )
-                                    };
-                                    emit(&ctx, ClientEvent::ActionFeedback(feedback));
-                                    emit(&ctx, ClientEvent::StateChanged);
-                                    if matches!(failure, RpcFailure::Transport(_) | RpcFailure::Closed) {
-                                        connection_lost = true;
-                                        break;
-                                    }
-                                }
-                            }
-                        }
-                        SessionCommand::Profile { request, reply } => {
-                            let frame = profile_request_frame(request);
-                            match rpc_frame(&mut send, &mut recv, &frame, RPC_TIMEOUT).await {
-                                Ok(reply_frame) => match reply_frame.reply {
-                                    ServerReply::ProfilesAccepted {
-                                        state,
-                                        added,
-                                        replaced,
-                                    } => {
-                                        if let Err(error) =
-                                            apply_profiles_state(&ctx, server_id, &state)
-                                        {
-                                            let _ = reply.send(Err(CoreError::Internal(
-                                                format!("could not store shared profiles: {error}"),
-                                            )));
-                                        } else {
-                                            emit_profiles_events(&ctx);
-                                            let _ = reply.send(Ok(ProfileRpcResult {
-                                                state,
-                                                added,
-                                                replaced,
-                                            }));
-                                        }
-                                    }
-                                    ServerReply::Error { error } => {
-                                        let _ = reply.send(Err(profile_rpc_error(error)));
-                                    }
-                                    _ => {
-                                        let _ = reply.send(Err(CoreError::Internal(
-                                            "unexpected reply to profile request".to_owned(),
-                                        )));
-                                    }
-                                },
-                                Err(failure) => {
-                                    let message = failure.to_string();
-                                    let _ = reply.send(Err(CoreError::Internal(message)));
-                                    if matches!(
-                                        failure,
-                                        RpcFailure::Transport(_) | RpcFailure::Closed
-                                    ) {
-                                        connection_lost = true;
-                                        break;
-                                    }
-                                }
-                            }
-                        }
-                        SessionCommand::RenameServer { name, reply } => {
-                            let frame = RequestFrame {
-                                id: RequestId::new(),
-                                request: ClientRequest::RenameServer { name },
-                            };
-                            match rpc_frame(&mut send, &mut recv, &frame, RPC_TIMEOUT).await {
-                                Ok(reply_frame) => match reply_frame.reply {
-                                    ServerReply::ServerRenamed { server } => {
-                                        if apply_server_renamed(&ctx, generation, server_id, &server) {
-                                            let _ = reply.send(Ok(server));
-                                        } else {
-                                            let _ = reply.send(Err(CoreError::NotConnected));
-                                        }
-                                    }
-                                    ServerReply::Error { error } => {
-                                        let _ = reply.send(Err(CoreError::Rejected(format!(
-                                            "{}: {}",
-                                            error.code, error.message
-                                        ))));
-                                    }
-                                    _ => {
-                                        let _ = reply.send(Err(CoreError::Internal(
-                                            "unexpected reply to rename request".to_owned(),
-                                        )));
-                                    }
-                                },
-                                Err(failure) => {
-                                    let message = failure.to_string();
-                                    let _ = reply.send(Err(CoreError::Internal(message)));
-                                    if matches!(
-                                        failure,
-                                        RpcFailure::Transport(_) | RpcFailure::Closed
-                                    ) {
-                                        connection_lost = true;
-                                        break;
-                                    }
-                                }
-                            }
-                        }
-                        SessionCommand::Ping { nonce, reply } => {
-                            let started = Instant::now();
-                            let frame = RequestFrame {
-                                id: RequestId::new(),
-                                request: ClientRequest::Ping { nonce },
-                            };
-                            match rpc_frame(&mut send, &mut recv, &frame, RPC_TIMEOUT).await {
-                                Ok(reply_frame) => match reply_frame.reply {
-                                    ServerReply::Pong { nonce: echoed, .. } if echoed == nonce => {
-                                        let rtt = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
-                                        {
-                                            let mut shared = lock_shared(&ctx.shared);
-                                            if shared.generation == generation {
-                                                shared.view.rtt_ms = Some(rtt);
-                                            }
-                                        }
-                                        emit(&ctx, ClientEvent::PingResult { rtt_ms: rtt });
-                                        emit(&ctx, ClientEvent::ConnectionChanged);
-                                        let _ = reply.send(Ok(rtt));
-                                    }
-                                    _ => {
-                                        let _ = reply.send(Err(CoreError::Internal("unexpected Pong reply".to_owned())));
-                                    }
-                                },
-                                Err(failure) => {
-                                    let _ = reply.send(Err(CoreError::Internal(failure.to_string())));
-                                }
-                            }
-                        }
+                        LoopControl::ConnectionLost => break,
                     }
                 }
                 event = event_rx.recv() => {
                     let Some(event) = event else {
-                        connection_lost = true;
                         break;
                     };
-                    let effect = match event {
-                        ServerEvent::ServerRenamed { server } => {
-                            if !apply_server_renamed(&ctx, generation, server_id, &server) {
-                                reader.abort();
-                                return;
-                            }
-                            continue;
+                    match self.handle_server_event(event) {
+                        LoopControl::Continue => {}
+                        LoopControl::Stopped => {
+                            reader.abort();
+                            return Err(SessionStep::Stopped);
                         }
-                        other => {
-                            let mut shared = lock_shared(&ctx.shared);
-                            if shared.generation != generation {
-                                reader.abort();
-                                return;
-                            }
-                            shared.view.projection.apply_server_event(other, now_ms())
-                        }
-                    };
-                    match effect {
-                        ProjectionEffect::Snapshot | ProjectionEffect::StateChanged(_) => {
-                            emit(&ctx, ClientEvent::StateChanged);
-                        }
-                        ProjectionEffect::IgnoredStale => {}
-                        ProjectionEffect::Feedback(feedback) => {
-                            emit(&ctx, ClientEvent::ActionFeedback(feedback));
-                            emit(&ctx, ClientEvent::StateChanged);
-                        }
-                        ProjectionEffect::ProfilesChanged(state) => {
-                            if let Err(error) = apply_profiles_state(&ctx, server_id, &state) {
-                                warn!(
-                                    %server_id,
-                                    %error,
-                                    "could not store shared profiles from event"
-                                );
-                            } else {
-                                emit_profiles_events(&ctx);
-                            }
-                        }
-                        ProjectionEffect::CatalogChanged => {
-                            emit(&ctx, ClientEvent::CatalogChanged);
-                            emit(&ctx, ClientEvent::StateChanged);
-                        }
-                        ProjectionEffect::Countdown => {
-                            emit(&ctx, ClientEvent::StateChanged);
-                        }
-                        ProjectionEffect::Shutdown(_) => {
-                            connection_lost = true;
-                            break;
-                        }
+                        LoopControl::ConnectionLost => break,
                     }
                 }
                 _ = conn.closed() => {
-                    connection_lost = true;
                     break;
                 }
             }
         }
         reader.abort();
+        self.reconnect_after_loss(attempt).await
+    }
 
-        if !connection_lost {
-            return;
-        }
-
-        attempt = attempt.saturating_add(1);
-        let delay = backoff_delay(attempt);
+    /// Record a lost connection and return the backoff step.
+    async fn reconnect_after_loss(&self, attempt: &mut u32) -> StepResult<SessionStep> {
+        *attempt = attempt.saturating_add(1);
+        let delay = backoff_delay(*attempt);
         let delay_ms = u64::try_from(delay.as_millis()).unwrap_or(u64::MAX);
-        let changed = update_view(&ctx, generation, |view| {
+        let changed = update_view(&self.ctx, self.generation, |view| {
             view.phase = ConnectionPhase::Reconnecting;
             view.message = Some("Connection lost. Reconnecting…".to_owned());
-            view.attempt = attempt;
+            view.attempt = *attempt;
             view.reconnect_in_ms = Some(delay_ms);
             view.pairing = PairingPhase::Idle;
             view.pairing_message = None;
         });
         if !changed {
-            return;
+            return Err(SessionStep::Stopped);
         }
-        emit(&ctx, ClientEvent::ConnectionChanged);
-        if let Some(discovery) = &ctx.discovery {
-            let discovery = Arc::clone(discovery);
-            let _ = discovery.verify(server_id).await;
+        emit(&self.ctx, ClientEvent::ConnectionChanged);
+        self.verify_discovery().await;
+        Ok(SessionStep::Reconnect(delay))
+    }
+
+    async fn handle_command(
+        &self,
+        command: SessionCommand,
+        send: &mut SendStream,
+        recv: &mut RecvStream,
+    ) -> LoopControl {
+        match command {
+            SessionCommand::SubmitPin(_) => LoopControl::Continue,
+            SessionCommand::Execute {
+                request_id,
+                action_id,
+            } => {
+                self.handle_execute(request_id, action_id, send, recv)
+                    .await
+            }
+            SessionCommand::Profile { request, reply } => {
+                self.handle_profile(request, reply, send, recv).await
+            }
+            SessionCommand::RenameServer { name, reply } => {
+                self.handle_rename(name, reply, send, recv).await
+            }
+            SessionCommand::Ping { nonce, reply } => {
+                self.handle_ping(nonce, reply, send, recv).await
+            }
         }
-        tokio::time::sleep(delay).await;
+    }
+
+    async fn handle_execute(
+        &self,
+        request_id: RequestId,
+        action_id: ActionId,
+        send: &mut SendStream,
+        recv: &mut RecvStream,
+    ) -> LoopControl {
+        let frame = RequestFrame {
+            id: request_id,
+            request: ClientRequest::Execute {
+                action_id: action_id.clone(),
+            },
+        };
+        match rpc_frame(send, recv, &frame, RPC_TIMEOUT).await {
+            Ok(reply) => match reply.reply {
+                ServerReply::ExecuteAccepted {
+                    action_id: accepted,
+                    ..
+                } => {
+                    let mut shared = lock_shared(&self.ctx.shared);
+                    if shared.generation != self.generation {
+                        return LoopControl::Stopped;
+                    }
+                    if !shared
+                        .view
+                        .projection
+                        .register_execute_accepted(request_id, &accepted)
+                    {
+                        debug!(?request_id, "accepted execute was no longer pending");
+                    }
+                    LoopControl::Continue
+                }
+                ServerReply::Error { error } => {
+                    let message = format!("{}: {}", error.code, error.message);
+                    self.finish_failed_execute(request_id, &action_id, message)
+                }
+                _ => self.finish_failed_execute(
+                    request_id,
+                    &action_id,
+                    "Unexpected reply from the PC".to_owned(),
+                ),
+            },
+            Err(failure) => {
+                let message = failure.to_string();
+                if matches!(
+                    self.finish_failed_execute(request_id, &action_id, message),
+                    LoopControl::Stopped
+                ) {
+                    return LoopControl::Stopped;
+                }
+                if matches!(failure, RpcFailure::Transport(_) | RpcFailure::Closed) {
+                    LoopControl::ConnectionLost
+                } else {
+                    LoopControl::Continue
+                }
+            }
+        }
+    }
+
+    fn finish_failed_execute(
+        &self,
+        request_id: RequestId,
+        action_id: &ActionId,
+        message: String,
+    ) -> LoopControl {
+        let feedback = {
+            let mut shared = lock_shared(&self.ctx.shared);
+            if shared.generation != self.generation {
+                return LoopControl::Stopped;
+            }
+            shared
+                .view
+                .projection
+                .fail_execute(request_id, action_id.clone(), message, now_ms())
+        };
+        emit(&self.ctx, ClientEvent::ActionFeedback(feedback));
+        emit(&self.ctx, ClientEvent::StateChanged);
+        LoopControl::Continue
+    }
+
+    async fn handle_profile(
+        &self,
+        request: ProfileRequest,
+        reply: oneshot::Sender<Result<ProfileRpcResult, CoreError>>,
+        send: &mut SendStream,
+        recv: &mut RecvStream,
+    ) -> LoopControl {
+        let frame = profile_request_frame(request);
+        match rpc_frame(send, recv, &frame, RPC_TIMEOUT).await {
+            Ok(reply_frame) => match reply_frame.reply {
+                ServerReply::ProfilesAccepted {
+                    state,
+                    added,
+                    replaced,
+                } => {
+                    if let Err(error) = apply_profiles_state(&self.ctx, self.server_id, &state) {
+                        let _ = reply.send(Err(CoreError::Internal(format!(
+                            "could not store shared profiles: {error}"
+                        ))));
+                    } else {
+                        emit_profiles_events(&self.ctx);
+                        let _ = reply.send(Ok(ProfileRpcResult {
+                            state,
+                            added,
+                            replaced,
+                        }));
+                    }
+                }
+                ServerReply::Error { error } => {
+                    let _ = reply.send(Err(profile_rpc_error(&error)));
+                }
+                _ => {
+                    let _ = reply.send(Err(CoreError::Internal(
+                        "unexpected reply to profile request".to_owned(),
+                    )));
+                }
+            },
+            Err(failure) => {
+                let message = failure.to_string();
+                let _ = reply.send(Err(CoreError::Internal(message)));
+                if matches!(failure, RpcFailure::Transport(_) | RpcFailure::Closed) {
+                    return LoopControl::ConnectionLost;
+                }
+            }
+        }
+        LoopControl::Continue
+    }
+
+    async fn handle_rename(
+        &self,
+        name: DisplayName,
+        reply: oneshot::Sender<Result<ServerInfo, CoreError>>,
+        send: &mut SendStream,
+        recv: &mut RecvStream,
+    ) -> LoopControl {
+        let frame = RequestFrame {
+            id: RequestId::new(),
+            request: ClientRequest::RenameServer { name },
+        };
+        match rpc_frame(send, recv, &frame, RPC_TIMEOUT).await {
+            Ok(reply_frame) => match reply_frame.reply {
+                ServerReply::ServerRenamed { server } => {
+                    if apply_server_renamed(&self.ctx, self.generation, self.server_id, &server) {
+                        let _ = reply.send(Ok(server));
+                    } else {
+                        let _ = reply.send(Err(CoreError::NotConnected));
+                    }
+                }
+                ServerReply::Error { error } => {
+                    let _ = reply.send(Err(CoreError::Rejected(format!(
+                        "{}: {}",
+                        error.code, error.message
+                    ))));
+                }
+                _ => {
+                    let _ = reply.send(Err(CoreError::Internal(
+                        "unexpected reply to rename request".to_owned(),
+                    )));
+                }
+            },
+            Err(failure) => {
+                let message = failure.to_string();
+                let _ = reply.send(Err(CoreError::Internal(message)));
+                if matches!(failure, RpcFailure::Transport(_) | RpcFailure::Closed) {
+                    return LoopControl::ConnectionLost;
+                }
+            }
+        }
+        LoopControl::Continue
+    }
+
+    async fn handle_ping(
+        &self,
+        nonce: u64,
+        reply: oneshot::Sender<Result<u64, CoreError>>,
+        send: &mut SendStream,
+        recv: &mut RecvStream,
+    ) -> LoopControl {
+        let started = Instant::now();
+        let frame = RequestFrame {
+            id: RequestId::new(),
+            request: ClientRequest::Ping { nonce },
+        };
+        match rpc_frame(send, recv, &frame, RPC_TIMEOUT).await {
+            Ok(reply_frame) => match reply_frame.reply {
+                ServerReply::Pong {
+                    nonce: echoed, ..
+                } if echoed == nonce => {
+                    let rtt = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+                    {
+                        let mut shared = lock_shared(&self.ctx.shared);
+                        if shared.generation == self.generation {
+                            shared.view.rtt_ms = Some(rtt);
+                        }
+                    }
+                    emit(&self.ctx, ClientEvent::PingResult { rtt_ms: rtt });
+                    emit(&self.ctx, ClientEvent::ConnectionChanged);
+                    let _ = reply.send(Ok(rtt));
+                }
+                _ => {
+                    let _ = reply.send(Err(CoreError::Internal(
+                        "unexpected Pong reply".to_owned(),
+                    )));
+                }
+            },
+            Err(failure) => {
+                let _ = reply.send(Err(CoreError::Internal(failure.to_string())));
+            }
+        }
+        LoopControl::Continue
+    }
+
+    fn handle_server_event(&self, event: ServerEvent) -> LoopControl {
+        let effect = match event {
+            ServerEvent::ServerRenamed { server } => {
+                if !apply_server_renamed(&self.ctx, self.generation, self.server_id, &server) {
+                    return LoopControl::Stopped;
+                }
+                return LoopControl::Continue;
+            }
+            other => {
+                let mut shared = lock_shared(&self.ctx.shared);
+                if shared.generation != self.generation {
+                    return LoopControl::Stopped;
+                }
+                shared
+                    .view
+                    .projection
+                    .apply_server_event(other, now_ms())
+            }
+        };
+        match effect {
+            ProjectionEffect::Snapshot
+            | ProjectionEffect::StateChanged(_)
+            | ProjectionEffect::Countdown => {
+                emit(&self.ctx, ClientEvent::StateChanged);
+            }
+            ProjectionEffect::IgnoredStale => {}
+            ProjectionEffect::Feedback(feedback) => {
+                emit(&self.ctx, ClientEvent::ActionFeedback(feedback));
+                emit(&self.ctx, ClientEvent::StateChanged);
+            }
+            ProjectionEffect::ProfilesChanged(state) => {
+                if let Err(error) = apply_profiles_state(&self.ctx, self.server_id, &state) {
+                    warn!(
+                        server_id = %self.server_id,
+                        %error,
+                        "could not store shared profiles from event"
+                    );
+                } else {
+                    emit_profiles_events(&self.ctx);
+                }
+            }
+            ProjectionEffect::CatalogChanged => {
+                emit(&self.ctx, ClientEvent::CatalogChanged);
+                emit(&self.ctx, ClientEvent::StateChanged);
+            }
+            ProjectionEffect::Shutdown(_) => return LoopControl::ConnectionLost,
+        }
+        LoopControl::Continue
     }
 }
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
     use super::*;
-    use streamdeck_protocol::DisplayName;
+    use streamdeck_protocol::{ClientId, DisplayName, ServerPlatform, SessionId, TimestampMs};
 
     #[test]
     fn connection_and_pairing_phase_names_are_stable() {
@@ -2039,6 +2234,172 @@ mod tests {
     fn display_name_conversion_is_safe() {
         let name = DisplayName::new("Studio PC").expect("name");
         assert_eq!(name.to_string(), "Studio PC");
+    }
+
+    fn test_client_info() -> ClientInfo {
+        ClientInfo {
+            client_id: ClientId::new(),
+            name: DisplayName::new("Test Client").expect("client name"),
+            platform: ClientPlatform::current(),
+            app_version: "0.1.0-test".to_owned(),
+        }
+    }
+
+    fn test_server_info() -> ServerInfo {
+        ServerInfo {
+            server_id: ServerId::new(),
+            name: DisplayName::new("Studio PC").expect("server name"),
+            app_version: "0.4.5".to_owned(),
+            protocol_version: PROTOCOL_VERSION,
+            platform: ServerPlatform::Linux,
+        }
+    }
+
+    fn test_session_run(generation: u64) -> (SessionRun, std::path::PathBuf) {
+        let dir =
+            std::env::temp_dir().join(format!("streamdeck-session-run-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let store = ClientStore::open(&dir, "Supervisor Test").expect("store");
+        let profiles = Arc::new(Mutex::new(ProfileStore::open(&dir).expect("profile store")));
+        let cache = Arc::new(Mutex::new(ServerCache::new()));
+        let (event_tx, _receiver) = broadcast::channel(16);
+        let endpoint = Arc::new(ClientEndpoint::new().expect("endpoint"));
+        let ctx = SessionContext {
+            shared: Arc::new(Mutex::new(SupervisorShared {
+                view: SupervisorView::default(),
+                selected: None,
+                session_tx: None,
+                session_abort: None,
+                generation,
+            })),
+            event_tx,
+            store,
+            profiles,
+            cache,
+            discovery: None,
+            endpoint,
+            app_version: "0.1.0-test".to_owned(),
+        };
+        let run = SessionRun {
+            ctx,
+            server_id: ServerId::new(),
+            generation,
+            client_info: test_client_info(),
+        };
+        (run, dir)
+    }
+
+    #[test]
+    fn identity_change_is_detected_against_stored_fingerprint() {
+        let stored = CertificateFingerprint::from_bytes([0x11; 32]);
+        let advertised = CertificateFingerprint::from_bytes([0x11; 32]);
+        let other = CertificateFingerprint::from_bytes([0x22; 32]);
+        assert!(!identity_changed(None, &advertised));
+        assert!(!identity_changed(Some(&stored), &advertised));
+        assert!(identity_changed(Some(&stored), &other));
+    }
+
+    #[test]
+    fn hello_reply_classification_separates_accepted_auth_error_and_unexpected() {
+        let server = test_server_info();
+        let accepted = ServerReply::HelloAccepted {
+            session_id: SessionId::new(),
+            server: server.clone(),
+            catalog: ActionCatalog::default(),
+            profiles: ProfilesState::default(),
+            applications: Vec::new(),
+            system_actions: Vec::new(),
+            user_accounts: Vec::new(),
+        };
+        match classify_hello_reply(accepted) {
+            HelloReply::Accepted(session) => {
+                assert_eq!(session.server.server_id, server.server_id);
+            }
+            _ => panic!("expected Accepted"),
+        }
+        match classify_hello_reply(ServerReply::AuthRequired {
+            server: server.clone(),
+            pairing: PairingMode::Pin,
+        }) {
+            HelloReply::AuthRequired {
+                server: returned,
+                pairing,
+            } => {
+                assert_eq!(returned.server_id, server.server_id);
+                assert_eq!(pairing, PairingMode::Pin);
+            }
+            _ => panic!("expected AuthRequired"),
+        }
+        match classify_hello_reply(ServerReply::Error {
+            error: RpcError::new(ErrorCode::Unauthorized, "token rejected"),
+        }) {
+            HelloReply::Error(error) => assert_eq!(error.code, ErrorCode::Unauthorized),
+            _ => panic!("expected Error"),
+        }
+        assert!(matches!(
+            classify_hello_reply(ServerReply::Pong {
+                nonce: 1,
+                server_time_ms: TimestampMs::from_unix_ms(0),
+            }),
+            HelloReply::Unexpected
+        ));
+    }
+
+    #[test]
+    fn hello_frame_carries_protocol_version_and_client() {
+        let client = test_client_info();
+        let frame = hello_frame(&client, None);
+        match frame.request {
+            ClientRequest::Hello {
+                protocol_version,
+                client: sent,
+                token,
+            } => {
+                assert_eq!(protocol_version, PROTOCOL_VERSION);
+                assert_eq!(sent, client);
+                assert!(token.is_none());
+            }
+            other => panic!("unexpected request: {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn retry_delay_records_reconnecting_state_and_advances_attempts() {
+        let (run, dir) = test_session_run(3);
+        let mut attempt = 0;
+        let delay = run.retry_delay(&mut attempt, "retrying").expect("delay");
+        assert_eq!(attempt, 1);
+        assert!(delay >= Duration::from_millis(500));
+        assert!(delay < Duration::from_millis(700));
+        let view = lock_shared(&run.ctx.shared).view.clone();
+        assert_eq!(view.phase, ConnectionPhase::Reconnecting);
+        assert_eq!(view.message.as_deref(), Some("retrying"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn superseded_generation_stops_retry_transitions() {
+        let (run, dir) = test_session_run(3);
+        let stale = SessionRun {
+            ctx: run.ctx.clone(),
+            server_id: run.server_id,
+            generation: 99,
+            client_info: run.client_info.clone(),
+        };
+        let mut attempt = 0;
+        assert!(matches!(
+            stale.retry_delay(&mut attempt, "retrying"),
+            Err(SessionStep::Stopped)
+        ));
+        assert!(!stale.show_reconnect_attempt(
+            2,
+            Duration::from_millis(250),
+            "waiting".to_owned()
+        ));
+        let view = lock_shared(&run.ctx.shared).view.clone();
+        assert_eq!(view.phase, ConnectionPhase::Disconnected);
+        assert_eq!(view.attempt, 0);
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[tokio::test]

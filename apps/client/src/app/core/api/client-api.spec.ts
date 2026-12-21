@@ -1,0 +1,134 @@
+import { describe, expect, it, vi } from 'vitest';
+import {
+  commands,
+  type CustomActionDto_Deserialize,
+  type CustomActionDto_Serialize,
+  type ProfileDto_Deserialize,
+  type ProfileDto_Serialize,
+} from './bindings';
+import { ClientApi, customActionSaveInput, profileSaveInput } from './client-api';
+
+const profile: ProfileDto_Serialize = {
+  id: 'main',
+  name: 'Main',
+  layout: { columns: 3, rows: 5 },
+  keys: [{ slot: 0, actionId: 'custom.1', label: null, icon: null, color: '#38bdf8' }],
+  appearance: { theme: 'midnight', accent: null },
+};
+
+const action: CustomActionDto_Serialize = {
+  id: 'custom.1',
+  name: 'Launch',
+  description: null,
+  icon: 'terminal',
+  color: null,
+  feedback: 'momentary',
+  initialActive: false,
+  concurrency: 'drop',
+  steps: [
+    { type: 'script', language: 'python', code: 'print(1)', timeoutMs: 1000, delayMs: 25 },
+    { type: 'hotkey', key: 'Ctrl+C', delayMs: 0 },
+    { type: 'text', text: 'hello', delayMs: 0 },
+    { type: 'open_url', url: 'https://example.com', delayMs: 0 },
+    { type: 'launch', target: 'notepad.exe', args: ['a'], delayMs: 0 },
+    { type: 'wait', ms: 500 },
+    { type: 'switch_profile', profileId: 'p2', delayMs: 0 },
+    { type: 'folder', profileId: 'folder-1' },
+  ],
+};
+
+describe('ClientApi save mappings', () => {
+  it('maps a serialized profile into the command input shape unchanged', () => {
+    expect(profileSaveInput(profile)).toEqual(profile);
+  });
+
+  it('fills omitted optional profile fields from a sparse input', () => {
+    const sparse: ProfileDto_Deserialize = {
+      id: 'sparse',
+      name: 'Sparse',
+      layout: { columns: 2, rows: 2 },
+      keys: [{ slot: 3 }],
+      appearance: { theme: 'daylight' },
+    };
+
+    expect(profileSaveInput(sparse)).toEqual({
+      id: 'sparse',
+      name: 'Sparse',
+      layout: { columns: 2, rows: 2 },
+      keys: [{ slot: 3, actionId: null, label: null, icon: null, color: null }],
+      appearance: { theme: 'daylight', accent: null },
+    });
+  });
+
+  it('maps a serialized custom action into the command input shape unchanged', () => {
+    expect(customActionSaveInput(action)).toEqual(action);
+  });
+
+  it('fills defaults for sparse custom-action steps', () => {
+    const sparse: CustomActionDto_Deserialize = {
+      id: 'custom.2',
+      name: 'Sparse',
+      icon: 'zap',
+      feedback: 'toggle',
+      initialActive: true,
+      concurrency: 'queue',
+      steps: [
+        { type: 'script', language: 'bash', code: 'echo hi' },
+        { type: 'hotkey', key: 'Ctrl+C' },
+        { type: 'text', text: 'hi' },
+        { type: 'open_url', url: 'https://example.com' },
+        { type: 'launch', target: 'notepad.exe' },
+        { type: 'wait', ms: 10 },
+        { type: 'switch_profile', profileId: 'p2' },
+        { type: 'folder', profileId: 'folder-1' },
+      ],
+    };
+
+    expect(customActionSaveInput(sparse)).toEqual({
+      id: 'custom.2',
+      name: 'Sparse',
+      description: null,
+      icon: 'zap',
+      color: null,
+      feedback: 'toggle',
+      initialActive: true,
+      concurrency: 'queue',
+      steps: [
+        {
+          type: 'script',
+          language: 'bash',
+          code: 'echo hi',
+          timeoutMs: null,
+          delayMs: 0,
+        },
+        { type: 'hotkey', key: 'Ctrl+C', delayMs: 0 },
+        { type: 'text', text: 'hi', delayMs: 0 },
+        { type: 'open_url', url: 'https://example.com', delayMs: 0 },
+        { type: 'launch', target: 'notepad.exe', args: [], delayMs: 0 },
+        { type: 'wait', ms: 10 },
+        { type: 'switch_profile', profileId: 'p2', delayMs: 0 },
+        { type: 'folder', profileId: 'folder-1' },
+      ],
+    });
+  });
+
+  it('forwards mapped payloads to the IPC commands and unwraps results', async () => {
+    const saveProfile = vi
+      .spyOn(commands, 'saveProfile')
+      .mockResolvedValue({ status: 'ok', data: profile });
+    const saveCustomAction = vi
+      .spyOn(commands, 'saveCustomAction')
+      .mockResolvedValue({ status: 'ok', data: action });
+    const api = new ClientApi();
+    try {
+      await expect(api.saveProfile(profile)).resolves.toEqual(profile);
+      expect(saveProfile).toHaveBeenCalledWith(profileSaveInput(profile));
+
+      await expect(api.saveCustomAction(action)).resolves.toEqual(action);
+      expect(saveCustomAction).toHaveBeenCalledWith(customActionSaveInput(action));
+    } finally {
+      saveProfile.mockRestore();
+      saveCustomAction.mockRestore();
+    }
+  });
+});
