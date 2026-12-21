@@ -99,11 +99,15 @@ Get-CimInstance Win32_Process -Filter "Name='streamdeck-server.exe' OR Name='str
   Stop-Process -Id $_.ProcessId -Force
   Wait-Process -Id $_.ProcessId -Timeout 5 -ErrorAction SilentlyContinue
 }
+# TerminateProcess is asynchronous: the executable file lock can outlive
+# Stop-Process. Give Windows time to release the image handles before the
+# installer starts copying; the Rust copy also retries sharing violations.
+Start-Sleep -Milliseconds 800
 "#;
 
 const START_SERVER_PS: &str = r#"
 $ErrorActionPreference = 'Stop'
-Start-Process -FilePath $env:SD_TARGET -ArgumentList @('--config', $env:SD_CONFIG, '--data-dir', $env:SD_DATA, '--minimized') -WorkingDirectory $env:SD_WORK
+Start-Process -FilePath $env:SD_TARGET -ArgumentList @('--config', $env:SD_CONFIG, '--data-dir', $env:SD_DATA) -WorkingDirectory $env:SD_WORK
 "#;
 
 const DELAYED_REMOVE_PS: &str = r#"
@@ -391,7 +395,7 @@ fn install_impl(
             )
         })?;
         if !same_path(&app_source, &paths.app_exe) {
-            fs::copy(&app_source, &paths.app_exe).map_err(|error| {
+            copy_with_retry(&app_source, &paths.app_exe).map_err(|error| {
                 format!(
                     "could not copy the native server app to {} ({error}). If the installed app is running, quit it from the tray and run --install again",
                     paths.app_exe.display()
@@ -401,7 +405,7 @@ fn install_impl(
         }
         if let Some(cli_source) = cli_source {
             if !same_path(&cli_source, &paths.cli_exe) {
-                fs::copy(&cli_source, &paths.cli_exe).map_err(|error| {
+                copy_with_retry(&cli_source, &paths.cli_exe).map_err(|error| {
                     format!(
                         "could not copy the headless CLI to {} ({error}); stop the installed server first if it is running",
                         paths.cli_exe.display()
@@ -649,6 +653,27 @@ fn normalize(path: &Path) -> PathBuf {
         }
     }
     out
+}
+
+/// Copy an executable while Windows is still releasing the old image handle.
+///
+/// `TerminateProcess` is asynchronous, so an installer that stops a running app
+/// and copies immediately can transiently see a sharing violation. Retry only
+/// lock-related errors for a short bounded window.
+fn copy_with_retry(source: &Path, destination: &Path) -> std::io::Result<()> {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+    loop {
+        match std::fs::copy(source, destination) {
+            Ok(_) => return Ok(()),
+            Err(error)
+                if std::time::Instant::now() < deadline
+                    && matches!(error.raw_os_error(), Some(5) | Some(32) | Some(33)) =>
+            {
+                std::thread::sleep(std::time::Duration::from_millis(200));
+            }
+            Err(error) => return Err(error),
+        }
+    }
 }
 
 fn same_path(left: &Path, right: &Path) -> bool {

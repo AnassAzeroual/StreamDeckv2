@@ -300,27 +300,36 @@ const INSTALL_SCRIPT: &str = r#"
 $ErrorActionPreference = 'Stop';
 $ProgressPreference = 'SilentlyContinue';
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12;
-$headers = @{ 'User-Agent' = 'StreamDeck-Server-App' };
-$dir = Join-Path $env:TEMP ('StreamDeck-Server-Update-' + [guid]::NewGuid().ToString('N'));
-New-Item -ItemType Directory -Path $dir -Force | Out-Null;
-$sumsPath = Join-Path $dir 'SHA256SUMS.txt';
-Invoke-WebRequest -Uri __SUMS_URL__ -Headers $headers -OutFile $sumsPath;
-$sums = Get-Content -LiteralPath $sumsPath;
-$files = @{
-  __INSTALLER_NAME__ = __INSTALLER_URL__;
-  __APP_NAME__ = __APP_URL__;
-};
-foreach ($name in @(__INSTALLER_NAME__, __APP_NAME__)) {
-  $target = Join-Path $dir $name;
-  Invoke-WebRequest -Uri $files[$name] -Headers $headers -OutFile $target;
-  $line = $sums | Where-Object { $_ -match ('  ' + [regex]::Escape($name) + '$') } | Select-Object -First 1;
-  if (-not $line) { throw "SHA256SUMS.txt has no entry for $name" };
-  $expected = (($line -split '\s+')[0]).ToLowerInvariant();
-  $actual = (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash.ToLowerInvariant();
-  if ($actual -ne $expected) { throw "SHA-256 mismatch for $name" };
-};
-$installer = Join-Path $dir __INSTALLER_NAME__;
-& $installer --install --config __CONFIG__ --data-dir __DATA__;
+$errorLog = Join-Path $env:TEMP 'StreamDeck-Server-Update-error.log';
+try {
+  $headers = @{ 'User-Agent' = 'StreamDeck-Server-App' };
+  $dir = Join-Path $env:TEMP ('StreamDeck-Server-Update-' + [guid]::NewGuid().ToString('N'));
+  New-Item -ItemType Directory -Path $dir -Force | Out-Null;
+  $sumsPath = Join-Path $dir 'SHA256SUMS.txt';
+  Invoke-WebRequest -Uri __SUMS_URL__ -Headers $headers -OutFile $sumsPath;
+  $sums = Get-Content -LiteralPath $sumsPath;
+  $files = @{
+    __INSTALLER_NAME__ = __INSTALLER_URL__;
+    __APP_NAME__ = __APP_URL__;
+  };
+  foreach ($name in @(__INSTALLER_NAME__, __APP_NAME__)) {
+    $target = Join-Path $dir $name;
+    Invoke-WebRequest -Uri $files[$name] -Headers $headers -OutFile $target;
+    $line = $sums | Where-Object { $_ -match ('  ' + [regex]::Escape($name) + '$') } | Select-Object -First 1;
+    if (-not $line) { throw "SHA256SUMS.txt has no entry for $name" };
+    $expected = (($line -split '\s+')[0]).ToLowerInvariant();
+    $actual = (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash.ToLowerInvariant();
+    if ($actual -ne $expected) { throw "SHA-256 mismatch for $name" };
+  };
+  $installer = Join-Path $dir __INSTALLER_NAME__;
+  & $installer --install --config __CONFIG__ --data-dir __DATA__ --no-start;
+  if ($LASTEXITCODE -ne 0) { throw "Server installer failed with exit code $LASTEXITCODE" };
+  $app = Join-Path $env:LOCALAPPDATA 'StreamDeck\Server\streamdeck-server.exe';
+  Start-Process -FilePath $app -ArgumentList @('--config', __CONFIG__, '--data-dir', __DATA__) -WorkingDirectory (Split-Path -Parent $app);
+} catch {
+  Set-Content -LiteralPath $errorLog -Value $_.Exception.Message;
+  exit 1;
+}
 "#;
 
 #[cfg(test)]
