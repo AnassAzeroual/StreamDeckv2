@@ -322,7 +322,10 @@ try {
     if ($actual -ne $expected) { throw "SHA-256 mismatch for $name" };
   };
   $installer = Join-Path $dir __INSTALLER_NAME__;
-  & $installer --install --config __CONFIG__ --data-dir __DATA__ --no-start;
+  # The installer replaces/kills this server process. Keep its stdout/stderr in
+  # a file instead of our inherited pipe, whose read end closes when we exit.
+  $installLog = Join-Path $dir 'install.log';
+  & $installer --install --config __CONFIG__ --data-dir __DATA__ --no-start *> $installLog;
   if ($LASTEXITCODE -ne 0) { throw "Server installer failed with exit code $LASTEXITCODE" };
   $app = Join-Path $env:LOCALAPPDATA 'StreamDeck\Server\streamdeck-server.exe';
   Start-Process -FilePath $app -ArgumentList @('--config', __CONFIG__, '--data-dir', __DATA__) -WorkingDirectory (Split-Path -Parent $app);

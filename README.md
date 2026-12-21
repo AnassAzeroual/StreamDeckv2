@@ -37,6 +37,15 @@ Each release also includes `SHA256SUMS.txt` and a macOS `.dmg.sha256`. Server,
 Windows client, Android APK and macOS DMG speak **protocol v6**; download matching
 versions together. The repository and releases are public.
 
+## What's new in v0.4.5
+
+- **Server update reopen fixed (replaces v0.4.4):** the installer now tolerates
+  its inherited stdout pipe closing when the old server app is stopped, so it
+  finishes copying both exes, writes shortcuts and starts the new GUI visibly.
+  The server updater redirects installer output to a log, checks its exit code
+  and launches the updated app itself. See
+  [docs/release-v0.4.5.md](docs/release-v0.4.5.md).
+
 ## What's new in v0.4.4
 
 - **Server app update restart fixed:** the installer now waits/retries for the
@@ -116,7 +125,7 @@ versions together. The repository and releases are public.
 Build/run: `cargo build --release -p streamdeck-server-app -p streamdeck-server`
 then `target\release\streamdeck-server-app.exe --config <server.toml> --data-dir <data-dir>`.
 Full usage and PIN semantics: [docs/server-app.md](docs/server-app.md).
-Release notes and checksums: [docs/release-v0.4.4.md](docs/release-v0.4.4.md).
+Release notes and checksums: [docs/release-v0.4.5.md](docs/release-v0.4.5.md).
 
 ## What's new in v0.3.0
 

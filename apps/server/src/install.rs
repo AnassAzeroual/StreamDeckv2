@@ -24,6 +24,17 @@ use std::{
 
 use crate::AppError;
 
+/// The installer can be started by an always-on server app that is killed during
+/// the install; that closes our inherited stdout pipe. Rust's `println!` panics on
+/// a broken pipe, which used to stop the installer after copying only the GUI
+/// exe. Best-effort output lets the copy/shortcut/start steps finish regardless.
+macro_rules! outln {
+    ($($arg:tt)*) => {{
+        use std::io::Write as _;
+        let _ = writeln!(std::io::stdout(), $($arg)*);
+    }};
+}
+
 /// Name of the Start Menu / Desktop / Startup shortcut.
 pub const SHORTCUT_NAME: &str = "StreamDeck Server";
 /// Clean example configuration embedded as the installer default.
@@ -262,7 +273,7 @@ fn install_impl(
     let existing_install = paths.config.exists();
     let mut config_for_scripts: Option<crate::config::LoadedConfig> = None;
     if existing_install {
-        println!(
+        outln!(
             "Keeping existing installed config: {}",
             paths.config.display()
         );
@@ -276,7 +287,7 @@ fn install_impl(
                 paths.config.display()
             )
         })?;
-        println!(
+        outln!(
             "Copied config: {} -> {}",
             source_config.display(),
             paths.config.display()
@@ -291,7 +302,7 @@ fn install_impl(
         // Validate what we just wrote so installation never creates a broken install.
         crate::config::load_config(&paths.config)
             .map_err(|error| format!("generated default config is invalid: {error}"))?;
-        println!("Generated default config: {}", paths.config.display());
+        outln!("Generated default config: {}", paths.config.display());
         config_for_scripts = None;
     }
 
@@ -309,7 +320,7 @@ fn install_impl(
                     && !dest_root.exists()
                 {
                     copy_dir(&src_root, &dest_root)?;
-                    println!(
+                    outln!(
                         "Copied scripts: {} -> {}",
                         src_root.display(),
                         dest_root.display()
@@ -344,7 +355,7 @@ fn install_impl(
             && !dir_has_files(&paths.data_dir)
         {
             copy_dir(&source, &paths.data_dir)?;
-            println!(
+            outln!(
                 "Copied data: {} -> {}",
                 source.display(),
                 paths.data_dir.display()
@@ -355,7 +366,7 @@ fn install_impl(
     fs::create_dir_all(&paths.data_dir)
         .map_err(|error| format!("could not create {}: {error}", paths.data_dir.display()))?;
     if !copied_data && dir_has_files(&paths.data_dir) {
-        println!(
+        outln!(
             "Keeping existing installed data: {}",
             paths.data_dir.display()
         );
@@ -401,7 +412,7 @@ fn install_impl(
                     paths.app_exe.display()
                 )
             })?;
-            println!("Installed app: {}", paths.app_exe.display());
+            outln!("Installed app: {}", paths.app_exe.display());
         }
         if let Some(cli_source) = cli_source {
             if !same_path(&cli_source, &paths.cli_exe) {
@@ -411,10 +422,10 @@ fn install_impl(
                         paths.cli_exe.display()
                     )
                 })?;
-                println!("Installed CLI: {}", paths.cli_exe.display());
+                outln!("Installed CLI: {}", paths.cli_exe.display());
             }
         } else if !paths.cli_exe.exists() {
-            println!(
+            outln!(
                 "Note: streamdeck-server.exe was not found next to this installer; the GUI app was installed without the optional headless CLI."
             );
         }
@@ -448,18 +459,18 @@ fn install_impl(
         ],
     )?;
 
-    println!();
-    println!("StreamDeck Server installed for this Windows user:");
-    println!("  app:       {}", paths.app_exe.display());
+    outln!();
+    outln!("StreamDeck Server installed for this Windows user:");
+    outln!("  app:       {}", paths.app_exe.display());
     if paths.cli_exe.exists() {
-        println!("  cli:       {}", paths.cli_exe.display());
+        outln!("  cli:       {}", paths.cli_exe.display());
     }
-    println!("  icon:      {}", paths.icon.display());
-    println!("  config:    {}", paths.config.display());
-    println!("  data:      {}", paths.data_dir.display());
-    println!("  shortcuts: Start Menu, Desktop, and Startup (minimized at sign-in)");
-    println!("  search:    type \"StreamDeck Server\" in the Start Menu");
-    println!(
+    outln!("  icon:      {}", paths.icon.display());
+    outln!("  config:    {}", paths.config.display());
+    outln!("  data:      {}", paths.data_dir.display());
+    outln!("  shortcuts: Start Menu, Desktop, and Startup (minimized at sign-in)");
+    outln!("  search:    type \"StreamDeck Server\" in the Start Menu");
+    outln!(
         "  uninstall: {} --uninstall  (or Installed apps -> StreamDeck Server)",
         paths.app_exe.display()
     );
@@ -478,20 +489,20 @@ fn install_impl(
             ],
         ) {
             Ok(()) => {
-                println!(
+                outln!(
                     "Started StreamDeck Server app in the tray. It will also start automatically when you sign in to Windows."
                 );
             }
             Err(error) => {
-                println!(
+                outln!(
                     "Installed, but could not start automatically ({error}). Open \"StreamDeck Server\" from the Start Menu."
                 );
             }
         }
     } else if installed_self {
-        println!("The installed server is already running.");
+        outln!("The installed server is already running.");
     } else {
-        println!(
+        outln!(
             "Open \"StreamDeck Server\" from the Start Menu to start it now; it will start automatically at sign-in."
         );
     }
@@ -546,7 +557,7 @@ fn uninstall_impl(purge_data: bool) -> Result<(), String> {
         helper
             .spawn()
             .map_err(|error| format!("could not start the cleanup helper: {error}"))?;
-        println!(
+        outln!(
             "StreamDeck Server uninstalled. Program files will be removed as this process exits."
         );
     } else {
@@ -562,13 +573,13 @@ fn uninstall_impl(purge_data: bool) -> Result<(), String> {
             let _ = fs::remove_dir_all(&paths.data_dir);
             let _ = fs::remove_dir_all(&paths.scripts_dir);
         }
-        println!("StreamDeck Server uninstalled.");
+        outln!("StreamDeck Server uninstalled.");
     }
 
     if purge_data {
-        println!("Data and scripts were also removed.");
+        outln!("Data and scripts were also removed.");
     } else {
-        println!(
+        outln!(
             "Data was kept at {} (pass --purge-data to remove identities, pairings, profiles, logs and scripts).",
             paths.data_dir.display()
         );
