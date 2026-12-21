@@ -25,6 +25,27 @@ export function canConnect(server: ServerDto): boolean {
   );
 }
 
+/**
+ * Startup auto-enter decision for the server picker:
+ * - no rows yet: wait for discovery;
+ * - exactly one connectable PC: auto-enter after the settle delay;
+ * - more than one PC (or a single unusable one): do nothing and stay on the list.
+ */
+export function startupAutoConnectChoice(
+  rows: readonly { connectable: boolean }[],
+  incompatibleCount = 0,
+): 'wait' | 'auto' | 'none' {
+  if (rows.length === 0 && incompatibleCount === 0) return 'wait';
+  if (
+    rows.length === 1 &&
+    incompatibleCount === 0 &&
+    rows[0]!.connectable
+  ) {
+    return 'auto';
+  }
+  return 'none';
+}
+
 export function sortServers(servers: readonly ServerDto[]): ServerDto[] {
   return [...servers].sort(
     (a, b) => Number(b.online) - Number(a.online) || a.name.localeCompare(b.name),

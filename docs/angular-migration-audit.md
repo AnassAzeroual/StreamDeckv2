@@ -1155,6 +1155,17 @@ for device-PIN-governed platforms (`allows_device_token`), closing the gap for
 offline/legacy tokens; unaffected types stay on legacy pairing. Unit test
 `legacy_tokens_cannot_bypass_scoped_device_pin`; server lib 63.
 
+**Follow-up — startup auto-enter on a single-PC server list:** new
+`core/state/startup-auto-connect.ts` one-shot service; ConnectPage schedules a
+1.2 s discovery-settle auto-select only when the initial picker is disconnected,
+has exactly one connectable server and no incompatible servers. App shell
+suppresses when a connection phase is active without the picker; DeckPage
+`disconnect()`, ConnectingPage `backToPcs()`, Switch PC/connected picker and
+manual picker actions suppress the one-shot. New pure helper
+`startupAutoConnectChoice` + service specs; Angular 84 tests green. Rebuilt
+Windows NSIS and signed Android 0.4.0 APK; S25 Ultra validated fresh-launch
+auto-enter and post-power-off stay-on-list (4 s/7 s checks).
+
 ## 7. Goal
 
 A persisted session goal drives this migration: replace every React page and

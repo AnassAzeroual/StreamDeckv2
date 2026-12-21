@@ -58,6 +58,13 @@ versions together. This repository is private, so sign in to GitHub to download.
   (revoking their tokens) so they must pair again; other types are untouched.
   Disabling revokes/disconnects the linked device. Existing paired devices of
   unaffected types keep working. See [docs/server-app.md](docs/server-app.md).
+- **Startup auto-enter (client):** when the app opens on the server picker with
+  **exactly one connectable PC** (and no other/incompatible PCs), it enters that
+  PC automatically after a short discovery settle delay. With more than one PC
+  it stays on the list. An explicit **power-off / Disconnect**, “Back to PCs”,
+  “Switch PC”, or any manual picker action suppresses auto-enter for the rest of
+  that app session — so after disconnecting, even a single-PC list stays on the
+  list. Reopening/relaunching the app enables the one-shot again.
 - **Windows installer:** installs the GUI as `streamdeck-server.exe` (preserving
   existing Windows Firewall allowances for that path — the previous GUI filename
   had no rule and blocked LAN clients) and the headless CLI as

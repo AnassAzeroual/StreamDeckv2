@@ -17,6 +17,7 @@ import { ClientApi } from '../../core/api/client-api';
 import { errorMessage } from '../../core/api/api-error';
 import { KeyFeedback } from '../../core/platform/key-feedback';
 import { ClientStore } from '../../core/state/client-store';
+import { StartupAutoConnect } from '../../core/state/startup-auto-connect';
 import { folderTargetForAction } from '../../core/state/folders';
 import { Banner } from '../../core/ui/banner';
 import { Icon } from '../../core/ui/icon';
@@ -911,6 +912,7 @@ import {
 export class DeckPage {
   protected readonly store = inject(ClientStore);
   private readonly api = inject(ClientApi);
+  private readonly startupAutoConnect = inject(StartupAutoConnect);
   private readonly keyFeedback = inject(KeyFeedback);
   private readonly toasts = inject(ToastService);
   private readonly router = inject(Router);
@@ -1092,6 +1094,7 @@ export class DeckPage {
 
   protected async disconnect(): Promise<void> {
     try {
+      this.startupAutoConnect.suppress();
       await this.api.disconnect();
       await this.store.refresh(true);
     } catch (error) {

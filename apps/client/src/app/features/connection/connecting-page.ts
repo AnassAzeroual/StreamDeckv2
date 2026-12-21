@@ -5,6 +5,7 @@ import type { ConnectionPhaseDto } from '../../core/api/bindings';
 import { ClientApi } from '../../core/api/client-api';
 import { errorMessage } from '../../core/api/api-error';
 import { ClientStore } from '../../core/state/client-store';
+import { StartupAutoConnect } from '../../core/state/startup-auto-connect';
 import { Banner } from '../../core/ui/banner';
 import { Icon } from '../../core/ui/icon';
 import { Spinner } from '../../core/ui/spinner';
@@ -115,6 +116,7 @@ const PHASE_COPY: Record<ConnectionPhaseDto, { title: string; detail: string }> 
 export class ConnectingPage {
   protected readonly store = inject(ClientStore);
   private readonly api = inject(ClientApi);
+  private readonly startupAutoConnect = inject(StartupAutoConnect);
 
   protected readonly connection = this.store.connection;
   protected readonly phase = this.store.phase;
@@ -138,6 +140,7 @@ export class ConnectingPage {
 
   protected async backToPcs(): Promise<void> {
     if (this.busy()) return;
+    this.startupAutoConnect.suppress();
     this.busy.set(true);
     this.error.set(null);
     try {

@@ -5,6 +5,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
   computed,
   effect,
@@ -23,6 +24,7 @@ import type {
 import { ClientApi } from '../../core/api/client-api';
 import { errorMessage } from '../../core/api/api-error';
 import { ClientStore } from '../../core/state/client-store';
+import { StartupAutoConnect } from '../../core/state/startup-auto-connect';
 import { Banner } from '../../core/ui/banner';
 import { Icon } from '../../core/ui/icon';
 import { Spinner } from '../../core/ui/spinner';
@@ -35,6 +37,7 @@ import {
   serverAddress,
   serverAriaLabel,
   sortServers,
+  startupAutoConnectChoice,
   trustWarning,
 } from './server-picker-helpers';
 
@@ -629,7 +632,10 @@ export class ConnectPage {
   private readonly api = inject(ClientApi);
   private readonly toasts = inject(ToastService);
   private readonly location = inject(Location);
+  private readonly startupAutoConnect = inject(StartupAutoConnect);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly renameInput = viewChild<ElementRef<HTMLInputElement>>('renameInput');
+  private startupAutoTimer: ReturnType<typeof setTimeout> | null = null;
 
   protected readonly discovery = computed<DiscoveryStatus | null>(
     () => this.store.snapshot()?.discovery ?? null,
@@ -688,6 +694,63 @@ export class ConnectPage {
         this.renameControl.enable({ emitEvent: false });
       }
     });
+    // Auto-enter only for the initial disconnected picker with exactly one
+    // connectable PC. The one-shot service is consumed or suppressed after the
+    // first decision and by explicit disconnect/back-to-PCs/manual actions.
+    effect(() => this.scheduleStartupAutoConnect());
+    this.destroyRef.onDestroy(() => this.cancelStartupAutoTimer());
+  }
+
+  private cancelStartupAutoTimer(): void {
+    if (this.startupAutoTimer !== null) {
+      clearTimeout(this.startupAutoTimer);
+      this.startupAutoTimer = null;
+    }
+  }
+
+  private scheduleStartupAutoConnect(): void {
+    if (!this.startupAutoConnect.pending) {
+      this.cancelStartupAutoTimer();
+      return;
+    }
+    if (this.store.snapshot() === null) return;
+    if (this.store.isConnected() || this.store.phase() !== 'disconnected') {
+      this.startupAutoConnect.suppress();
+      this.cancelStartupAutoTimer();
+      return;
+    }
+    const choice = startupAutoConnectChoice(
+      this.rows(),
+      this.incompatible().length,
+    );
+    if (choice === 'wait') return;
+    if (choice === 'none') {
+      this.startupAutoConnect.suppress();
+      this.cancelStartupAutoTimer();
+      return;
+    }
+    if (this.startupAutoTimer !== null) return;
+    // Give discovery a brief moment to surface additional PCs before entering.
+    this.startupAutoTimer = setTimeout(() => {
+      this.startupAutoTimer = null;
+      if (!this.startupAutoConnect.pending) return;
+      if (
+        this.store.isConnected() ||
+        this.busy() ||
+        this.store.phase() !== 'disconnected'
+      ) {
+        this.startupAutoConnect.suppress();
+        return;
+      }
+      const current = this.rows();
+      if (
+        startupAutoConnectChoice(current, this.incompatible().length) === 'auto'
+      ) {
+        void this.connect(current[0]!);
+      } else {
+        this.startupAutoConnect.suppress();
+      }
+    }, 1200);
   }
 
   protected platformLabel(server: ServerDto): string {
@@ -696,6 +759,8 @@ export class ConnectPage {
 
   protected async connect(row: ServerRow): Promise<void> {
     if (this.busy() || !row.connectable) return;
+    this.startupAutoConnect.suppress();
+    this.cancelStartupAutoTimer();
     this.busy.set(true);
     try {
       await this.api.selectServer(row.server.id);
@@ -709,6 +774,8 @@ export class ConnectPage {
 
   protected async refresh(): Promise<void> {
     if (this.busy()) return;
+    this.startupAutoConnect.suppress();
+    this.cancelStartupAutoTimer();
     this.busy.set(true);
     try {
       await this.store.refresh(true);
@@ -718,6 +785,8 @@ export class ConnectPage {
   }
 
   protected async forget(serverId: string): Promise<void> {
+    this.startupAutoConnect.suppress();
+    this.cancelStartupAutoTimer();
     this.confirmForget.set(null);
     try {
       await this.api.forgetServer(serverId);
@@ -729,6 +798,8 @@ export class ConnectPage {
   }
 
   protected startRename(server: ServerDto): void {
+    this.startupAutoConnect.suppress();
+    this.cancelStartupAutoTimer();
     this.renamingId.set(server.id);
     this.renameControl.setValue(server.name);
     this.renameError.set(null);
@@ -742,6 +813,8 @@ export class ConnectPage {
 
   protected async submitRename(event: Event, _serverId: string): Promise<void> {
     event.preventDefault();
+    this.startupAutoConnect.suppress();
+    this.cancelStartupAutoTimer();
     const name = this.renameControl.getRawValue().trim();
     if (!name || this.renameBusy()) return;
     this.renameBusy.set(true);
@@ -759,6 +832,8 @@ export class ConnectPage {
   }
 
   protected back(): void {
+    this.startupAutoConnect.suppress();
+    this.cancelStartupAutoTimer();
     this.location.back();
   }
 }

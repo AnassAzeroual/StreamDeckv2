@@ -7,6 +7,7 @@ import {
   serverAddress,
   serverAriaLabel,
   sortServers,
+  startupAutoConnectChoice,
   trustWarning,
 } from './server-picker-helpers';
 
@@ -26,6 +27,20 @@ function server(partial: Partial<ServerDto> & { id: string; name: string }): Ser
 }
 
 describe('server picker helpers', () => {
+  it('auto-enters only for exactly one connectable PC', () => {
+    expect(startupAutoConnectChoice([])).toBe('wait');
+    expect(startupAutoConnectChoice([{ connectable: true }])).toBe('auto');
+    expect(
+      startupAutoConnectChoice([{ connectable: true }, { connectable: true }]),
+    ).toBe('none');
+    expect(startupAutoConnectChoice([{ connectable: false }])).toBe('none');
+    expect(
+      startupAutoConnectChoice([{ connectable: true }, { connectable: false }]),
+    ).toBe('none');
+    expect(startupAutoConnectChoice([{ connectable: true }], 1)).toBe('none');
+    expect(startupAutoConnectChoice([], 1)).toBe('none');
+  });
+
   it('sorts online PCs first, then by name', () => {
     const sorted = sortServers([
       server({ id: '3', name: 'Zeta', online: false }),

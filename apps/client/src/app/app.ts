@@ -17,6 +17,7 @@ import { ToastMessageView } from './core/ui/toast-message';
 import { UiErrorService } from './core/ui/ui-error';
 import { ClientStore } from './core/state/client-store';
 import { isRootRoute, syncTargetFor } from './core/state/navigation';
+import { StartupAutoConnect } from './core/state/startup-auto-connect';
 
 @Component({
   selector: 'app-root',
@@ -30,6 +31,7 @@ export class App {
   protected readonly errors = inject(UiErrorService);
   private readonly router = inject(Router);
   private readonly location = inject(Location);
+  private readonly startupAutoConnect = inject(StartupAutoConnect);
 
   constructor() {
     // State changes (disconnect, pairing, reconnect) invalidate the current
@@ -69,6 +71,12 @@ export class App {
     if (this.errors.message() !== null) return;
     const snapshot = this.store.snapshot();
     if (snapshot === null) return;
+    // If the app starts (or becomes) connected without passing through the
+    // picker, the one-shot startup auto-enter must not fire on a later
+    // deliberate disconnect/back-to-PCs.
+    if (snapshot.connection.phase !== 'disconnected') {
+      this.startupAutoConnect.suppress();
+    }
     const path = this.router.url.split('?')[0] ?? '';
     const target = syncTargetFor(snapshot, path);
     if (target !== null && target !== path) {

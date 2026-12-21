@@ -1592,6 +1592,24 @@ tokens cannot bypass a newly set PIN; unaffected types keep legacy pairing.
 Add/Change PIN dialogs and docs explain the immediate logout. Unit test
 `legacy_tokens_cannot_bypass_scoped_device_pin`; server library 63.
 
+**Follow-up — Android startup auto-enter with one PC (2026-12-21 12:59):** added
+`StartupAutoConnect` (one-shot per Angular app launch) and a picker effect.
+On the initial disconnected picker, if discovery has exactly one connectable
+PC (excluding incompatible PCs), it waits 1.2 s to let other PCs appear, then
+selects it automatically; two or more PCs (or a non-connectable one) do
+nothing. The Deck power-off `disconnect()`, Connecting → “Back to PCs”, Switch
+PC/connected picker, refresh/connect/rename/forget/back all suppress the
+one-shot, so after disconnecting the list stays even with one PC. Pure helper
+`startupAutoConnectChoice` tests waiting/auto/none; `StartupAutoConnect` unit
+tests cover once-only/suppression. Angular 19 files / 84 tests pass.
+Rebuilt clients to **0.4.0**: Windows NSIS `StreamDeck_0.4.0_x64-setup.exe`
+installed; Android APK signed with debug key (`versionCode 4000`, `0.4.0`)
+installed on the S25 Ultra. Device validation: fresh Android launch (force-stop
+then start) with the user's Phone PIN active auto-entered `anass PC` and showed
+the connected deck; tapping the deck power-off showed the single-PC list and it
+remained on the list after 4 s and 7 s (auto-enter did not re-fire). Manual
+Connect/Refresh still work as before.
+
 ## Release v0.3.0 (2026-12-20)
 
 **Release page:** https://github.com/AnassAzeroual/StreamDeckv2/releases/tag/v0.3.0
