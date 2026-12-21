@@ -85,3 +85,24 @@ d489420227138411e72efb1c3b3d67ce862cc47c569cde92905134f076a3b5a1  StreamDeck-0.4
 27beb3bf01f935be1e6ed77052ca84ba756d48a18ea0a4b0e7c454b061fdf2d4  StreamDeck-Server-0.4.1-windows-x64.exe
 4c48811bc09f85f52cc4cd21a0c9a0edc5b4556a6c8888b47ba67379359b5eb9  StreamDeck-Server-App-0.4.1-windows-x64.exe
 ```
+
+## Validation on the S25 Ultra
+
+- Installed 0.4.0 (versionCode 4000) detected v0.4.1:
+  `update check: current=0.4.0 latest=0.4.1 -> available
+  (StreamDeck-0.4.1-android.apk)`.
+- The header showed the blue download icon and the “StreamDeck 0.4.1 is
+  available” toast. Tapping it downloaded/validated the APK, opened Android's
+  install-unknown-apps permission screen, then the package installer. Play
+  Protect reported the app safe and the install completed;
+  `dumpsys package com.streamdeck.client` showed versionName 0.4.1 /
+  versionCode 4001.
+- The updated app logged `current=0.4.1 latest=0.4.1 -> up_to_date` and hid the
+  download icon.
+- Settings → **Key click sound** showed the five clips with Preview buttons and
+  selected SoundReality (the old default). Universfield “UI Button Click” was
+  previewed and selected; the highlight moved and the confirmation toast
+  appeared. Angular 92 tests pass.
+
+The macOS DMG is attached by the `release-macos.yml` workflow after release
+(dispatched for v0.4.1).

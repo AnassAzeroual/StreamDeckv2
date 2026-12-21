@@ -1177,6 +1177,17 @@ latest v0.3.0 and logged `up_to_date` (no icon). Available/download/install
 path awaits a newer release for device exercise. Windows client rebuilt too
 (no native bridge, so no icon).
 
+**Release v0.4.1 + sound picker:** added the five curated, bundled Pixabay
+key-click sounds to `apps/client/public/sounds`, a localStorage-backed
+`ClickSoundStore`, Settings → Key click sound preview/selection UI, and
+updated `KeyFeedback` to play the chosen clip (preview without changing the
+selection). Angular 92 tests pass. Bumped all packages to 0.4.1, built signed
+Android 0.4.1 (versionCode 4001), Windows NSIS/client, server CLI + server app,
+published the public GitHub release and uploaded 9 assets/checksums; dispatched
+macOS workflow. Device-validated the update button end-to-end from 0.4.0 →
+0.4.1 (download, permission screen, installer/Play Protect, version check,
+up_to_date/no icon) and the sound picker list/preview/select on the S25 Ultra.
+
 ## 7. Goal
 
 A persisted session goal drives this migration: replace every React page and

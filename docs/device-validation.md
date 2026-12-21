@@ -1629,9 +1629,48 @@ Android release APK (0.4.0, versionCode 4000, same debug signing key) rebuilt an
 installed. Device check: logcat `update check: current=0.4.0 latest=0.3.0 ->
 up_to_date`; header shows no download icon as expected. The available →
 download → installer path is **not yet device-exercised** because the public
-latest release (v0.3.0) is older than 0.4.0; it will be tested when a newer
-release is published. Windows NSIS 0.4.0 rebuilt/installed with the shared
+latest release (v0.3.0) is older than 0.4.0; it is exercised with v0.4.1 in the
+release section below. Windows NSIS 0.4.0 rebuilt/installed with the shared
 Angular code (no native update bridge → no icon on desktop).
+
+## Release v0.4.1 (2026-12-21)
+
+**Release page:** https://github.com/AnassAzeroual/StreamDeckv2/releases/tag/v0.4.1
+(tag `v0.4.1` at commit `fe6449b`). The repository was made public (user
+approved) and the release was published with 9 assets:
+`StreamDeck-0.4.1-android.apk` (12,451,395 bytes, versionCode 4001),
+`StreamDeck-0.4.1-windows-x64-client.exe`,
+`StreamDeck-Server-0.4.1-windows-x64.exe`,
+`StreamDeck-Server-App-0.4.1-windows-x64.exe`,
+`StreamDeck_0.4.1_x64-setup.exe`, the three installer helpers and
+`SHA256SUMS.txt`. `release-macos.yml` was dispatched for v0.4.1 (run
+50813282930, queued) to attach the universal DMG.
+
+**Android update button — full device pass.** The S25 Ultra was left on 0.4.0
+(versionCode 4000, updater build) and relaunched after the v0.4.1 release:
+
+- Logcat: `update check: current=0.4.0 latest=0.4.1 -> available
+  (StreamDeck-0.4.1-android.apk)`.
+- The deck header showed the blue download icon before the signal icon and the
+  toast “StreamDeck 0.4.1 is available. Tap the download icon to install it.”
+- Tapping it downloaded the 12.45 MB APK, validated it and opened Android's
+  “install unknown apps” screen for StreamDeck. Enabling the switch and
+  returning to the app opened the package installer (“Update this app?” →
+  Update). Google Play Protect scanned and reported the app safe; Install
+  completed. `dumpsys package com.streamdeck.client` showed versionName 0.4.1
+  / versionCode 4001; the relaunched app logged `current=0.4.1 latest=0.4.1 ->
+  up_to_date` and showed no download icon.
+
+**Key click sound picker.** After the update, Settings → **Key click sound**
+showed exactly the five bundled clips with author credits and a Preview button
+for each. SoundReality “Sound of Mouse Click 4” was selected by default
+(existing `key-click.mp3`). Preview was tapped for Universfield “UI Button
+Click”, then its row was selected: the radio highlight moved to it and a toast
+“Key click sound set to ‘UI Button Click’.” appeared. Angular 92 tests pass,
+including selected-sound switching/preview and persistence specs. The new APK
+is signed with the same debug key; release asset SHA-256 is
+`d489420227138411e72efb1c3b3d67ce862cc47c569cde92905134f076a3b5a1`.
+Sound credits/source links: [sound-credits.md](sound-credits.md).
 
 ## Release v0.3.0 (2026-12-20)
 
