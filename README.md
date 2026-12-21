@@ -54,9 +54,12 @@ versions together. This repository is private, so sign in to GitHub to download.
   auto-approve, token linking, disable, revoke and disconnect. Once entries exist
   they override the legacy server-PIN/no-PIN mode; existing paired devices keep
   working. See [docs/server-app.md](docs/server-app.md).
-- **Windows installer:** installs both `streamdeck-server-app.exe` and the
-  headless CLI, embeds the rack icon, points Start Menu/Desktop/Installed apps
-  at the GUI, and uses `--minimized` for the Startup shortcut.
+- **Windows installer:** installs the GUI as `streamdeck-server.exe` (preserving
+  existing Windows Firewall allowances for that path — the previous GUI filename
+  had no rule and blocked LAN clients) and the headless CLI as
+  `streamdeck-server-cli.exe`; embeds the rack icon, points
+  Start Menu/Desktop/Installed apps at the GUI, and uses `--minimized` for the
+  Startup shortcut.
 - **Renderer:** eframe 0.38.1 with the **egui_glow** renderer for broad Windows
   driver/RDP compatibility. Protocol stays **v6**: released 0.3.0 Windows/Android
   clients remain compatible; no client rebuild is required for these features.
@@ -873,7 +876,6 @@ Workspace source is dual-licensed under **MIT OR Apache-2.0**; see
 licenses with `cargo deny`/`cargo about` before distribution. Tauri, Angular,
 RxJS, Lucide icons (ISC), and all listed crates are open source; no paid plugins
 are used.
-
 
 
 

@@ -74,7 +74,7 @@ const REMOVE_SHORTCUTS_AND_STOP_PS: &str = r#"
 $ErrorActionPreference = 'SilentlyContinue'
 $selfPid = 0
 [void][int]::TryParse($env:SD_SELF_PID, [ref]$selfPid)
-Get-CimInstance Win32_Process -Filter "Name='streamdeck-server.exe' OR Name='streamdeck-server-app.exe'" | Where-Object { $_.ExecutablePath -like ($env:SD_APP_DIR + '\*') -and $_.ProcessId -ne $selfPid } | ForEach-Object {
+Get-CimInstance Win32_Process -Filter "Name='streamdeck-server.exe' OR Name='streamdeck-server-app.exe' OR Name='streamdeck-server-cli.exe'" | Where-Object { $_.ExecutablePath -like ($env:SD_APP_DIR + '\*') -and $_.ProcessId -ne $selfPid } | ForEach-Object {
   Stop-Process -Id $_.ProcessId -Force
   Wait-Process -Id $_.ProcessId -Timeout 5 -ErrorAction SilentlyContinue
 }
@@ -95,7 +95,7 @@ const STOP_INSTALLED_SERVER_PS: &str = r#"
 $ErrorActionPreference = 'SilentlyContinue'
 $selfPid = 0
 [void][int]::TryParse($env:SD_SELF_PID, [ref]$selfPid)
-Get-CimInstance Win32_Process -Filter "Name='streamdeck-server.exe' OR Name='streamdeck-server-app.exe'" | Where-Object { $_.ExecutablePath -like ($env:SD_APP_DIR + '\*') -and $_.ProcessId -ne $selfPid } | ForEach-Object {
+Get-CimInstance Win32_Process -Filter "Name='streamdeck-server.exe' OR Name='streamdeck-server-app.exe' OR Name='streamdeck-server-cli.exe'" | Where-Object { $_.ExecutablePath -like ($env:SD_APP_DIR + '\*') -and $_.ProcessId -ne $selfPid } | ForEach-Object {
   Stop-Process -Id $_.ProcessId -Force
   Wait-Process -Id $_.ProcessId -Timeout 5 -ErrorAction SilentlyContinue
 }
@@ -123,8 +123,13 @@ if ($env:SD_PURGE -eq '1') {
 struct InstallPaths {
     base: PathBuf,
     app_dir: PathBuf,
+    /// Installed GUI app. It deliberately keeps the historical
+    /// `streamdeck-server.exe` name so existing Windows Firewall allowances for
+    /// that path keep working after the native app replaces the console server.
     exe: PathBuf,
     app_exe: PathBuf,
+    /// Headless CLI / maintenance binary under a distinct name.
+    cli_exe: PathBuf,
     icon: PathBuf,
     config: PathBuf,
     data_dir: PathBuf,
@@ -139,7 +144,8 @@ impl InstallPaths {
         let base = local.join("StreamDeck");
         let app_dir = base.join("Server");
         let exe = app_dir.join("streamdeck-server.exe");
-        let app_exe = app_dir.join("streamdeck-server-app.exe");
+        let app_exe = exe.clone();
+        let cli_exe = app_dir.join("streamdeck-server-cli.exe");
         let icon = app_dir.join("server.ico");
         let config = app_dir.join("server.toml");
         let data_dir = base.join("data");
@@ -149,6 +155,7 @@ impl InstallPaths {
             app_dir,
             exe,
             app_exe,
+            cli_exe,
             icon,
             config,
             data_dir,
@@ -235,7 +242,7 @@ fn install_impl(
         .map_err(|error| format!("could not determine the running executable: {error}"))?;
     let current_exe = normalize(&current_exe);
     let installed_self =
-        same_path(&current_exe, &paths.exe) || same_path(&current_exe, &paths.app_exe);
+        same_path(&current_exe, &paths.app_exe) || same_path(&current_exe, &paths.cli_exe);
 
     fs::create_dir_all(&paths.base)
         .map_err(|error| format!("could not create {}: {error}", paths.base.display()))?;
@@ -355,7 +362,7 @@ fn install_impl(
         // Installed processes may still be running from the destination exes
         // (e.g. re-running the installer while the GUI app is open). Stop them
         // so both executables can be replaced; the GUI is started again below.
-        if paths.exe.exists() || paths.app_exe.exists() {
+        if paths.exe.exists() || paths.app_exe.exists() || paths.cli_exe.exists() {
             let _ = run_powershell(
                 STOP_INSTALLED_SERVER_PS,
                 &[
@@ -375,7 +382,9 @@ fn install_impl(
         } else {
             Some(current_exe.clone())
         };
-        let app_source = app_source.ok_or_else(|| {
+        let app_source = app_source
+            .or_else(|| paths.app_exe.is_file().then(|| paths.app_exe.clone()))
+            .ok_or_else(|| {
             format!(
                 "could not find the native server app (streamdeck-server-app.exe) next to {}. Put both executables in the same folder and run --install again.",
                 current_exe.display()
@@ -391,19 +400,25 @@ fn install_impl(
             println!("Installed app: {}", paths.app_exe.display());
         }
         if let Some(cli_source) = cli_source {
-            if !same_path(&cli_source, &paths.exe) {
-                fs::copy(&cli_source, &paths.exe).map_err(|error| {
+            if !same_path(&cli_source, &paths.cli_exe) {
+                fs::copy(&cli_source, &paths.cli_exe).map_err(|error| {
                     format!(
                         "could not copy the headless CLI to {} ({error}); stop the installed server first if it is running",
-                        paths.exe.display()
+                        paths.cli_exe.display()
                     )
                 })?;
-                println!("Installed CLI: {}", paths.exe.display());
+                println!("Installed CLI: {}", paths.cli_exe.display());
             }
-        } else if !paths.exe.exists() {
+        } else if !paths.cli_exe.exists() {
             println!(
                 "Note: streamdeck-server.exe was not found next to this installer; the GUI app was installed without the optional headless CLI."
             );
+        }
+        // Retire the old GUI filename from the first 0.4.0 layout; the GUI now
+        // lives at streamdeck-server.exe so existing firewall allowances apply.
+        let retired_app = paths.app_dir.join("streamdeck-server-app.exe");
+        if retired_app.exists() && !same_path(&current_exe, &retired_app) {
+            let _ = fs::remove_file(&retired_app);
         }
     }
 
@@ -432,8 +447,8 @@ fn install_impl(
     println!();
     println!("StreamDeck Server installed for this Windows user:");
     println!("  app:       {}", paths.app_exe.display());
-    if paths.exe.exists() {
-        println!("  cli:       {}", paths.exe.display());
+    if paths.cli_exe.exists() {
+        println!("  cli:       {}", paths.cli_exe.display());
     }
     println!("  icon:      {}", paths.icon.display());
     println!("  config:    {}", paths.config.display());
@@ -488,7 +503,7 @@ fn uninstall_impl(purge_data: bool) -> Result<(), String> {
         .map_err(|error| format!("could not determine the running executable: {error}"))?;
     let current_exe = normalize(&current_exe);
     let self_running_from_install =
-        same_path(&current_exe, &paths.exe) || same_path(&current_exe, &paths.app_exe);
+        same_path(&current_exe, &paths.app_exe) || same_path(&current_exe, &paths.cli_exe);
 
     run_powershell(
         REMOVE_SHORTCUTS_AND_STOP_PS,

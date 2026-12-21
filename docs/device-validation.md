@@ -1541,6 +1541,22 @@ clients remain compatible).
   remain future ideas; pairing approval already requests user attention and opens
   the window.
 
+**Follow-up — Android stuck on “Connecting…” (2026-12-21 11:24):** after the GUI
+was installed as `streamdeck-server-app.exe`, the phone kept retrying and the
+server log showed **no** connection attempts from the phone. Firewall inspection
+showed inbound UDP/TCP allow rules only for the old installed
+`streamdeck-server.exe` path, not for `streamdeck-server-app.exe`. Fixed the
+installer so the **GUI is installed as `streamdeck-server.exe`** (reusing the
+existing firewall path/allowance) and the headless CLI as
+`streamdeck-server-cli.exe`; retired the old app filename. Reinstalled at 11:26;
+the Android phone (192.168.1.52) connected at 11:26:15 and authenticated as
+`Android Phone` (client 219eafd3…), and the deck screenshot showed **anass PC**
+online. Windows Desktop also re-authenticated (11:26:31). At that moment
+`paired_clients.json` was empty, `device_access.json` absent and config pairing
+`disabled` — legacy no-PIN mode, so the phone reconnected without entering a
+PIN. To require a PIN, add a device PIN entry in Access & PINs (this switches to
+per-device PIN mode) and pair each device.
+
 ## Release v0.3.0 (2026-12-20)
 
 **Release page:** https://github.com/AnassAzeroual/StreamDeckv2/releases/tag/v0.3.0

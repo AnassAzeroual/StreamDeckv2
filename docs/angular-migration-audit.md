@@ -1120,6 +1120,15 @@ eframe 0.38.1 + egui_glow + tray-icon 0.28** was chosen; user approved the goal.
   workflow) while clients stay protocol-compatible at 0.3.0. No push/release in
   this pass.
 
+**Follow-up — firewall / phone retry:** the first installed layout used
+`streamdeck-server-app.exe` for the GUI; Windows Firewall still allowed only the
+old `streamdeck-server.exe`, so the Android client was silently dropped and
+retried (server saw no connection attempts). The installer now places the GUI at
+`streamdeck-server.exe` (firewall-compatible) and the CLI at
+`streamdeck-server-cli.exe`; reinstall at 11:26 restored Android + Windows
+connections. See device-validation v0.4.0 for log evidence. This also explains
+why LAN validation must not stop at the local Windows client.
+
 ## 7. Goal
 
 A persisted session goal drives this migration: replace every React page and
@@ -1127,7 +1136,6 @@ component with Angular 22.3.4 best-practice implementations (standalone,
 zoneless, signals, new control flow, typed forms, lazy router, tests), preserve
 protocol/server and all features, validate on Android and Windows, switch Tauri
 at parity, remove React, and do not sync/release until the user says **sync**.
-
 
 
 

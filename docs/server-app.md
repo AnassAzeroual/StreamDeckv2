@@ -26,12 +26,21 @@ directory.
 ```
 
 `--minimized` starts hidden in the tray (the Startup shortcut uses it). The
-Windows installer now copies **both** executables into
-`%LOCALAPPDATA%\StreamDeck\Server` (`streamdeck-server-app.exe` + the headless
-`streamdeck-server.exe`), embeds the rack icon in both, writes `server.ico`, and
-points Start Menu, Desktop and Installed apps at the GUI. Startup runs the GUI
-with `--minimized`. Remember to allow UDP 41920/41921 (QUIC) and UDP 5353
-(mDNS) on Private networks if Windows Firewall asks.
+Windows installer copies the **GUI app** to
+`%LOCALAPPDATA%\StreamDeck\Server\streamdeck-server.exe` and the headless CLI to
+`streamdeck-server-cli.exe`, embeds the rack icon in both, writes `server.ico`,
+and points Start Menu, Desktop and Installed apps at the GUI. Startup runs the
+GUI with `--minimized`.
+
+> **Why the GUI keeps the `streamdeck-server.exe` filename:** Windows Firewall
+> stores per-program allowances. Installing the GUI as `streamdeck-server-app.exe`
+> left the old `streamdeck-server.exe` allowance behind, so LAN clients (Android)
+> were blocked even though the local Windows client connected over loopback.
+> Keeping the original path for the GUI preserves the firewall allowance for
+> upgraded installs; the CLI is the separate `streamdeck-server-cli.exe`.
+> If no rule exists on a new PC, allow **UDP 41920/41921 (QUIC) and UDP 5353
+> (mDNS)** for `streamdeck-server.exe` on **Private** networks when Windows
+> Firewall asks (or create an inbound rule for that file).
 
 ## Tray and background behaviour
 
