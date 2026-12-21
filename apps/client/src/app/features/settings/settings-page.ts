@@ -19,6 +19,12 @@ import { ClientApi } from '../../core/api/client-api';
 import { errorMessage } from '../../core/api/api-error';
 import { ClientStore } from '../../core/state/client-store';
 import { NativeBridge } from '../../core/platform/native-bridge';
+import { KeyFeedback } from '../../core/platform/key-feedback';
+import {
+  CLICK_SOUNDS,
+  ClickSoundStore,
+  type ClickSoundOption,
+} from '../../core/platform/click-sounds';
 import { Icon } from '../../core/ui/icon';
 import { PageFrame } from '../../core/ui/page-frame';
 import { Spinner } from '../../core/ui/spinner';
@@ -31,7 +37,7 @@ import { ToastService } from '../../core/ui/toast';
   template: `
     <app-page-frame
       title="Settings"
-      subtitle="Connection, current page, device and app information."
+      subtitle="Connection, current page, key sound, device and app information."
       (close)="back()"
     >
       <div class="settings-page" data-testid="settings-content">
@@ -188,6 +194,53 @@ import { ToastService } from '../../core/ui/toast';
                   <span class="chip">Android only</span>
                 }
               </div>
+            </div>
+          </section>
+
+          <section class="settings-section" aria-labelledby="settings-sounds">
+            <h3 class="section-title" id="settings-sounds">
+              <app-icon name="volume-2" [size]="14" /> Key click sound
+            </h3>
+            <div class="settings-card">
+              <p class="settings-help">
+                Choose the sound played when you press a deck key. Preview any sound first,
+                then select it.
+              </p>
+              <div class="sound-list" role="radiogroup" aria-label="Key click sound">
+                @for (sound of clickSounds; track sound.id) {
+                  <div class="sound-row" [class.sound-selected]="selectedSoundId() === sound.id">
+                    <button
+                      type="button"
+                      class="sound-select"
+                      role="radio"
+                      [attr.aria-checked]="selectedSoundId() === sound.id"
+                      [attr.data-testid]="'sound-select-' + sound.id"
+                      (click)="selectSound(sound)"
+                    >
+                      <span class="sound-radio" aria-hidden="true"></span>
+                      <span class="sound-copy">
+                        <span class="sound-name">{{ sound.label }}</span>
+                        <span class="sound-author">{{ sound.author }} · Pixabay</span>
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      class="sound-preview"
+                      [attr.aria-label]="'Preview ' + sound.label"
+                      [attr.data-testid]="'sound-preview-' + sound.id"
+                      title="Preview sound"
+                      (click)="previewSound(sound)"
+                    >
+                      <app-icon name="play" [size]="12" /> Preview
+                    </button>
+                  </div>
+                }
+              </div>
+              <p class="settings-help">
+                Saved on this device only. Deck presses use this sound in normal ringer mode;
+                Android vibrate/silent modes still follow the system setting. Sounds are bundled
+                from Pixabay under the Pixabay Content License.
+              </p>
             </div>
           </section>
         </div>
@@ -396,6 +449,114 @@ import { ToastService } from '../../core/ui/toast';
       outline-offset: 2px;
     }
 
+    .sound-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin: 0;
+      padding: 0;
+    }
+
+    .sound-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 8px;
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      border-radius: 12px;
+      background: rgba(4, 9, 18, 0.45);
+    }
+
+    .sound-row.sound-selected {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.08);
+    }
+
+    .sound-select {
+      flex: 1 1 auto;
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 2px;
+      border: 0;
+      background: transparent;
+      color: inherit;
+      text-align: left;
+      font: inherit;
+      cursor: pointer;
+    }
+
+    .sound-radio {
+      flex: 0 0 auto;
+      display: grid;
+      place-items: center;
+      width: 16px;
+      height: 16px;
+      border: 1px solid var(--border);
+      border-radius: 50%;
+    }
+
+    .sound-row.sound-selected .sound-radio {
+      border-color: var(--accent);
+    }
+
+    .sound-row.sound-selected .sound-radio::after {
+      content: '';
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent);
+    }
+
+    .sound-copy {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      min-width: 0;
+    }
+
+    .sound-name {
+      color: var(--text);
+      font-size: 0.82rem;
+      font-weight: 650;
+      line-height: 1.3;
+    }
+
+    .sound-author {
+      color: var(--muted);
+      font-size: 0.68rem;
+      line-height: 1.3;
+    }
+
+    .sound-preview {
+      flex: 0 0 auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      min-height: 30px;
+      padding: 4px 9px;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      background: rgba(4, 9, 18, 0.5);
+      color: var(--accent);
+      font: inherit;
+      font-size: 0.7rem;
+      font-weight: 650;
+      cursor: pointer;
+    }
+
+    .sound-preview:hover {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.08);
+    }
+
+    .sound-select:focus-visible,
+    .sound-preview:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
     a.ghost-button,
     a.primary-button {
       text-decoration: none;
@@ -436,12 +597,18 @@ import { ToastService } from '../../core/ui/toast';
 export class SettingsPage {
   protected readonly store = inject(ClientStore);
   protected readonly native = inject(NativeBridge);
+  private readonly clickSoundStore = inject(ClickSoundStore);
+  private readonly keyFeedback = inject(KeyFeedback);
   private readonly api = inject(ClientApi);
   private readonly toasts = inject(ToastService);
   private readonly router = inject(Router);
   private readonly location = inject(Location);
 
   private lastServerKey = '';
+  protected readonly clickSounds = CLICK_SOUNDS;
+  protected readonly selectedSoundId = computed(
+    () => this.clickSoundStore.selectedSound().id,
+  );
 
   protected readonly nameControl = new FormControl('', {
     nonNullable: true,
@@ -579,6 +746,15 @@ export class SettingsPage {
     } finally {
       this.renameBusy.set(false);
     }
+  }
+
+  protected selectSound(sound: ClickSoundOption): void {
+    this.clickSoundStore.select(sound.id);
+    this.toasts.show('success', `Key click sound set to “${sound.label}”.`);
+  }
+
+  protected previewSound(sound: ClickSoundOption): void {
+    this.keyFeedback.preview(sound);
   }
 
   protected back(): void {

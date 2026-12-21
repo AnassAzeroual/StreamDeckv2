@@ -5,11 +5,15 @@
 
 import { Injectable, inject } from '@angular/core';
 import { NativeBridge } from './native-bridge';
+import { ClickSoundOption, ClickSoundStore } from './click-sounds';
 
 @Injectable({ providedIn: 'root' })
 export class KeyFeedback {
   private readonly native = inject(NativeBridge);
+  private readonly soundStore = inject(ClickSoundStore);
   private audio: HTMLAudioElement | null = null;
+  private audioId: string | null = null;
+  private previewAudio: HTMLAudioElement | null = null;
 
   constructor() {
     this.ensureAudio();
@@ -32,14 +36,50 @@ export class KeyFeedback {
     }
   }
 
-  private ensureAudio(): HTMLAudioElement | null {
-    if (this.audio) return this.audio;
+  /** Play a specific bundled sound in Settings without changing the selection. */
+  preview(sound: ClickSoundOption): void {
+    if (this.native.keyFeedbackMode() !== 'sound') return;
     try {
-      const url = new URL('sounds/key-click.mp3', document.baseURI).href;
+      this.stopPreview();
+      const audio = new Audio(new URL(sound.file, document.baseURI).href);
+      audio.preload = 'auto';
+      audio.volume = 0.55;
+      this.previewAudio = audio;
+      void audio.play().catch(() => {
+        // Preview failures must never break Settings.
+      });
+    } catch {
+      // Ignore playback failures.
+    }
+  }
+
+  stopPreview(): void {
+    if (!this.previewAudio) return;
+    try {
+      this.previewAudio.pause();
+    } catch {
+      // Ignore pause failures.
+    }
+    this.previewAudio = null;
+  }
+
+  private ensureAudio(): HTMLAudioElement | null {
+    const sound = this.soundStore.selectedSound();
+    if (this.audio && this.audioId === sound.id) return this.audio;
+    if (this.audio) {
+      try {
+        this.audio.pause();
+      } catch {
+        // Ignore pause failures.
+      }
+    }
+    try {
+      const url = new URL(sound.file, document.baseURI).href;
       const audio = new Audio(url);
       audio.preload = 'auto';
       audio.volume = 0.55;
       this.audio = audio;
+      this.audioId = sound.id;
       return audio;
     } catch {
       return null;

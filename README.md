@@ -25,7 +25,7 @@ Prebuilt downloads are attached to the latest GitHub Release:
 
 | Platform | Asset | Notes |
 |---|---|---|
-| **Windows x64** | `StreamDeck-<version>-windows-x64-client.exe` and `StreamDeck-Server-<version>-windows-x64.exe` | Unsigned builds: SmartScreen may ask for **More info ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ Run anyway**. Install the server once with `StreamDeck-Server-<version>-windows-x64.exe --install` (or double-click `Install-StreamDeck-Server.cmd`): it installs to `%LOCALAPPDATA%\StreamDeck`, adds Start Menu/Desktop/Startup shortcuts, and starts minimized. Then launch the client. See [Windows server install & auto-start](#windows-server-install--auto-start). |
+| **Windows x64** | `StreamDeck-<version>-windows-x64-client.exe`, `StreamDeck-Server-<version>-windows-x64.exe` and `StreamDeck-Server-App-<version>-windows-x64.exe` | Unsigned builds: SmartScreen may ask for **More info → Run anyway**. For v0.4 and later put both server executables next to `Install-StreamDeck-Server.cmd`, then double-click it (or run the headless exe with `--install`): it installs the GUI to `%LOCALAPPDATA%\StreamDeck`, adds Start Menu/Desktop/Startup shortcuts, and starts minimized. Then launch the client. See [Windows server install & auto-start](#windows-server-install--auto-start). |
 | **Windows installer helper** | `Install-StreamDeck-Server.cmd` | Double-click helper that finds the server exe next to it, runs `--install`, and starts the server. |
 | **Windows client helper** | `Install-StreamDeck-Client.cmd` + `install-windows-client.ps1` | Put both next to `StreamDeck-<version>-windows-x64-client.exe` and double-click the `.cmd`: installs the UI to `%LOCALAPPDATA%\StreamDeck\Client`, creates **StreamDeck** Desktop + Start Menu shortcuts, and starts it. Re-run to update. |
 | **Windows client installer** | `StreamDeck_<version>_x64-setup.exe` | NSIS installer for the desktop UI (shortcuts + uninstaller); alternative to the helper. The server is installed separately. |
@@ -35,9 +35,9 @@ Prebuilt downloads are attached to the latest GitHub Release:
 
 Each release also includes `SHA256SUMS.txt` and a macOS `.dmg.sha256`. Server,
 Windows client, Android APK and macOS DMG speak **protocol v6**; download matching
-versions together. This repository is private, so sign in to GitHub to download.
+versions together. The repository and releases are public.
 
-## What's new in v0.4.0
+## What's new in v0.4.1
 
 - **Native Rust server app:** `streamdeck-server-app` is a pure-Rust egui/eframe
   desktop control center (egui_glow renderer, tray-icon; **no WebView/HTML/JS**)
@@ -72,10 +72,17 @@ versions together. This repository is private, so sign in to GitHub to download.
   installed app, then opens the Android package installer (the system asks for
   install-from-this-source permission on first use and always asks confirmation).
   If the latest release is the same or older, no icon is shown. The repository
-  was made public on 2026-12-21 so the phone can read releases anonymously; the
-  current latest release is v0.3.0, older than the installed 0.4.0 app, so the
-  icon appears once a newer release is published. See
+  is public so the phone can read releases anonymously; v0.4.1 is the first
+  release containing the update button. See
   [docs/device-validation.md](docs/device-validation.md).
+- **Key click sounds:** Settings → **Key click sound** lists the five bundled
+  clips (humordome “Soft UI Pop · Light Minimal Click”, freesoundeffects
+  “Button Click”, Universfield “UI Button Click” and “Menu Button Click”, and
+  SoundReality “Sound of Mouse Click 4”, the existing default). Preview any clip,
+  then select it; the choice is saved only on this device and used for deck key
+  presses (normal ringer mode on Android). Clips are used under the Pixabay
+  Content License; credits and source links are in
+  [docs/sound-credits.md](docs/sound-credits.md).
 - **Windows installer:** installs the GUI as `streamdeck-server.exe` (preserving
   existing Windows Firewall allowances for that path — the previous GUI filename
   had no rule and blocked LAN clients) and the headless CLI as
@@ -89,7 +96,7 @@ versions together. This repository is private, so sign in to GitHub to download.
 Build/run: `cargo build --release -p streamdeck-server-app -p streamdeck-server`
 then `target\release\streamdeck-server-app.exe --config <server.toml> --data-dir <data-dir>`.
 Full usage and PIN semantics: [docs/server-app.md](docs/server-app.md).
-v0.4.0 is not yet published as a GitHub release.
+Release notes and checksums: [docs/release-v0.4.1.md](docs/release-v0.4.1.md).
 
 ## What's new in v0.3.0
 
