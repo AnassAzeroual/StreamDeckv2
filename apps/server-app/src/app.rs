@@ -1142,18 +1142,54 @@ impl ServerApp {
                         });
                     }
                     let toggle = if entry.enabled { "Disable" } else { "Enable" };
-                    if ui.button(toggle).clicked() {
+                    let toggle_response = ui.button(toggle).on_hover_text(if entry.enabled {
+                        "Disable this PIN: revoke and disconnect the linked device; it must pair again after re-enabling"
+                    } else {
+                        "Enable this PIN so the device can pair again"
+                    });
+                    if toggle_response.clicked() {
                         let enabled = !entry.enabled;
-                        match self
+                        let result = self
                             .server
                             .as_ref()
-                            .map(|s| s.access.set_enabled(entry.id, enabled))
-                        {
-                            Some(Ok(())) => self.ok_toast(format!(
-                                "{} “{}”",
-                                if enabled { "Enabled" } else { "Disabled" },
-                                entry.label
-                            )),
+                            .map(|s| s.access.set_enabled(entry.id, enabled));
+                        match result {
+                            Some(Ok(())) if enabled => {
+                                tracing::info!(
+                                    access_label = %entry.label,
+                                    "device access entry enabled from the server UI"
+                                );
+                                self.ok_toast(format!(
+                                    "Enabled “{}” — the device can pair again with its PIN",
+                                    entry.label
+                                ));
+                            }
+                            Some(Ok(())) => {
+                                let mut revoked = false;
+                                if let Some(client_id) = entry.paired_client_id
+                                    && let Some(server) = self.server.as_ref()
+                                {
+                                    let had_token =
+                                        server.paired.remove(&client_id).unwrap_or(false);
+                                    let _ = server.access.unlink_client(&client_id);
+                                    revoked =
+                                        had_token || server.presence.disconnect(&client_id);
+                                }
+                                tracing::info!(
+                                    access_label = %entry.label,
+                                    client_revoked = revoked,
+                                    "device access entry disabled from the server UI (linked token revoked)"
+                                );
+                                self.ok_toast(format!(
+                                    "Disabled “{}”{}",
+                                    entry.label,
+                                    if revoked {
+                                        " — device revoked and disconnected"
+                                    } else {
+                                        " — new pairings with this PIN are blocked"
+                                    }
+                                ));
+                            }
                             Some(Err(error)) => self.error_toast(error.to_string()),
                             None => {}
                         }

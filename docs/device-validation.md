@@ -1557,6 +1557,15 @@ online. Windows Desktop also re-authenticated (11:26:31). At that moment
 PIN. To require a PIN, add a device PIN entry in Access & PINs (this switches to
 per-device PIN mode) and pair each device.
 
+**Follow-up — Disable/Enable semantics (2026-12-21 11:30):** the first
+implementation only toggled the `enabled` flag; an already-connected device (and
+its token) kept working, so the button looked ineffective. Disable now also
+revokes the paired token, unlinks the entry and disconnects the linked client;
+authentication rejects a client linked to a disabled entry as defense in depth.
+Enable lets the device pair again with its PIN (re-approval as configured).
+Store unit test `disable_persists_and_blocks_new_pairing_until_enabled` added
+(server library 61 tests); access toggles are logged.
+
 ## Release v0.3.0 (2026-12-20)
 
 **Release page:** https://github.com/AnassAzeroual/StreamDeckv2/releases/tag/v0.3.0

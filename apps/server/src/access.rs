@@ -271,6 +271,21 @@ impl DeviceAccessStore {
         self.len() == 0
     }
 
+    /// Whether `client_id` is linked to an entry that is currently disabled.
+    ///
+    /// Disabling an entry also revokes/unlinks the device in the server UI; this
+    /// check is defense-in-depth for direct edits and for rejecting an existing
+    /// token before any new session can be established.
+    #[must_use]
+    pub fn client_is_blocked(&self, client_id: &ClientId) -> bool {
+        self.inner.lock().is_ok_and(|inner| {
+            inner
+                .entries
+                .iter()
+                .any(|entry| !entry.enabled && entry.paired_client_id.as_ref() == Some(client_id))
+        })
+    }
+
     /// Clone all access entries.
     #[must_use]
     pub fn snapshot(&self) -> Vec<DeviceAccessEntry> {
@@ -367,7 +382,12 @@ impl DeviceAccessStore {
         )
     }
 
-    /// Enable or disable an entry. Disabling does not revoke an existing token.
+    /// Enable or disable an entry for new pairings.
+    ///
+    /// Direct callers are responsible for revoking a linked token; the server
+    /// UI disables an entry by calling this, then removes the linked pairing,
+    /// unlinks the entry and disconnects the client. Authentication also treats
+    /// a client linked to a disabled entry as blocked.
     ///
     /// # Errors
     ///
@@ -778,6 +798,51 @@ mod tests {
             .expect("complete");
         assert_eq!(store.unlink_client(&client).expect("unlink"), 1);
         assert!(store.snapshot()[0].paired_client_id.is_none());
+        fs::remove_dir_all(path.parent().unwrap()).ok();
+    }
+
+    #[test]
+    fn disable_persists_and_blocks_new_pairing_until_enabled() {
+        let path = temp_path("toggle");
+        let store =
+            DeviceAccessStore::load(path.clone(), 5, Duration::from_secs(30)).expect("load");
+        let entry = store
+            .add(
+                "Phone",
+                ExpectedPlatform::Phone,
+                DeviceApproval::AskOnPc,
+                &pin("445566"),
+            )
+            .expect("add");
+        let client = ClientId::new();
+        let claim = store
+            .begin_pairing(&pin("445566"), ClientPlatform::Android, now_ms())
+            .expect("claim");
+        store
+            .complete_pairing(claim.entry_id, client, "Phone", "android", "0.3.0")
+            .expect("complete");
+        assert!(!store.client_is_blocked(&client));
+
+        store.set_enabled(entry.id, false).expect("disable");
+        assert!(!store.snapshot()[0].enabled);
+        assert!(store.client_is_blocked(&client));
+        let disabled_reloaded =
+            DeviceAccessStore::load(path.clone(), 5, Duration::from_secs(30)).expect("reload");
+        assert!(!disabled_reloaded.snapshot()[0].enabled);
+        assert!(matches!(
+            disabled_reloaded
+                .begin_pairing(&pin("445566"), ClientPlatform::Android, now_ms())
+                .expect_err("disabled entry must not pair"),
+            DevicePinFailure::Incorrect { .. } | DevicePinFailure::Locked { .. }
+        ));
+
+        store.set_enabled(entry.id, true).expect("enable");
+        assert!(store.snapshot()[0].enabled);
+        assert!(!store.client_is_blocked(&client));
+        let claim = store
+            .begin_pairing(&pin("445566"), ClientPlatform::Android, now_ms() + 31_000)
+            .expect("enabled entry can pair again");
+        assert_eq!(claim.entry_id, entry.id);
         fs::remove_dir_all(path.parent().unwrap()).ok();
     }
 }

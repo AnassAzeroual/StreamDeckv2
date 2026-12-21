@@ -99,6 +99,12 @@ attempt-limited and temporarily locked. A PIN is never written to tracing/logs.
 
 **Change PIN:** replaces the hash, clears the link, revokes the old client token
 and disconnects the linked session; the device must pair again with the new PIN.
+**Disable** blocks the PIN from pairing and immediately revokes the linked
+device token, unlinks the entry and disconnects the device (if the token is
+already gone it still blocks new pairings); the client will fall back to the
+pairing screen. **Enable** allows the entry to pair again, but the device must
+enter its PIN (and be approved, if configured) once more. Toggling is logged in
+the server log.
 **Delete:** removes the entry and revokes any linked session. Deleting the last
 entry returns to the legacy pairing mode shown in the UI.
 

@@ -371,16 +371,23 @@ async fn run_handshake(
                 // valid paired token is required even if config pairing is
                 // `disabled`, and Pair must use one of the device PINs.
                 let device_mode = ctx.access.device_mode();
+                let token_valid = token
+                    .as_ref()
+                    .is_some_and(|token| ctx.paired.verify_token(&client.client_id, token));
+                let blocked_by_access =
+                    token_valid && ctx.access.client_is_blocked(&client.client_id);
+                if blocked_by_access {
+                    tracing::info!(
+                        client_id = %client.client_id,
+                        "client is linked to a disabled device access entry; requiring pairing"
+                    );
+                }
                 let authenticated = if device_mode {
-                    token
-                        .as_ref()
-                        .is_some_and(|token| ctx.paired.verify_token(&client.client_id, token))
+                    token_valid && !blocked_by_access
                 } else {
                     match ctx.pairing.mode() {
                         PairingMode::Disabled => true,
-                        PairingMode::Pin => token
-                            .as_ref()
-                            .is_some_and(|token| ctx.paired.verify_token(&client.client_id, token)),
+                        PairingMode::Pin => token_valid && !blocked_by_access,
                     }
                 };
                 if authenticated {

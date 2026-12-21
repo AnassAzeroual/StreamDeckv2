@@ -1129,6 +1129,13 @@ retried (server saw no connection attempts). The installer now places the GUI at
 connections. See device-validation v0.4.0 for log evidence. This also explains
 why LAN validation must not stop at the local Windows client.
 
+**Follow-up — access entry disable toggle:** user reported Disable/Enable not
+working. Root cause: disable only set the entry flag and deliberately kept the
+existing token/session, so the phone stayed connected. Updated the UI to revoke
+the paired token, unlink and disconnect on Disable, reject sessions linked to a
+disabled entry in Hello auth, log the toggle, and require re-pairing with the
+entry's PIN after Enable. Unit test covers persistence/blocking; server lib 61.
+
 ## 7. Goal
 
 A persisted session goal drives this migration: replace every React page and
@@ -1136,6 +1143,5 @@ component with Angular 22.3.4 best-practice implementations (standalone,
 zoneless, signals, new control flow, typed forms, lazy router, tests), preserve
 protocol/server and all features, validate on Android and Windows, switch Tauri
 at parity, remove React, and do not sync/release until the user says **sync**.
-
 
 
