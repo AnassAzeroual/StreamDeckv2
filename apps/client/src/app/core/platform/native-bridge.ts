@@ -14,6 +14,12 @@ export interface StreamDeckNative {
    * already performed, no sound) or 'silent' (do nothing).
    */
   keyFeedback?: () => KeyFeedbackMode;
+  /** Polled JSON snapshot of the Android GitHub-release updater state. */
+  getUpdateStatus?: () => string;
+  /** Start the Android latest-release check (runs in the background). */
+  checkForUpdate?: () => void;
+  /** Download the available APK (or retry opening the package installer). */
+  downloadAndInstallUpdate?: () => void;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -66,6 +72,44 @@ export class NativeBridge {
       // Bridge unavailable or failed: fall back to the sound feedback.
     }
     return 'sound';
+  }
+
+  /** True when the native Android updater bridge is available. */
+  updateSupported(): boolean {
+    const bridge = this.bridge();
+    return (
+      typeof bridge?.getUpdateStatus === 'function' &&
+      typeof bridge?.checkForUpdate === 'function' &&
+      typeof bridge?.downloadAndInstallUpdate === 'function'
+    );
+  }
+
+  updateStatusJson(): string | null {
+    try {
+      return this.bridge()?.getUpdateStatus?.() ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  checkForUpdate(): boolean {
+    try {
+      if (!this.updateSupported()) return false;
+      this.bridge()!.checkForUpdate!();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  downloadAndInstallUpdate(): boolean {
+    try {
+      if (!this.updateSupported()) return false;
+      this.bridge()!.downloadAndInstallUpdate!();
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   private bridge(): StreamDeckNative | undefined {

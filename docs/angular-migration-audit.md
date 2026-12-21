@@ -1166,6 +1166,17 @@ manual picker actions suppress the one-shot. New pure helper
 Windows NSIS and signed Android 0.4.0 APK; S25 Ultra validated fresh-launch
 auto-enter and post-power-off stay-on-list (4 s/7 s checks).
 
+**Follow-up — Android GitHub-release updater:** repo made public; Android
+MainActivity bridge (`getUpdateStatus`, `checkForUpdate`,
+`downloadAndInstallUpdate`) downloads the latest public release APK and checks
+digest/signing/package/version before launching the package installer via
+FileProvider; `REQUEST_INSTALL_PACKAGES` + pending install permission resume.
+New Angular `ClientUpdate` service + deck header download button only for newer
+releases; helpers/specs added; Angular 87 tests. Device check on 0.4.0 saw
+latest v0.3.0 and logged `up_to_date` (no icon). Available/download/install
+path awaits a newer release for device exercise. Windows client rebuilt too
+(no native bridge, so no icon).
+
 ## 7. Goal
 
 A persisted session goal drives this migration: replace every React page and

@@ -1610,6 +1610,29 @@ the connected deck; tapping the deck power-off showed the single-PC list and it
 remained on the list after 4 s and 7 s (auto-enter did not re-fire). Manual
 Connect/Refresh still work as before.
 
+**Follow-up — Android GitHub-release updater (2026-12-21 13:18):** made the
+GitHub repository public (with user approval) so anonymous release API/assets
+are readable. Added Android native bridge methods in `MainActivity.kt`
+(`getUpdateStatus`, `checkForUpdate`, `downloadAndInstallUpdate`) and the
+Angular `ClientUpdate` service/deck header button. The native side checks
+`https://api.github.com/repos/AnassAzeroual/StreamDeckv2/releases/latest`,
+compares SemVer against `BuildConfig.VERSION_NAME`, selects
+`StreamDeck-<version>-android.apk` from the release, downloads to
+`cacheDir/updates/`, validates SHA-256 against GitHub's asset digest when
+present, checks package name, exact versionName, newer versionCode and that the
+APK signing certificate matches the installed app, then opens the system
+installer through FileProvider. Added `REQUEST_INSTALL_PACKAGES`; on first use
+the app opens Android's "install unknown apps" screen, and `onResume` retries
+the pending installer after permission is granted. If the latest release is
+not newer, the download icon is hidden. Angular 20 files / 87 tests pass;
+Android release APK (0.4.0, versionCode 4000, same debug signing key) rebuilt and
+installed. Device check: logcat `update check: current=0.4.0 latest=0.3.0 ->
+up_to_date`; header shows no download icon as expected. The available →
+download → installer path is **not yet device-exercised** because the public
+latest release (v0.3.0) is older than 0.4.0; it will be tested when a newer
+release is published. Windows NSIS 0.4.0 rebuilt/installed with the shared
+Angular code (no native update bridge → no icon on desktop).
+
 ## Release v0.3.0 (2026-12-20)
 
 **Release page:** https://github.com/AnassAzeroual/StreamDeckv2/releases/tag/v0.3.0

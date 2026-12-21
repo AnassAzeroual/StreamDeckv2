@@ -65,6 +65,17 @@ versions together. This repository is private, so sign in to GitHub to download.
   “Switch PC”, or any manual picker action suppresses auto-enter for the rest of
   that app session — so after disconnecting, even a single-PC list stays on the
   list. Reopening/relaunching the app enables the one-shot again.
+- **Android update button:** the deck header shows a download icon only when the
+  latest public GitHub release is **newer than the installed app**. Tapping it
+  downloads the release's Android APK, verifies the asset SHA-256 digest (when
+  GitHub provides it), package name, version and signing certificate against the
+  installed app, then opens the Android package installer (the system asks for
+  install-from-this-source permission on first use and always asks confirmation).
+  If the latest release is the same or older, no icon is shown. The repository
+  was made public on 2026-12-21 so the phone can read releases anonymously; the
+  current latest release is v0.3.0, older than the installed 0.4.0 app, so the
+  icon appears once a newer release is published. See
+  [docs/device-validation.md](docs/device-validation.md).
 - **Windows installer:** installs the GUI as `streamdeck-server.exe` (preserving
   existing Windows Firewall allowances for that path — the previous GUI filename
   had no rule and blocked LAN clients) and the headless CLI as

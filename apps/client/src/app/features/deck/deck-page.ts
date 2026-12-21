@@ -6,6 +6,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
   inject,
   signal,
 } from '@angular/core';
@@ -16,6 +17,11 @@ import { map } from 'rxjs';
 import { ClientApi } from '../../core/api/client-api';
 import { errorMessage } from '../../core/api/api-error';
 import { KeyFeedback } from '../../core/platform/key-feedback';
+import {
+  ClientUpdate,
+  isUpdateActionable,
+  type ClientUpdatePhase,
+} from '../../core/platform/client-update';
 import { ClientStore } from '../../core/state/client-store';
 import { StartupAutoConnect } from '../../core/state/startup-auto-connect';
 import { folderTargetForAction } from '../../core/state/folders';
@@ -57,6 +63,24 @@ import {
           }
         </div>
         <nav class="deck-actions" aria-label="Deck controls">
+          @if (showUpdateButton()) {
+            <button
+              type="button"
+              class="icon-button update-button"
+              [class.update-available]="updatePhase() === 'available'"
+              (click)="tapUpdate()"
+              [disabled]="updateDownloading()"
+              [title]="updateTitle()"
+              [attr.aria-label]="updateTitle()"
+              data-testid="update-button"
+            >
+              @if (updateDownloading()) {
+                <app-spinner [size]="16" />
+              } @else {
+                <app-icon name="download" [size]="18" />
+              }
+            </button>
+          }
           <button
             type="button"
             class="icon-button"
@@ -377,6 +401,10 @@ import {
 
     .deck-actions .icon-button.danger:hover:not(:disabled) {
       color: #fca5a5;
+    }
+
+    .deck-actions .icon-button.update-available {
+      color: var(--accent, #38bdf8);
     }
 
     .deck-banner {
@@ -914,6 +942,7 @@ export class DeckPage {
   private readonly api = inject(ClientApi);
   private readonly startupAutoConnect = inject(StartupAutoConnect);
   private readonly keyFeedback = inject(KeyFeedback);
+  protected readonly update = inject(ClientUpdate);
   private readonly toasts = inject(ToastService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
@@ -924,6 +953,33 @@ export class DeckPage {
   protected readonly connected = this.store.isConnected;
   protected readonly reconnecting = computed(() => this.phase() === 'reconnecting');
   protected readonly pingBusy = signal(false);
+  protected readonly updatePhase = computed<ClientUpdatePhase | null>(
+    () => this.update.status()?.phase ?? null,
+  );
+  protected readonly showUpdateButton = computed(() =>
+    isUpdateActionable(this.update.status()),
+  );
+  protected readonly updateDownloading = computed(
+    () => this.updatePhase() === 'downloading',
+  );
+  protected readonly updateTitle = computed(() => {
+    const status = this.update.status();
+    if (!status) return 'Update StreamDeck';
+    if (status.phase === 'downloading') {
+      const progress =
+        status.totalBytes > 0
+          ? ` ${Math.min(100, Math.round((status.bytesDownloaded / status.totalBytes) * 100))}%`
+          : '';
+      return `Downloading StreamDeck ${status.latestVersion ?? 'update'}…${progress}`;
+    }
+    if (status.phase === 'permission') {
+      return 'Allow StreamDeck to install the update, then return';
+    }
+    if (status.phase === 'ready' || status.phase === 'installing') {
+      return `Install StreamDeck ${status.latestVersion ?? 'update'}`;
+    }
+    return `Download and install StreamDeck ${status.latestVersion ?? 'update'}`;
+  });
 
   // Folder navigation is URL state (`/deck?folder=a&folder=b`), so browser and
   // Android hardware back move one folder level at a time and deep links work.
@@ -957,6 +1013,53 @@ export class DeckPage {
 
   private pressTimer: ReturnType<typeof setTimeout> | null = null;
   private pressFired = false;
+  private lastUpdatePhase: ClientUpdatePhase | null = null;
+
+  constructor() {
+    this.update.start();
+    effect(() => {
+      const status = this.update.status();
+      if (!status || status.phase === this.lastUpdatePhase) return;
+      this.lastUpdatePhase = status.phase;
+      if (status.phase === 'available') {
+        this.toasts.show(
+          'info',
+          `StreamDeck ${status.latestVersion ?? 'update'} is available. Tap the download icon to install it.`,
+        );
+      } else if (status.phase === 'error') {
+        this.toasts.show('error', status.error ?? 'Update check failed');
+      } else if (status.phase === 'permission') {
+        this.toasts.show(
+          'info',
+          status.message ??
+            'Allow StreamDeck to install the update, then return to the app.',
+        );
+      }
+    });
+  }
+
+  protected tapUpdate(): void {
+    const status = this.update.status();
+    if (!status) return;
+    if (status.phase === 'available') {
+      this.update.install();
+      const after = this.update.status();
+      if (after?.phase === 'error') {
+        this.toasts.show('error', after.error ?? 'Could not start update download');
+      } else {
+        this.toasts.show(
+          'info',
+          `Downloading StreamDeck ${status.latestVersion ?? 'update'}…`,
+        );
+      }
+    } else if (
+      status.phase === 'ready' ||
+      status.phase === 'permission' ||
+      status.phase === 'installing'
+    ) {
+      this.update.install();
+    }
+  }
 
   protected countdownFontSize(iconSize: number): number {
     return Math.round(iconSize * 1.25);
