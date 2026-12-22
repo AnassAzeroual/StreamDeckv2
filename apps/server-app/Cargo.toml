@@ -18,6 +18,7 @@ path = "src/main.rs"
 [dependencies]
 streamdeck-server = { path = "../server" }
 streamdeck-protocol.workspace = true
+streamdeck-engine.workspace = true
 streamdeck-update.workspace = true
 anyhow.workspace = true
 clap.workspace = true

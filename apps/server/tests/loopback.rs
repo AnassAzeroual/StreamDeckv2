@@ -941,7 +941,8 @@ async fn rename_server_broadcasts_persists_and_new_hello_uses_new_name() {
     let mut events_b = accept_event_stream(&conn_b).await.expect("events b");
     let _ = read_event(&mut events_b).await;
 
-    // Rename from client A; reply carries the updated public ServerInfo.
+    // A client can no longer rename the server. The old request variant is
+    // rejected with an actionable message and no state changes.
     let old_server_id = server.server_id();
     let rename_id = send(
         &mut send_a,
@@ -953,13 +954,28 @@ async fn rename_server_broadcasts_persists_and_new_hello_uses_new_name() {
     let reply = read_reply(&mut recv_a).await;
     assert_eq!(reply.id, rename_id);
     match reply.reply {
-        ServerReply::ServerRenamed { server: renamed } => {
-            assert_eq!(renamed.name.as_str(), "Editing Studio");
-            assert_eq!(renamed.server_id, old_server_id);
-            assert_eq!(renamed.protocol_version, PROTOCOL_VERSION);
+        ServerReply::Error { error } => {
+            assert_eq!(error.code, ErrorCode::InvalidRequest);
+            assert!(error.message.contains("Server app"));
         }
-        other => panic!("expected server_renamed, got {other:?}"),
+        other => panic!("expected rejected rename, got {other:?}"),
     }
+    assert_ne!(server.identity().info().name.as_str(), "Editing Studio");
+
+    // The server app owns rename: identity.rename persists + updates mDNS, and
+    // publishing ServerRenamed on the engine's ordered event stream pushes the
+    // new name to every connected client.
+    let renamed = server
+        .identity()
+        .rename(&DisplayName::new("Editing Studio").expect("name"))
+        .expect("server-side rename");
+    assert_eq!(renamed.server_id, old_server_id);
+    assert_eq!(renamed.protocol_version, PROTOCOL_VERSION);
+    server
+        .engine_handle()
+        .publish_event(ServerEvent::ServerRenamed {
+            server: renamed.clone(),
+        });
 
     // Both connected sessions receive the broadcast with the same identity.
     for (label, events) in [("a", &mut events_a), ("b", &mut events_b)] {

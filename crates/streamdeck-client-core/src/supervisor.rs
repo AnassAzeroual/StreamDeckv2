@@ -27,9 +27,9 @@ use std::{
 
 use streamdeck_protocol::{
     ActionCatalog, ActionId, CertificateFingerprint, ClientInfo, ClientPlatform, ClientRequest,
-    ClientToken, CustomAction, DisplayName, ErrorCode, InstalledApplication, PROTOCOL_VERSION,
-    PairingMode, PairingPin, Profile, ProfileBundle, ProfileId, ProfileImportMode, ProfilesState,
-    ReplyFrame, RequestFrame, RequestId, RpcError, ServerEvent, ServerId, ServerInfo, ServerReply,
+    ClientToken, CustomAction, ErrorCode, InstalledApplication, PROTOCOL_VERSION, PairingMode,
+    PairingPin, Profile, ProfileBundle, ProfileId, ProfileImportMode, ProfilesState, ReplyFrame,
+    RequestFrame, RequestId, RpcError, ServerEvent, ServerId, ServerInfo, ServerReply,
     StateSnapshot, SystemActionDescriptor, UserAccountDescriptor, wire::validate_catalog,
 };
 use streamdeck_transport::{
@@ -189,10 +189,6 @@ enum SessionCommand {
     Ping {
         nonce: u64,
         reply: oneshot::Sender<Result<u64, CoreError>>,
-    },
-    RenameServer {
-        name: DisplayName,
-        reply: oneshot::Sender<Result<ServerInfo, CoreError>>,
     },
     Profile {
         request: ProfileRequest,
@@ -562,44 +558,6 @@ impl ConnectionSupervisor {
         self.emit(ClientEvent::PingResult { rtt_ms: rtt });
         self.emit(ClientEvent::ConnectionChanged);
         Ok(rtt)
-    }
-
-    /// Rename the connected PC live.
-    ///
-    /// The server validates and persists the new name, updates its mDNS
-    /// advertisement, and broadcasts the change to every connected client. This
-    /// client's header, server-list cache, and stored pairing name are updated
-    /// before the method resolves; the rename also arrives as a
-    /// `ServerRenamed` event.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`CoreError::NotConnected`] when no session is active, or a
-    /// rejected/invalid-input error from the server (for example a read-only
-    /// config file).
-    pub async fn rename_server(&self, name: DisplayName) -> Result<ServerInfo, CoreError> {
-        let (tx, (reply_tx, reply_rx)) = {
-            let shared = self.lock();
-            if shared.view.phase != ConnectionPhase::Connected {
-                return Err(CoreError::NotConnected);
-            }
-            let tx = shared.session_tx.clone().ok_or(CoreError::NotConnected)?;
-            (tx, oneshot::channel())
-        };
-        if tx
-            .send(SessionCommand::RenameServer {
-                name,
-                reply: reply_tx,
-            })
-            .await
-            .is_err()
-        {
-            return Err(CoreError::NotConnected);
-        }
-        timeout(RPC_TIMEOUT + Duration::from_secs(1), reply_rx)
-            .await
-            .map_err(|_| CoreError::Internal("rename timed out".to_owned()))?
-            .map_err(|_| CoreError::NotConnected)?
     }
 
     /// Create or update one shared profile on the connected server.
@@ -1462,9 +1420,6 @@ impl SessionRun {
                 Some(SessionCommand::Ping { reply, .. }) => {
                     let _ = reply.send(Err(CoreError::NotConnected));
                 }
-                Some(SessionCommand::RenameServer { reply, .. }) => {
-                    let _ = reply.send(Err(CoreError::NotConnected));
-                }
                 Some(SessionCommand::Profile { reply, .. }) => {
                     let _ = reply.send(Err(CoreError::NotConnected));
                 }
@@ -1853,9 +1808,6 @@ impl SessionRun {
             SessionCommand::Profile { request, reply } => {
                 self.handle_profile(request, reply, send, recv).await
             }
-            SessionCommand::RenameServer { name, reply } => {
-                self.handle_rename(name, reply, send, recv).await
-            }
             SessionCommand::Ping { nonce, reply } => {
                 self.handle_ping(nonce, reply, send, recv).await
             }
@@ -1976,49 +1928,6 @@ impl SessionRun {
                 _ => {
                     let _ = reply.send(Err(CoreError::Internal(
                         "unexpected reply to profile request".to_owned(),
-                    )));
-                }
-            },
-            Err(failure) => {
-                let message = failure.to_string();
-                let _ = reply.send(Err(CoreError::Internal(message)));
-                if matches!(failure, RpcFailure::Transport(_) | RpcFailure::Closed) {
-                    return LoopControl::ConnectionLost;
-                }
-            }
-        }
-        LoopControl::Continue
-    }
-
-    async fn handle_rename(
-        &self,
-        name: DisplayName,
-        reply: oneshot::Sender<Result<ServerInfo, CoreError>>,
-        send: &mut SendStream,
-        recv: &mut RecvStream,
-    ) -> LoopControl {
-        let frame = RequestFrame {
-            id: RequestId::new(),
-            request: ClientRequest::RenameServer { name },
-        };
-        match rpc_frame(send, recv, &frame, RPC_TIMEOUT).await {
-            Ok(reply_frame) => match reply_frame.reply {
-                ServerReply::ServerRenamed { server } => {
-                    if apply_server_renamed(&self.ctx, self.generation, self.server_id, &server) {
-                        let _ = reply.send(Ok(server));
-                    } else {
-                        let _ = reply.send(Err(CoreError::NotConnected));
-                    }
-                }
-                ServerReply::Error { error } => {
-                    let _ = reply.send(Err(CoreError::Rejected(format!(
-                        "{}: {}",
-                        error.code, error.message
-                    ))));
-                }
-                _ => {
-                    let _ = reply.send(Err(CoreError::Internal(
-                        "unexpected reply to rename request".to_owned(),
                     )));
                 }
             },

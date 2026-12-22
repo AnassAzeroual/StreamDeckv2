@@ -33,38 +33,10 @@
                 <span class="settings-row-value wrap-anywhere">{{ protocol() }}</span>
               </div>
 
-              <form class="settings-rename" (submit)="submitRename($event)">
-                <label class="field" for="settings-pc-name">
-                  <span>PC name</span>
-                  <input
-                    id="settings-pc-name"
-                    [formControl]="nameControl"
-                    maxlength="48"
-                    placeholder="PC name"
-                    autocomplete="off"
-                  />
-                </label>
-                <button
-                  type="submit"
-                  class="primary-button"
-                  [disabled]="!canRename() || renameBusy() || renameDisabled()"
-                >
-                  @if (renameBusy()) {
-                    <app-spinner [size]="14" />
-                  } @else {
-                    <app-icon name="pencil" [size]="14" />
-                  }
-                  {{ renameBusy() ? 'Saving…' : 'Rename PC' }}
-                </button>
-              </form>
-              @if (renameError(); as error) {
-                <p class="settings-error" role="alert">{{ error }}</p>
-              } @else {
-                <p class="settings-help">
-                  The new name is saved on the PC and pushed to every connected client (1–48
-                  characters).
-                </p>
-              }
+              <p class="settings-help" data-testid="server-name-readonly-help">
+                The PC name is read-only here. Change it from the StreamDeck Server app on the
+                PC (Settings → Server name); every connected app updates automatically.
+              </p>
               <div class="settings-actions">
                 <a class="ghost-button" routerLink="/connect">
                   <app-icon name="monitor-smartphone" [size]="15" /> Switch PC

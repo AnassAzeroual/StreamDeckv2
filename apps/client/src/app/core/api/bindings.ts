@@ -38,11 +38,6 @@ export const commands = {
 	executeAction: (actionId: string, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("execute_action", { actionId }, options)),
 	/** Ping the connected PC and return the measured RTT. */
 	pingServer: (options?: InvokeOptions) => typedError<PingDto, IpcError>(__TAURI_INVOKE("ping_server", undefined, options)),
-	/**
-	 * Rename the connected PC live. The server persists the name in its config,
-	 * updates mDNS and broadcasts the change to every connected client.
-	 */
-	renameServer: (name: string, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("rename_server", { name }, options)),
 	/** Return the connected catalog and authoritative state. */
 	getCatalogAndState: (options?: InvokeOptions) => typedError<CatalogStateDto_Serialize, IpcError>(__TAURI_INVOKE("get_catalog_and_state", undefined, options)),
 	/** List profile summaries with the effective active flag. */

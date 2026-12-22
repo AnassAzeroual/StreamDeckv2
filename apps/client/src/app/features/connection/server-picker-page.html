@@ -113,99 +113,39 @@
                 </div>
               </button>
 
-              @if (row.server.paired || row.canRename) {
+              @if (row.server.paired) {
                 <div class="server-links">
-                  @if (row.canRename) {
+                  @if (confirmForget() === row.server.id) {
+                    <div class="forget-confirm">
+                      <span>
+                        Remove the pairing with this PC? Its saved fingerprint and token are
+                        deleted from this device.
+                      </span>
+                      <button
+                        type="button"
+                        class="danger-button small"
+                        (click)="forget(row.server.id)"
+                      >
+                        Remove
+                      </button>
+                      <button
+                        type="button"
+                        class="ghost-button small"
+                        (click)="confirmForget.set(null)"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  } @else {
                     <button
                       type="button"
                       class="link-button small"
-                      [attr.data-testid]="'rename-pc-' + row.server.id"
-                      (click)="startRename(row.server)"
+                      (click)="confirmForget.set(row.server.id)"
                     >
-                      <app-icon name="pencil" [size]="13" /> Rename PC
+                      Remove pairing
                     </button>
-                  }
-                  @if (row.server.paired) {
-                    @if (confirmForget() === row.server.id) {
-                      <div class="forget-confirm">
-                        <span>
-                          Remove the pairing with this PC? Its saved fingerprint and token are
-                          deleted from this device.
-                        </span>
-                        <button
-                          type="button"
-                          class="danger-button small"
-                          (click)="forget(row.server.id)"
-                        >
-                          Remove
-                        </button>
-                        <button
-                          type="button"
-                          class="ghost-button small"
-                          (click)="confirmForget.set(null)"
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                    } @else {
-                      <button
-                        type="button"
-                        class="link-button small"
-                        (click)="confirmForget.set(row.server.id)"
-                      >
-                        Remove pairing
-                      </button>
-                    }
                   }
                 </div>
-              }
-
-              @if (renamingId() === row.server.id) {
-                <form
-                  class="pc-rename-form"
-                  data-testid="pc-rename-form"
-                  (submit)="submitRename($event)"
-                >
-                  <label class="field grow">
-                    <span>PC name</span>
-                    <input
-                      #renameInput
-                      type="text"
-                      [formControl]="renameControl"
-                      maxlength="48"
-                      placeholder="e.g. Editing Studio"
-                      data-testid="pc-rename-input"
-                      autocomplete="off"
-                    />
-                  </label>
-                  <div class="pc-rename-actions">
-                    <button
-                      type="submit"
-                      class="primary-button small"
-                      data-testid="pc-rename-save"
-                      [disabled]="renameBusy() || renameValue().trim().length === 0"
-                    >
-                      @if (renameBusy()) {
-                        <app-spinner [size]="14" />
-                      } @else {
-                        Save name
-                      }
-                    </button>
-                    <button
-                      type="button"
-                      class="ghost-button small"
-                      [disabled]="renameBusy()"
-                      (click)="cancelRename()"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                  @if (renameError(); as renameFailure) {
-                    <div class="form-error" role="alert" data-testid="pc-rename-error">
-                      {{ renameFailure }}
-                    </div>
-                  }
-                </form>
               }
             </li>
           }

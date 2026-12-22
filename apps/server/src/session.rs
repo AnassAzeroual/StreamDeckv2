@@ -1185,33 +1185,6 @@ fn late_hello_reply(first: bool) -> ServerReply {
     }
 }
 
-/// Rename the connected PC and broadcast `ServerRenamed` to every session.
-async fn rename_server_reply(
-    ctx: &Arc<SessionContext>,
-    client_id: ClientId,
-    name: streamdeck_protocol::DisplayName,
-) -> ServerReply {
-    let before = ctx.identity.info().name;
-    match ctx.identity.rename_async(name).await {
-        Ok(server) => {
-            if before != server.name {
-                ctx.engine.publish_event(ServerEvent::ServerRenamed {
-                    server: server.clone(),
-                });
-                tracing::info!(
-                    client_id = %client_id,
-                    name = %server.name,
-                    "PC renamed by client"
-                );
-            }
-            ServerReply::ServerRenamed { server }
-        }
-        Err(message) => ServerReply::Error {
-            error: RpcError::new(ErrorCode::Internal, message),
-        },
-    }
-}
-
 /// Dispatch one authenticated control request to its handler.
 async fn dispatch_request(
     ctx: &Arc<SessionContext>,
@@ -1276,7 +1249,15 @@ async fn dispatch_request(
             nonce,
             server_time_ms: TimestampMs::now(),
         },
-        ClientRequest::RenameServer { name } => rename_server_reply(ctx, client_id, name).await,
+        // The server display name is owned by the PC's server app (Settings).
+        // Keep the request variant for older clients, but reject it with a
+        // clear message instead of allowing a remote rename.
+        ClientRequest::RenameServer { .. } => ServerReply::Error {
+            error: RpcError::new(
+                ErrorCode::InvalidRequest,
+                "Only the StreamDeck Server app on this PC can rename the server. Open Settings on the PC.",
+            ),
+        },
     }
 }
 

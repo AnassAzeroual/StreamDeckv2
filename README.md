@@ -36,6 +36,18 @@ Each release also includes `SHA256SUMS.txt` and a macOS `.dmg.sha256`. Server,
 Windows client, Android APK and macOS DMG speak **protocol v6**; download matching
 versions together. The repository and releases are public.
 
+## What's new in v0.4.11
+
+- **Rename the server from the server app:** open **Server → Settings → Server
+  name** on the PC, type a new name (1–48 characters) and click **Rename
+  server**. It is saved to the config, updates discovery and is pushed live to
+  every connected Windows/Android client.
+- **Clients can no longer rename the server:** the rename form was removed from
+  client Settings and the PC list, the client RPC/command is gone, and the
+  server rejects old client rename requests. Clients show the name read-only
+  and update automatically when the server is renamed. See
+  [docs/release-v0.4.11.md](docs/release-v0.4.11.md).
+
 ## What's new in v0.4.10
 
 - **QR-code pairing on Android:** the server app now shows a scannable QR beside
@@ -180,7 +192,7 @@ versions together. The repository and releases are public.
 Build/run: `cargo build --release -p streamdeck-server-app -p streamdeck-server`
 then `target\release\streamdeck-server-app.exe --config <server.toml> --data-dir <data-dir>`.
 Full usage and PIN semantics: [docs/server-app.md](docs/server-app.md).
-Release notes and checksums: [docs/release-v0.4.10.md](docs/release-v0.4.10.md).
+Release notes and checksums: [docs/release-v0.4.11.md](docs/release-v0.4.11.md).
 
 ## What's new in v0.3.0
 

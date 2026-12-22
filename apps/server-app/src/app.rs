@@ -45,6 +45,8 @@ pub(crate) struct ServerAppDeps {
 pub(crate) struct ServerApp {
     pub(crate) config_path: PathBuf,
     pub(crate) data_dir: PathBuf,
+    pub(crate) server_name_input: String,
+    pub(crate) server_name_loaded: Option<String>,
     pub(crate) settings: GuiSettings,
     pub(crate) logs_hub: Arc<LogHub>,
     pub(crate) logs: LogsState,
@@ -107,6 +109,8 @@ impl ServerApp {
         Self {
             config_path,
             data_dir,
+            server_name_input: String::new(),
+            server_name_loaded: None,
             settings,
             logs_hub,
             logs: LogsState::default(),

@@ -8,6 +8,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use streamdeck_engine::EngineHandle;
 use streamdeck_protocol::{PairingMode, ServerId};
 use streamdeck_server::{
     access::DeviceAccessStore,
@@ -43,6 +44,9 @@ pub struct UiServer {
     pub fingerprint: String,
     /// Live server identity (name can change).
     pub identity: Arc<ServerIdentity>,
+    /// Engine event channel used by the server UI to announce identity changes
+    /// (for example a rename from Settings) to every connected client.
+    pub engine: EngineHandle,
     /// Per-device PIN store.
     pub access: Arc<DeviceAccessStore>,
     /// Live connected clients.
@@ -251,6 +255,7 @@ async fn start_server(
         server_id: server.server_id(),
         fingerprint: server.fingerprint().to_string(),
         identity: Arc::clone(server.identity()),
+        engine: server.engine_handle().clone(),
         access: Arc::clone(server.access()),
         presence: Arc::clone(server.presence()),
         paired: Arc::clone(server.paired()),

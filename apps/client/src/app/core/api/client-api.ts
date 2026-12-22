@@ -150,10 +150,6 @@ export class ClientApi {
     return this.call(commands.pingServer());
   }
 
-  renameServer(name: string): Promise<void> {
-    return this.callVoid(commands.renameServer(name));
-  }
-
   getProfile(profileId: string): Promise<ProfileDto> {
     return this.call(commands.getProfile(profileId));
   }

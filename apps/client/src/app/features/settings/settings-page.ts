@@ -1,22 +1,10 @@
-// Settings page: connection + live PC rename, current page access, device
-// information and Android keep-screen toggle. Uses a typed reactive
-// FormControl; navigation is router based; the keep-screen state is persisted
-// by the native bridge.
+// Settings page: connection info, current page access, device information and
+// Android keep-screen toggle. The server name is read-only here; only the
+// server app on the PC can rename it.
 
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  effect,
-  inject,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { Location } from '@angular/common';
-import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
-import { toSignal } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
-import { ClientApi } from '../../core/api/client-api';
-import { errorMessage } from '../../core/api/api-error';
 import { ClientStore } from '../../core/state/client-store';
 import { NativeBridge } from '../../core/platform/native-bridge';
 import { KeyFeedback } from '../../core/platform/key-feedback';
@@ -27,14 +15,13 @@ import {
 } from '../../core/platform/click-sounds';
 import { Icon } from '../../core/ui/icon';
 import { PageFrame } from '../../core/ui/page-frame';
-import { Spinner } from '../../core/ui/spinner';
 import { StatusDot } from '../../core/ui/status-dot';
 import { ToastService } from '../../core/ui/toast';
 
 @Component({
   selector: 'app-settings-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PageFrame, ReactiveFormsModule, RouterLink, Icon, Spinner, StatusDot],
+  imports: [PageFrame, RouterLink, Icon, StatusDot],
   templateUrl: './settings-page.html',
   styleUrl: './settings-page.css',
 })
@@ -43,27 +30,14 @@ export class SettingsPage {
   protected readonly native = inject(NativeBridge);
   private readonly clickSoundStore = inject(ClickSoundStore);
   private readonly keyFeedback = inject(KeyFeedback);
-  private readonly api = inject(ClientApi);
   private readonly toasts = inject(ToastService);
   private readonly router = inject(Router);
   private readonly location = inject(Location);
 
-  private lastServerKey = '';
   protected readonly clickSounds = CLICK_SOUNDS;
   protected readonly selectedSoundId = computed(
     () => this.clickSoundStore.selectedSound().id,
   );
-
-  protected readonly nameControl = new FormControl('', {
-    nonNullable: true,
-    validators: [Validators.required, Validators.maxLength(48)],
-  });
-  protected readonly nameValue = toSignal(this.nameControl.valueChanges, {
-    initialValue: this.nameControl.value,
-  });
-
-  protected readonly renameBusy = signal(false);
-  protected readonly renameError = signal<string | null>(null);
 
   protected readonly snapshot = this.store.snapshot;
   protected readonly connection = this.store.connection;
@@ -102,16 +76,6 @@ export class SettingsPage {
     this.native.isAndroid(this.snapshot()?.client.platform),
   );
 
-  protected readonly canRename = computed(
-    () => this.connected() && (this.server()?.online ?? false),
-  );
-
-  protected readonly renameDisabled = computed(() => {
-    const value = this.nameValue().trim();
-    const server = this.server();
-    return value.length === 0 || value === (server?.name ?? '');
-  });
-
   protected readonly phaseLabel = computed(() => {
     const phase = this.phase();
     return phase.charAt(0).toUpperCase() + phase.slice(1);
@@ -138,50 +102,8 @@ export class SettingsPage {
   });
 
   constructor() {
-    // Keep the PC name field in sync when the server name/id changes (but do not
-    // clobber the user's in-progress typing on unrelated snapshot refreshes).
-    effect(() => {
-      const server = this.server();
-      const key = server ? `${server.id}\u0000${server.name}` : '';
-      if (key === this.lastServerKey) return;
-      this.lastServerKey = key;
-      this.nameControl.setValue(server?.name ?? '');
-      this.renameError.set(null);
-    });
-
-    // Reactive forms are disabled through the control, not the DOM attribute.
-    effect(() => {
-      const disabled = !this.canRename() || this.renameBusy();
-      if (disabled === this.nameControl.disabled) return;
-      if (disabled) {
-        this.nameControl.disable({ emitEvent: false });
-      } else {
-        this.nameControl.enable({ emitEvent: false });
-      }
-    });
-
     // Refresh the native keep-screen value when Settings opens.
     this.native.refreshKeepScreenOn();
-  }
-
-  protected async submitRename(event: Event): Promise<void> {
-    event.preventDefault();
-    const value = this.nameControl.getRawValue().trim();
-    const server = this.server();
-    if (!server || !this.canRename() || !value || this.renameBusy() || value === server.name) {
-      return;
-    }
-    this.renameBusy.set(true);
-    this.renameError.set(null);
-    try {
-      await this.api.renameServer(value);
-      await this.store.refresh(true);
-      this.toasts.show('success', `PC renamed to “${value}”.`);
-    } catch (error) {
-      this.renameError.set(errorMessage(error));
-    } finally {
-      this.renameBusy.set(false);
-    }
   }
 
   protected selectSound(sound: ClickSoundOption): void {

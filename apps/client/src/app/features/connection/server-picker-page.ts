@@ -1,20 +1,10 @@
 // Server picker page (route `/connect`): mDNS-discovered PCs, pairing hints,
-// live PC rename, remove pairing and Switch PC. Root when disconnected; opened
-// from Settings → Switch PC while connected (then a back control is shown).
+// remove pairing and Switch PC. Root when disconnected; opened from Settings →
+// Switch PC while connected (then a back control is shown). Server names are
+// read-only here and are changed only from the server app on the PC.
 
-import {
-  ChangeDetectionStrategy,
-  Component,
-  ElementRef,
-  computed,
-  effect,
-  inject,
-  signal,
-  viewChild,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
 import { Location } from '@angular/common';
-import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
-import { toSignal } from '@angular/core/rxjs-interop';
 import type {
   DiscoveryStatusDto_Serialize as DiscoveryStatus,
   IncompatibleServerDto_Serialize as IncompatibleServer,
@@ -51,14 +41,13 @@ interface ServerRow {
   readonly address: string;
   readonly pairing: string;
   readonly aria: string;
-  readonly canRename: boolean;
   readonly isLast: boolean;
 }
 
 @Component({
   selector: 'app-connect-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, Banner, Icon, Spinner],
+  imports: [Banner, Icon, Spinner],
   templateUrl: './server-picker-page.html',
   styleUrl: './server-picker-page.css',
 })
@@ -68,7 +57,6 @@ export class ConnectPage {
   private readonly toasts = inject(ToastService);
   private readonly location = inject(Location);
   private readonly startupAutoConnect = inject(StartupAutoConnect);
-  private readonly renameInput = viewChild<ElementRef<HTMLInputElement>>('renameInput');
 
   protected readonly discovery = computed<DiscoveryStatus | null>(
     () => this.store.snapshot()?.discovery ?? null,
@@ -82,24 +70,10 @@ export class ConnectPage {
   );
   protected readonly showBack = this.store.isConnected;
 
-  protected readonly renameControl = new FormControl('', {
-    nonNullable: true,
-    validators: [Validators.required, Validators.maxLength(48)],
-  });
-  protected readonly renameValue = toSignal(this.renameControl.valueChanges, {
-    initialValue: this.renameControl.value,
-  });
-
   protected readonly busy = signal(false);
   protected readonly confirmForget = signal<string | null>(null);
-  protected readonly renamingId = signal<string | null>(null);
-  protected readonly renameBusy = signal(false);
-  protected readonly renameError = signal<string | null>(null);
 
   protected readonly rows = computed<readonly ServerRow[]>(() => {
-    const connected = this.store.isConnected();
-    const selectedId =
-      this.store.connection()?.serverId ?? this.store.snapshot()?.selectedServerId ?? null;
     const lastId = this.store.snapshot()?.lastServerId ?? null;
     return sortServers(this.store.servers()).map((server) => ({
       server,
@@ -109,7 +83,6 @@ export class ConnectPage {
       address: serverAddress(server),
       pairing: pairingText(server),
       aria: serverAriaLabel(server),
-      canRename: connected && server.online && server.id === selectedId,
       isLast: server.id === lastId,
     }));
   });
@@ -126,18 +99,6 @@ export class ConnectPage {
   );
 
   constructor() {
-    effect(() => {
-      if (this.renamingId() !== null) {
-        queueMicrotask(() => this.renameInput()?.nativeElement.focus());
-      }
-    });
-    effect(() => {
-      if (this.renameBusy()) {
-        this.renameControl.disable({ emitEvent: false });
-      } else {
-        this.renameControl.enable({ emitEvent: false });
-      }
-    });
     // Auto-enter only for the initial disconnected picker with exactly one
     // connectable PC. The reactive step re-evaluates on state changes; effect
     // cleanup cancels a pending settle timer naturally.
@@ -212,38 +173,6 @@ export class ConnectPage {
       this.toasts.show('info', 'Pairing removed. You can pair this PC again.');
     } catch (error) {
       this.toasts.show('error', errorMessage(error));
-    }
-  }
-
-  protected startRename(server: ServerDto): void {
-    this.cancelStartupAuto();
-    this.renamingId.set(server.id);
-    this.renameControl.setValue(server.name);
-    this.renameError.set(null);
-    this.confirmForget.set(null);
-  }
-
-  protected cancelRename(): void {
-    this.renamingId.set(null);
-    this.renameError.set(null);
-  }
-
-  protected async submitRename(event: Event): Promise<void> {
-    event.preventDefault();
-    this.cancelStartupAuto();
-    const name = this.renameControl.getRawValue().trim();
-    if (!name || this.renameBusy()) return;
-    this.renameBusy.set(true);
-    this.renameError.set(null);
-    try {
-      await this.api.renameServer(name);
-      await this.store.refresh(true);
-      this.renamingId.set(null);
-      this.toasts.show('success', `PC renamed to “${name}”.`);
-    } catch (error) {
-      this.renameError.set(errorMessage(error));
-    } finally {
-      this.renameBusy.set(false);
     }
   }
 

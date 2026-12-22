@@ -1,9 +1,10 @@
-//! Settings page: window/tray preferences, startup shortcut, paths, about.
+//! Settings page: server identity, window/tray preferences, startup shortcut,
+//! paths, about.
 
 use std::path::Path;
 
-use egui::RichText;
-use streamdeck_protocol::PROTOCOL_VERSION;
+use egui::{RichText, TextEdit};
+use streamdeck_protocol::{DisplayName, PROTOCOL_VERSION, ServerEvent};
 
 use crate::{
     app::ServerApp,
@@ -16,8 +17,9 @@ impl ServerApp {
         page_title(
             ui,
             "Settings",
-            "Window, background and startup preferences for this PC.",
+            "Server name, window, background and startup preferences for this PC.",
         );
+        server_identity_card(self, ui);
         if window_tray_card(ui, &mut self.settings) {
             self.persist_settings();
         }
@@ -27,6 +29,88 @@ impl ServerApp {
         paths_card(ui, &self.config_path, &self.data_dir);
         let server_id = self.server.as_ref().map(|s| s.server_id.to_string());
         about_card(ui, server_id.as_deref());
+    }
+}
+
+fn server_identity_card(app: &mut ServerApp, ui: &mut egui::Ui) {
+    let Some(server) = app.server.as_ref() else {
+        return;
+    };
+    let identity = server.identity.clone();
+    let engine = server.engine.clone();
+    let current = identity.info().name.to_string();
+    // Sync the input when Settings opens or after a rename, without clobbering
+    // an in-progress edit on unrelated repaint frames.
+    if app.server_name_loaded.as_deref() != Some(current.as_str()) {
+        app.server_name_input = current.clone();
+        app.server_name_loaded = Some(current.clone());
+    }
+    let mut rename_clicked = false;
+    card(ui, |ui| {
+        ui.label(
+            RichText::new("Server name")
+                .strong()
+                .size(16.0)
+                .color(theme::TEXT),
+        );
+        ui.label(
+            RichText::new(format!(
+                "Shown on this PC, in the server list and in every connected StreamDeck app (current: {current})."
+            ))
+            .size(12.0)
+            .color(theme::MUTED),
+        );
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            ui.add(
+                TextEdit::singleline(&mut app.server_name_input)
+                    .hint_text("e.g. Editing Studio")
+                    .desired_width(360.0)
+                    .char_limit(48),
+            );
+            let trimmed = app.server_name_input.trim();
+            let can_save = !trimmed.is_empty() && trimmed != current;
+            if ui
+                .add_enabled(
+                    can_save,
+                    egui::Button::new(RichText::new("Rename server").strong()),
+                )
+                .clicked()
+            {
+                rename_clicked = true;
+            }
+        });
+        ui.label(
+            RichText::new("Only this PC's server app can change the name; connected clients receive the new name automatically. 1–48 characters.")
+                .size(12.0)
+                .color(theme::FAINT),
+        );
+    });
+    if !rename_clicked {
+        return;
+    }
+    let trimmed = app.server_name_input.trim().to_owned();
+    let parsed = match DisplayName::new(trimmed) {
+        Ok(name) => name,
+        Err(error) => {
+            app.error_toast(format!("Invalid server name: {error}"));
+            return;
+        }
+    };
+    let previous = identity.info().name;
+    match identity.rename(&parsed) {
+        Ok(server) => {
+            if previous != server.name {
+                engine.publish_event(ServerEvent::ServerRenamed {
+                    server: server.clone(),
+                });
+            }
+            app.server_name_input = server.name.to_string();
+            app.server_name_loaded = Some(server.name.to_string());
+            app.ok_toast("Server renamed — connected clients update automatically.");
+            tracing::info!(name = %server.name, "server renamed from Settings");
+        }
+        Err(message) => app.error_toast(message),
     }
 }
 

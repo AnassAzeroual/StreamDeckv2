@@ -47,7 +47,6 @@ describe('ConnectPage startup auto-connect', () => {
   let api: {
     selectServer: ReturnType<typeof vi.fn>;
     forgetServer: ReturnType<typeof vi.fn>;
-    renameServer: ReturnType<typeof vi.fn>;
   };
   let serversSignal: ReturnType<typeof signal<ServerDto[]>>;
   let phaseSignal: ReturnType<typeof signal<string>>;
@@ -58,7 +57,6 @@ describe('ConnectPage startup auto-connect', () => {
     api = {
       selectServer: vi.fn().mockResolvedValue(undefined),
       forgetServer: vi.fn().mockResolvedValue(undefined),
-      renameServer: vi.fn().mockResolvedValue(undefined),
     };
     serversSignal = signal(initialServers);
     phaseSignal = signal('disconnected');
