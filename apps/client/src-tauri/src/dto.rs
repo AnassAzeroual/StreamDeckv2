@@ -322,6 +322,46 @@ pub struct ProfileSummaryDto {
     pub active: bool,
 }
 
+/// Key presentation for a running Wait step.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum WaitStyleDto {
+    /// Remaining whole seconds.
+    Number,
+    /// Circular draining ring with the number in the middle.
+    Ring,
+    /// Thin draining bar while the normal icon stays visible.
+    Bar,
+    /// Pulsing icon while waiting.
+    Pulse,
+    /// No countdown decoration.
+    None,
+}
+
+impl From<streamdeck_protocol::WaitStyle> for WaitStyleDto {
+    fn from(value: streamdeck_protocol::WaitStyle) -> Self {
+        match value {
+            streamdeck_protocol::WaitStyle::Number => Self::Number,
+            streamdeck_protocol::WaitStyle::Ring => Self::Ring,
+            streamdeck_protocol::WaitStyle::Bar => Self::Bar,
+            streamdeck_protocol::WaitStyle::Pulse => Self::Pulse,
+            streamdeck_protocol::WaitStyle::None => Self::None,
+        }
+    }
+}
+
+impl From<WaitStyleDto> for streamdeck_protocol::WaitStyle {
+    fn from(value: WaitStyleDto) -> Self {
+        match value {
+            WaitStyleDto::Number => Self::Number,
+            WaitStyleDto::Ring => Self::Ring,
+            WaitStyleDto::Bar => Self::Bar,
+            WaitStyleDto::Pulse => Self::Pulse,
+            WaitStyleDto::None => Self::None,
+        }
+    }
+}
+
 /// One step of an app-authored custom action (editor/wire DTO).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -378,6 +418,9 @@ pub enum CustomActionStepDto {
     Wait {
         /// Duration in milliseconds.
         ms: u64,
+        /// Countdown presentation; omitted for the original number display.
+        #[serde(rename = "style", default, skip_serializing_if = "Option::is_none")]
+        style: Option<WaitStyleDto>,
     },
     /// Switch the shared active profile.
     SwitchProfile {
@@ -655,6 +698,10 @@ pub struct DeckKeyDto {
     pub description: Option<String>,
     /// Seconds remaining on an active wait/delay; UI shows this in place of the icon.
     pub countdown_seconds: Option<u32>,
+    /// Total wait duration in milliseconds, for progress rings/bars.
+    pub countdown_total_ms: Option<u32>,
+    /// Presentation style selected by the active Wait step.
+    pub countdown_style: Option<WaitStyleDto>,
 }
 
 /// Deck view: active profile geometry + keys + live state.
@@ -1289,7 +1336,10 @@ pub fn custom_action_from_dto(dto: CustomActionDto) -> Result<CustomAction, IpcE
                 args,
                 delay_ms,
             },
-            CustomActionStepDto::Wait { ms } => CustomActionStep::Wait { ms },
+            CustomActionStepDto::Wait { ms, style } => CustomActionStep::Wait {
+                ms,
+                style: style.map(Into::into).unwrap_or_default(),
+            },
             CustomActionStepDto::SwitchProfile {
                 profile_id,
                 delay_ms,
@@ -1372,7 +1422,10 @@ pub fn custom_action_dto(action: &CustomAction) -> CustomActionDto {
                     args: args.clone(),
                     delay_ms: *delay_ms,
                 },
-                CustomActionStep::Wait { ms } => CustomActionStepDto::Wait { ms: *ms },
+                CustomActionStep::Wait { ms, style } => CustomActionStepDto::Wait {
+                    ms: *ms,
+                    style: (!style.is_default()).then(|| (*style).into()),
+                },
                 CustomActionStep::SwitchProfile {
                     profile_id,
                     delay_ms,
@@ -1477,6 +1530,8 @@ fn deck_key(key: &KeyView) -> DeckKeyDto {
         flash: key.flash.map(flash_kind),
         description: key.description.clone(),
         countdown_seconds: key.countdown_seconds,
+        countdown_total_ms: key.countdown_total_ms,
+        countdown_style: key.countdown_style.map(Into::into),
     }
 }
 

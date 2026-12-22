@@ -37,6 +37,8 @@ function key(slot: number, actionId: string, label: string): DeckKey {
     flash: null,
     description: null,
     countdownSeconds: null,
+    countdownTotalMs: null,
+    countdownStyle: null,
   };
 }
 
@@ -72,12 +74,16 @@ function makeSnapshot(): AppSnapshot {
     pairing: { phase: 'idle', message: null, serverId: null, serverName: null },
     profiles: [
       { id: 'main', name: 'Main', layout: { columns: 3, rows: 2 }, keyCount: 1, active: true },
-      { id: 'folder-1', name: 'Tools', layout: { columns: 3, rows: 2 }, keyCount: 1, active: false },
+      {
+        id: 'folder-1',
+        name: 'Tools',
+        layout: { columns: 3, rows: 2 },
+        keyCount: 1,
+        active: false,
+      },
     ],
     deck: deck('main', 'Main', [key(0, 'action-1', 'Open site')]),
-    profileDecks: [
-      deck('folder-1', 'Tools', [key(0, 'folder-key-1', 'Inside folder')]),
-    ],
+    profileDecks: [deck('folder-1', 'Tools', [key(0, 'folder-key-1', 'Inside folder')])],
     customActions: [
       {
         id: 'folder-action',
@@ -96,7 +102,11 @@ function makeSnapshot(): AppSnapshot {
 }
 
 describe('DeckPage', () => {
-  let api: { executeAction: ReturnType<typeof vi.fn>; pingServer: ReturnType<typeof vi.fn>; disconnect: ReturnType<typeof vi.fn> };
+  let api: {
+    executeAction: ReturnType<typeof vi.fn>;
+    pingServer: ReturnType<typeof vi.fn>;
+    disconnect: ReturnType<typeof vi.fn>;
+  };
   let feedbackPlay: ReturnType<typeof vi.fn>;
   let queryParams: BehaviorSubject<ParamMap>;
   let store: {
@@ -162,6 +172,38 @@ describe('DeckPage', () => {
 
     expect(feedbackPlay).toHaveBeenCalledTimes(1);
     expect(api.executeAction).toHaveBeenCalledWith('action-1');
+  });
+
+  it('renders ring and bar wait presentations from countdown metadata', async () => {
+    const snapshot = makeSnapshot();
+    const timer: DeckKey = {
+      ...key(0, 'action-1', 'Timer'),
+      running: true,
+      countdownSeconds: 4,
+      countdownTotalMs: 8_000,
+      countdownStyle: 'ring',
+    };
+    store.snapshot.set({ ...snapshot, deck: deck('main', 'Main', [timer]) });
+
+    const fixture = TestBed.createComponent(DeckPage);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+
+    expect(root.querySelector('.key-progress-ring')).not.toBeNull();
+    expect(root.querySelector('.key-progress-bar')).toBeNull();
+    expect(root.querySelector('[data-testid="key-countdown-0"]')?.textContent).toContain('4');
+    expect(root.querySelector('[data-testid="key-0"]')?.classList).toContain('key-wait-ring');
+
+    store.snapshot.set({
+      ...snapshot,
+      deck: deck('main', 'Main', [{ ...timer, countdownSeconds: 2, countdownStyle: 'bar' }]),
+    });
+    fixture.detectChanges();
+    expect(root.querySelector('.key-progress-ring')).toBeNull();
+    expect(root.querySelector('.key-progress-bar')).not.toBeNull();
+    expect(root.querySelector<HTMLElement>('.key-progress-bar-fill')?.style.width).toBe('25%');
+    expect(root.querySelector('[data-testid="key-countdown-0"]')).toBeNull();
   });
 
   it('renders a folder page from the URL query, shifts keys, and wires Back', async () => {

@@ -76,9 +76,7 @@ export function tileAriaLabel(key: DeckKey): string {
     parts.push(key.active ? 'on' : 'off');
   }
   if (key.countdownSeconds != null) {
-    parts.push(
-      `${key.countdownSeconds} second${key.countdownSeconds === 1 ? '' : 's'} remaining`,
-    );
+    parts.push(`${key.countdownSeconds} second${key.countdownSeconds === 1 ? '' : 's'} remaining`);
   }
   if (key.running || key.pending) {
     parts.push('running');
@@ -115,10 +113,7 @@ export function folderDisplayDeck(folderDeck: DeckDto, reserved: number): DeckDt
   return { ...folderDeck, keys: shifted };
 }
 
-export function buildDeckView(
-  snapshot: AppSnapshot,
-  folderPath: readonly string[],
-): DeckView {
+export function buildDeckView(snapshot: AppSnapshot, folderPath: readonly string[]): DeckView {
   const folderId = folderPath.length > 0 ? (folderPath[folderPath.length - 1] ?? null) : null;
   const folderDepth = folderPath.length;
   const folderProfile = folderId
@@ -130,9 +125,7 @@ export function buildDeckView(
   const folderDeckRaw = folderId
     ? (snapshot.profileDecks ?? []).find((entry) => entry.profileId === folderId)
     : undefined;
-  const folderDeck = folderDeckRaw
-    ? folderDisplayDeck(folderDeckRaw, reservedFolderSlots)
-    : null;
+  const folderDeck = folderDeckRaw ? folderDisplayDeck(folderDeckRaw, reservedFolderSlots) : null;
 
   const folderMissing = folderId !== null && (!folderDeck || !folderProfile);
   const deck = folderId !== null ? (folderMissing ? null : folderDeck) : snapshot.deck;
@@ -151,10 +144,7 @@ export function buildDeckView(
       key,
       classes: keyClasses(key),
       aria: tileAriaLabel(key),
-      title:
-        key.unavailableReason !== null
-          ? unavailableHint(key)
-          : (key.description ?? key.label),
+      title: key.unavailableReason !== null ? unavailableHint(key) : (key.description ?? key.label),
       badge: keyBadge(key),
       canRun,
     };
@@ -186,6 +176,9 @@ export function keyClasses(key: DeckKey): string {
   if (key.pending) classes.push('key-pending');
   if (key.flash) classes.push(`key-flash-${key.flash}`);
   if (key.feedback === 'toggle') classes.push('key-toggle');
+  if (key.countdownSeconds != null) {
+    classes.push(`key-wait-${key.countdownStyle ?? 'number'}`);
+  }
   return classes.join(' ');
 }
 
@@ -197,8 +190,7 @@ export function keyBadge(key: DeckKey): { text: string; kind: string } | null {
     };
   }
   if (key.flash) {
-    const text =
-      key.flash === 'success' ? 'Done' : key.flash === 'error' ? 'Failed' : 'Cancelled';
+    const text = key.flash === 'success' ? 'Done' : key.flash === 'error' ? 'Failed' : 'Cancelled';
     return { text, kind: `badge-${key.flash}` };
   }
   return null;

@@ -99,6 +99,28 @@ describe('ActionBuilder', () => {
     expect(latest().steps).toHaveLength(1);
   });
 
+  it('edits the wait presentation style and duration presets without losing each other', async () => {
+    const { fixture, latest } = await create(action({ steps: [{ type: 'wait', ms: 500 }] }));
+    const root = fixture.nativeElement as HTMLElement;
+
+    const style = root.querySelector<HTMLSelectElement>('[data-testid="step-0-style"]')!;
+    expect(style.options.length).toBe(5);
+    style.value = 'ring';
+    style.dispatchEvent(new Event('change', { bubbles: true }));
+    fixture.detectChanges();
+    expect(latest().steps[0]).toEqual({ type: 'wait', ms: 500, style: 'ring' });
+
+    root.querySelector<HTMLButtonElement>('[data-testid="wait-preset-0-30000"]')!.click();
+    fixture.detectChanges();
+    expect(latest().steps[0]).toEqual({ type: 'wait', ms: 30_000, style: 'ring' });
+
+    const ms = root.querySelector<HTMLInputElement>('[data-testid="step-0-ms"]')!;
+    ms.value = '4000';
+    ms.dispatchEvent(new Event('input', { bubbles: true }));
+    fixture.detectChanges();
+    expect(latest().steps[0]).toEqual({ type: 'wait', ms: 4000, style: 'ring' });
+  });
+
   it('forces toggle-compatible initial state and concurrency', async () => {
     const { fixture, latest } = await create(
       action({ concurrency: 'parallel', feedback: 'momentary', initialActive: true }),

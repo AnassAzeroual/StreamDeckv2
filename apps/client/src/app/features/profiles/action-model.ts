@@ -460,6 +460,6 @@ export function createTimerTemplate(): CustomAction {
     feedback: 'momentary',
     initialActive: false,
     concurrency: 'drop',
-    steps: [{ type: 'wait', ms: DEFAULT_TIMER_MS }],
+    steps: [{ type: 'wait', ms: DEFAULT_TIMER_MS, style: 'ring' }],
   };
 }

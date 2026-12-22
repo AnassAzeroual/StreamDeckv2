@@ -534,6 +534,12 @@ pub enum ServerEvent {
         action_id: ActionId,
         /// Remaining wait in milliseconds (`0` = clear).
         remaining_ms: u32,
+        /// Total duration of this wait (additive; absent on older servers).
+        #[serde(default)]
+        total_ms: Option<u32>,
+        /// Key presentation selected by the active Wait step (additive).
+        #[serde(default)]
+        style: crate::action::WaitStyle,
     },
     /// A run finished. Drives success/error flashes and clears optimistic UI.
     ExecutionFinished {
@@ -1044,6 +1050,8 @@ mod tests {
             let event = ServerEvent::ActionCountdown {
                 action_id: action_id.clone(),
                 remaining_ms,
+                total_ms: Some(9000),
+                style: crate::WaitStyle::Ring,
             };
             let decoded: ServerEvent =
                 decode_frame(&encode_frame(&event).expect("encode")).expect("decode");
@@ -1055,6 +1063,8 @@ mod tests {
             countdowns: vec![crate::ActionCountdown {
                 action_id: action_id.clone(),
                 remaining_ms: 4200,
+                total_ms: Some(9000),
+                style: crate::WaitStyle::Ring,
             }],
         };
         let decoded: ServerEvent = decode_frame(

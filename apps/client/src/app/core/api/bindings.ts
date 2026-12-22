@@ -647,7 +647,9 @@ delayMs?: number } |
 /**  Wait for a duration. */
 { type: "wait"; 
 /**  Duration in milliseconds. */
-ms: number } | 
+ms: number; 
+/**  Countdown presentation; omitted for the original number display. */
+style?: WaitStyleDto | null } | 
 /**  Switch the shared active profile. */
 { type: "switch_profile"; 
 /**  Target profile ID. */
@@ -700,7 +702,9 @@ delayMs: number } |
 /**  Wait for a duration. */
 { type: "wait"; 
 /**  Duration in milliseconds. */
-ms: number } | 
+ms: number; 
+/**  Countdown presentation; omitted for the original number display. */
+style?: WaitStyleDto } | 
 /**  Switch the shared active profile. */
 { type: "switch_profile"; 
 /**  Target profile ID. */
@@ -784,6 +788,10 @@ export type DeckKeyDto_Deserialize = {
 	description?: string | null,
 	/**  Seconds remaining on an active wait/delay; UI shows this in place of the icon. */
 	countdownSeconds?: number | null,
+	/**  Total wait duration in milliseconds, for progress rings/bars. */
+	countdownTotalMs?: number | null,
+	/**  Presentation style selected by the active Wait step. */
+	countdownStyle?: WaitStyleDto | null,
 };
 
 /**  One rendered deck key with effective state. */
@@ -816,6 +824,10 @@ export type DeckKeyDto_Serialize = {
 	description: string | null,
 	/**  Seconds remaining on an active wait/delay; UI shows this in place of the icon. */
 	countdownSeconds: number | null,
+	/**  Total wait duration in milliseconds, for progress rings/bars. */
+	countdownTotalMs: number | null,
+	/**  Presentation style selected by the active Wait step. */
+	countdownStyle: WaitStyleDto | null,
 };
 
 /**  Emitted when deck keys / action state / flashes change. */
@@ -1322,6 +1334,19 @@ export type UserAccountDto = {
 	/**  Session state (`Active`, `Disc`, ...). */
 	sessionState: string,
 };
+
+/**  Key presentation for a running Wait step. */
+export type WaitStyleDto = 
+/**  Remaining whole seconds. */
+"number" | 
+/**  Circular draining ring with the number in the middle. */
+"ring" | 
+/**  Thin draining bar while the normal icon stays visible. */
+"bar" | 
+/**  Pulsing icon while waiting. */
+"pulse" | 
+/**  No countdown decoration. */
+"none";
 
 /* Tauri Specta runtime */
 async function typedError<T, E>(result: Promise<T>): Promise<{ status: "ok"; data: T } | { status: "error"; error: E }> {

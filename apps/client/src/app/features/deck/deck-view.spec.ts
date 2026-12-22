@@ -10,6 +10,7 @@ import {
   folderDisplayDeck,
   iconSizeFor,
   keyBadge,
+  keyClasses,
   tileAriaLabel,
 } from './deck-view';
 
@@ -28,6 +29,8 @@ function key(partial: Partial<DeckKey> & { slot: number }): DeckKey {
     flash: null,
     description: null,
     countdownSeconds: null,
+    countdownTotalMs: null,
+    countdownStyle: null,
     ...partial,
   };
 }
@@ -66,7 +69,13 @@ function snapshot(partial: Partial<AppSnapshot> = {}): AppSnapshot {
         keyCount: 2,
         active: false,
       },
-      { id: 'folder-2', name: 'Nested', layout: { columns: 2, rows: 2 }, keyCount: 0, active: false },
+      {
+        id: 'folder-2',
+        name: 'Nested',
+        layout: { columns: 2, rows: 2 },
+        keyCount: 0,
+        active: false,
+      },
     ],
     profileDecks: [],
     deck: deck({ keys: [key({ slot: 1, label: 'Open site' })] }),
@@ -127,10 +136,7 @@ describe('deck view', () => {
   });
 
   it('shifts folder keys after the reserved Back cell', () => {
-    const view = buildDeckView(
-      snapshot({ profileDecks: [folderDeck] }),
-      ['folder-1'],
-    );
+    const view = buildDeckView(snapshot({ profileDecks: [folderDeck] }), ['folder-1']);
 
     expect(view.folderId).toBe('folder-1');
     expect(view.folderProfileName).toBe('Tools');
@@ -150,10 +156,10 @@ describe('deck view', () => {
       layout: { columns: 3, rows: 2 },
       keys: [key({ slot: 0, actionId: 'nested-0', label: 'Nested key' })],
     });
-    const view = buildDeckView(
-      snapshot({ profileDecks: [folderDeck, nestedDeck] }),
-      ['folder-1', 'folder-2'],
-    );
+    const view = buildDeckView(snapshot({ profileDecks: [folderDeck, nestedDeck] }), [
+      'folder-1',
+      'folder-2',
+    ]);
 
     expect(view.homeSlot).toBe(1);
     expect(view.backSlot).toBe(0);
@@ -202,5 +208,20 @@ describe('deck view', () => {
       text: 'Disabled',
       kind: 'badge-unavailable',
     });
+  });
+
+  it('adds the selected wait presentation class only while a countdown is active', () => {
+    expect(keyClasses(key({ slot: 0, countdownSeconds: 5, countdownStyle: 'ring' }))).toContain(
+      'key-wait-ring',
+    );
+    expect(keyClasses(key({ slot: 0, countdownSeconds: 5, countdownStyle: 'bar' }))).toContain(
+      'key-wait-bar',
+    );
+    expect(keyClasses(key({ slot: 0, countdownSeconds: 5, countdownStyle: 'pulse' }))).toContain(
+      'key-wait-pulse',
+    );
+    expect(
+      keyClasses(key({ slot: 0, countdownSeconds: null, countdownStyle: 'ring' })),
+    ).not.toContain('key-wait-ring');
   });
 });

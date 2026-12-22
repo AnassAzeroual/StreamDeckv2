@@ -60,6 +60,46 @@ pub enum FeedbackMode {
     Toggle,
 }
 
+/// How a wait/countdown is presented on a key while it is running.
+///
+/// The visual is driven by the active `ActionCountdown`; this is a client
+/// presentation choice, not an execution semantic.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WaitStyle {
+    /// Show the remaining whole seconds (the original countdown behaviour).
+    #[default]
+    Number,
+    /// Keep the action icon and show a circular draining ring around it.
+    Ring,
+    /// Keep the action icon and show a thin draining bar along the key.
+    Bar,
+    /// Keep the action icon and gently pulse it while waiting.
+    Pulse,
+    /// No countdown decoration; the normal running indicator remains.
+    None,
+}
+
+impl WaitStyle {
+    /// Stable lowercase name used by profiles and diagnostics.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Number => "number",
+            Self::Ring => "ring",
+            Self::Bar => "bar",
+            Self::Pulse => "pulse",
+            Self::None => "none",
+        }
+    }
+
+    /// True when serializing this style can be skipped (the default).
+    #[must_use]
+    pub const fn is_default(&self) -> bool {
+        matches!(self, Self::Number)
+    }
+}
+
 /// Public metadata for one executable action.
 ///
 /// Execution details (macro operations, script paths, arguments, preflight
@@ -214,6 +254,14 @@ pub struct ActionCountdown {
     pub action_id: ActionId,
     /// Remaining wait in milliseconds (never 0 in a snapshot; 0 clears an event).
     pub remaining_ms: u32,
+    /// Total duration of the active wait, so clients can draw proportional
+    /// progress. `None` from older servers means "unknown" (treat as remaining).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total_ms: Option<u32>,
+    /// Presentation style chosen by the active Wait step. Older servers omit
+    /// this and clients fall back to the original number display.
+    #[serde(default, skip_serializing_if = "WaitStyle::is_default")]
+    pub style: WaitStyle,
 }
 
 /// Complete state snapshot, always sent as the first event of an authenticated

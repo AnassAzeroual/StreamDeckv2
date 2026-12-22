@@ -2,14 +2,7 @@
 // applications, waits, profile switches, and multi-action sequences. Emits
 // immutable updated actions; the parent draft owns persistence.
 
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  input,
-  output,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 import type {
   ApplicationDto,
   ConcurrencyDto,
@@ -18,10 +11,9 @@ import type {
   FeedbackModeDto,
   ProfileSummaryDto,
   ScriptLanguageDto,
+  WaitStyleDto,
 } from '../../core/api/bindings';
-import {
-  ApplicationPicker,
-} from './application-picker';
+import { ApplicationPicker } from './application-picker';
 import { HotkeyRecorder } from './hotkey-recorder';
 import { prettyChord } from './hotkey-capture';
 import {
@@ -86,6 +78,14 @@ export class ActionBuilder {
     return step?.type === 'launch' ? step.target : null;
   });
 
+  protected readonly waitPresets = [
+    { label: '10 s', ms: 10_000 },
+    { label: '30 s', ms: 30_000 },
+    { label: '1 min', ms: 60_000 },
+    { label: '5 min', ms: 300_000 },
+    { label: '10 min', ms: 600_000 },
+  ] as const;
+
   // Typed accessors for the template's @switch branches (explicit narrows).
   protected asScript(step: CustomActionStep): ScriptStep {
     return step as ScriptStep;
@@ -140,9 +140,7 @@ export class ActionBuilder {
       feedback,
       initialActive: feedback === 'toggle' ? action.initialActive : false,
       concurrency:
-        feedback === 'toggle' && action.concurrency === 'parallel'
-          ? 'drop'
-          : action.concurrency,
+        feedback === 'toggle' && action.concurrency === 'parallel' ? 'drop' : action.concurrency,
     });
   }
 
@@ -223,8 +221,20 @@ export class ActionBuilder {
     });
   }
 
-  protected setWaitMs(index: number, event: Event): void {
-    this.updateStep(index, { type: 'wait', ms: parseNumber(valueOf(event)) });
+  protected setWaitMs(index: number, step: WaitStep, event: Event): void {
+    this.updateStep(index, { ...step, ms: parseNumber(valueOf(event)) });
+  }
+
+  protected applyWaitPreset(index: number, step: WaitStep, ms: number): void {
+    this.updateStep(index, { ...step, ms });
+  }
+
+  protected setWaitStyle(index: number, step: WaitStep, event: Event): void {
+    const style = valueOf(event) as WaitStyleDto;
+    this.updateStep(index, {
+      ...step,
+      style: style === 'number' ? undefined : style,
+    });
   }
 
   protected setSwitchProfile(index: number, step: SwitchStep, event: Event): void {
@@ -270,5 +280,7 @@ export class ActionBuilder {
 }
 
 function valueOf(event: Event): string {
-  return (event.target as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement | null)?.value ?? '';
+  return (
+    (event.target as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement | null)?.value ?? ''
+  );
 }

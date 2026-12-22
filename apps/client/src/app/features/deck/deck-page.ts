@@ -16,6 +16,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
 import { ClientApi } from '../../core/api/client-api';
 import { errorMessage } from '../../core/api/api-error';
+import type { DeckKeyDto_Serialize as DeckKey } from '../../core/api/bindings';
 import { KeyFeedback } from '../../core/platform/key-feedback';
 import {
   ClientUpdate,
@@ -30,10 +31,7 @@ import { Icon } from '../../core/ui/icon';
 import { Spinner } from '../../core/ui/spinner';
 import { StatusDot } from '../../core/ui/status-dot';
 import { ToastService } from '../../core/ui/toast';
-import {
-  buildDeckView,
-  type DeckCellView,
-} from './deck-view';
+import { buildDeckView, type DeckCellView } from './deck-view';
 import { LongPressGate } from './long-press';
 
 @Component({
@@ -62,12 +60,8 @@ export class DeckPage {
   protected readonly updatePhase = computed<ClientUpdatePhase | null>(
     () => this.update.status()?.phase ?? null,
   );
-  protected readonly showUpdateButton = computed(() =>
-    isUpdateActionable(this.update.status()),
-  );
-  protected readonly updateDownloading = computed(
-    () => this.updatePhase() === 'downloading',
-  );
+  protected readonly showUpdateButton = computed(() => isUpdateActionable(this.update.status()));
+  protected readonly updateDownloading = computed(() => this.updatePhase() === 'downloading');
   protected readonly updateTitle = computed(() => {
     const status = this.update.status();
     if (!status) return 'Update StreamDeck';
@@ -144,8 +138,7 @@ export class DeckPage {
       } else if (status.phase === 'permission') {
         this.toasts.show(
           'info',
-          status.message ??
-            'Allow StreamDeck to install the update, then return to the app.',
+          status.message ?? 'Allow StreamDeck to install the update, then return to the app.',
         );
       }
     });
@@ -160,10 +153,7 @@ export class DeckPage {
       if (after?.phase === 'error') {
         this.toasts.show('error', after.error ?? 'Could not start update download');
       } else {
-        this.toasts.show(
-          'info',
-          `Downloading StreamDeck ${status.latestVersion ?? 'update'}…`,
-        );
+        this.toasts.show('info', `Downloading StreamDeck ${status.latestVersion ?? 'update'}…`);
       }
     } else if (
       status.phase === 'ready' ||
@@ -176,6 +166,43 @@ export class DeckPage {
 
   protected countdownFontSize(iconSize: number): number {
     return Math.round(iconSize * 1.25);
+  }
+
+  protected readonly ringRadius = 23;
+  protected readonly ringCircumference = 2 * Math.PI * 23;
+
+  protected showCountdownNumber(key: DeckKey): boolean {
+    if (key.countdownSeconds == null) return false;
+    return (
+      key.countdownStyle == null || key.countdownStyle === 'number' || key.countdownStyle === 'ring'
+    );
+  }
+
+  protected showWaitRing(key: DeckKey): boolean {
+    return key.countdownSeconds != null && key.countdownStyle === 'ring';
+  }
+
+  protected showWaitBar(key: DeckKey): boolean {
+    return key.countdownSeconds != null && key.countdownStyle === 'bar';
+  }
+
+  protected ringSize(iconSize: number): number {
+    return Math.max(34, Math.round(iconSize * 1.9));
+  }
+
+  protected countdownFraction(key: DeckKey): number {
+    if (key.countdownSeconds == null) return 0;
+    const totalMs = key.countdownTotalMs ?? key.countdownSeconds * 1000;
+    const totalSeconds = Math.max(1, Math.ceil(totalMs / 1000));
+    return Math.max(0, Math.min(1, key.countdownSeconds / totalSeconds));
+  }
+
+  protected countdownPercent(key: DeckKey): number {
+    return Math.round(this.countdownFraction(key) * 100);
+  }
+
+  protected ringDashOffset(key: DeckKey): number {
+    return this.ringCircumference * (1 - this.countdownFraction(key));
   }
 
   protected onTilePointerDown(event: PointerEvent, slot: number): void {

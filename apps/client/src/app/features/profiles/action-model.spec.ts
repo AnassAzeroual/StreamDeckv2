@@ -90,7 +90,7 @@ describe('action model', () => {
     const timer = createTimerTemplate();
     expect(timer.name).toBe('Timer');
     expect(timer.icon).toBe('bell');
-    expect(timer.steps).toEqual([{ type: 'wait', ms: DEFAULT_TIMER_MS }]);
+    expect(timer.steps).toEqual([{ type: 'wait', ms: DEFAULT_TIMER_MS, style: 'ring' }]);
     expect(DEFAULT_TIMER_MS).toBe(300_000);
   });
 
@@ -169,8 +169,7 @@ describe('action model', () => {
       type: 'launch',
       target: 'powershell.exe',
     });
-    const sessionArgs =
-      switching.steps[0]?.type === 'launch' ? switching.steps[0].args : [];
+    const sessionArgs = switching.steps[0]?.type === 'launch' ? switching.steps[0].args : [];
     expect(sessionArgs.slice(-4)).toEqual(['-Action', 'switch_session', '-User', 'devtips']);
     expect(sessionArgs.join(' ')).not.toContain('auto_login');
     expect(sessionArgs.join(' ')).not.toContain('password');
@@ -227,7 +226,9 @@ describe('action model', () => {
     const noDelay = {
       ...withWaitBefore,
       name: 'Shutdown 20 min',
-      steps: [{ type: 'script', language: 'powershell', code: 'exit', timeoutMs: null, delayMs: 0 }],
+      steps: [
+        { type: 'script', language: 'powershell', code: 'exit', timeoutMs: null, delayMs: 0 },
+      ],
     } as unknown as typeof withWaitBefore;
     expect(withAutoDelayName(noDelay).name).toBe('Shutdown');
   });

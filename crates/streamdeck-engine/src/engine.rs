@@ -43,7 +43,7 @@ use streamdeck_input::MacroOp;
 use streamdeck_protocol::wire::sanitize_message;
 use streamdeck_protocol::{
     ActionCountdown, ActionId, ClientId, ErrorCode, ExecuteDisposition, ExecutionOutcome,
-    RequestId, RpcError, RunId, ServerEvent, ServerReply, StateSnapshot, TimestampMs,
+    RequestId, RpcError, RunId, ServerEvent, ServerReply, StateSnapshot, TimestampMs, WaitStyle,
 };
 use streamdeck_script::ScriptId;
 use thiserror::Error;
@@ -581,6 +581,7 @@ enum EngineCommand {
         action_id: ActionId,
         run_id: RunId,
         duration_ms: u32,
+        style: WaitStyle,
     },
     CountdownEnded {
         action_id: ActionId,
@@ -622,6 +623,7 @@ struct CountdownState {
     run_id: RunId,
     started: Instant,
     duration_ms: u32,
+    style: WaitStyle,
 }
 
 struct EngineActor {
@@ -695,6 +697,7 @@ impl EngineActor {
                 action_id,
                 run_id,
                 duration_ms,
+                style,
             } => {
                 self.countdowns.insert(
                     action_id.clone(),
@@ -702,12 +705,15 @@ impl EngineActor {
                         run_id,
                         started: Instant::now(),
                         duration_ms,
+                        style,
                     },
                 );
                 if duration_ms > 0 {
                     self.emit(ServerEvent::ActionCountdown {
                         action_id,
                         remaining_ms: duration_ms,
+                        total_ms: Some(duration_ms),
+                        style,
                     });
                 }
             }
@@ -721,6 +727,8 @@ impl EngineActor {
                     self.emit(ServerEvent::ActionCountdown {
                         action_id,
                         remaining_ms: 0,
+                        total_ms: None,
+                        style: WaitStyle::Number,
                     });
                 }
             }
@@ -746,6 +754,8 @@ impl EngineActor {
                 (remaining > 0).then(|| ActionCountdown {
                     action_id: action_id.clone(),
                     remaining_ms: remaining,
+                    total_ms: Some(countdown.duration_ms),
+                    style: countdown.style,
                 })
             })
             .collect();
@@ -1012,6 +1022,8 @@ impl EngineActor {
             self.emit(ServerEvent::ActionCountdown {
                 action_id: completed.action_id.clone(),
                 remaining_ms: 0,
+                total_ms: None,
+                style: WaitStyle::Number,
             });
         }
 
@@ -1073,13 +1085,14 @@ struct WaitSignals {
 }
 
 impl WaitSignals {
-    fn started(&self, ms: u64) {
+    fn started(&self, ms: u64, style: WaitStyle) {
         let duration_ms = u32::try_from(ms).unwrap_or(u32::MAX);
         if duration_ms > 0 {
             let _ = self.tx.send(EngineCommand::CountdownStarted {
                 action_id: self.action_id.clone(),
                 run_id: self.run_id,
                 duration_ms,
+                style,
             });
         }
     }
@@ -1107,19 +1120,23 @@ async fn execute_steps(
             return ExecutionOutcome::Cancelled;
         }
         let result = match step {
-            ActionStep::Wait { ms } => sleep_with_countdown(cancel, *ms, signals).await,
+            ActionStep::Wait { ms, style } => {
+                sleep_with_countdown(cancel, *ms, signals, *style).await
+            }
             ActionStep::Script { script, delay_ms } => {
                 match scripts.execute_script(script, context, cancel).await {
-                    Ok(()) => sleep_with_countdown(cancel, *delay_ms, signals).await,
+                    Ok(()) => {
+                        sleep_with_countdown(cancel, *delay_ms, signals, WaitStyle::Number).await
+                    }
                     Err(failure) => Err(failure),
                 }
             }
             ActionStep::Macro { ops, delay_ms } => match macros.execute_macro(ops, cancel).await {
-                Ok(()) => sleep_with_countdown(cancel, *delay_ms, signals).await,
+                Ok(()) => sleep_with_countdown(cancel, *delay_ms, signals, WaitStyle::Number).await,
                 Err(failure) => Err(failure),
             },
             ActionStep::OpenUrl { url, delay_ms } => match system.open_url(url, cancel).await {
-                Ok(()) => sleep_with_countdown(cancel, *delay_ms, signals).await,
+                Ok(()) => sleep_with_countdown(cancel, *delay_ms, signals, WaitStyle::Number).await,
                 Err(failure) => Err(failure),
             },
             ActionStep::Launch {
@@ -1127,14 +1144,14 @@ async fn execute_steps(
                 args,
                 delay_ms,
             } => match system.launch(target, args, cancel).await {
-                Ok(()) => sleep_with_countdown(cancel, *delay_ms, signals).await,
+                Ok(()) => sleep_with_countdown(cancel, *delay_ms, signals, WaitStyle::Number).await,
                 Err(failure) => Err(failure),
             },
             ActionStep::SwitchProfile {
                 profile_id,
                 delay_ms,
             } => match system.switch_profile(profile_id, cancel).await {
-                Ok(()) => sleep_with_countdown(cancel, *delay_ms, signals).await,
+                Ok(()) => sleep_with_countdown(cancel, *delay_ms, signals, WaitStyle::Number).await,
                 Err(failure) => Err(failure),
             },
         };
@@ -1159,11 +1176,12 @@ async fn sleep_with_countdown(
     cancel: &CancellationToken,
     ms: u64,
     signals: &WaitSignals,
+    style: WaitStyle,
 ) -> Result<(), StepFailure> {
     if ms == 0 {
         return sleep_cancel(cancel, 0).await;
     }
-    signals.started(ms);
+    signals.started(ms, style);
     let result = sleep_cancel(cancel, ms).await;
     signals.ended();
     result
@@ -1793,9 +1811,13 @@ mod tests {
             ServerEvent::ActionCountdown {
                 action_id,
                 remaining_ms,
+                total_ms,
+                style,
             } => {
                 assert_eq!(action_id.as_str(), "wait.demo");
                 assert_eq!(remaining_ms, 400);
+                assert_eq!(total_ms, Some(400));
+                assert_eq!(style, WaitStyle::Number);
             }
             other => panic!("expected countdown start, got {other:?}"),
         }

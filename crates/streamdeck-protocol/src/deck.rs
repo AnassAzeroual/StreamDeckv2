@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::{
-    action::{ConcurrencyPolicy, FeedbackMode},
+    action::{ConcurrencyPolicy, FeedbackMode, WaitStyle},
     icon::IconName,
     ids::{ActionId, ProfileId},
     text::{ColorHex, DisplayName},
@@ -145,6 +145,9 @@ pub enum CustomActionStep {
     Wait {
         /// Duration in milliseconds.
         ms: u64,
+        /// How the countdown is drawn on the key while this step runs.
+        #[serde(default, skip_serializing_if = "WaitStyle::is_default")]
+        style: WaitStyle,
     },
     /// Switch the server's shared active profile.
     SwitchProfile {
@@ -176,7 +179,7 @@ impl CustomActionStep {
             | Self::OpenUrl { delay_ms, .. }
             | Self::Launch { delay_ms, .. }
             | Self::SwitchProfile { delay_ms, .. } => *delay_ms,
-            Self::Wait { ms } => *ms,
+            Self::Wait { ms, .. } => *ms,
             Self::Folder { .. } => 0,
         }
     }
@@ -481,7 +484,10 @@ mod tests {
             key: "ctrl+shift+s".to_owned(),
             delay_ms: 100,
         });
-        action.steps.push(CustomActionStep::Wait { ms: 250 });
+        action.steps.push(CustomActionStep::Wait {
+            ms: 250,
+            style: WaitStyle::Number,
+        });
         action.steps.push(CustomActionStep::OpenUrl {
             url: "https://example.com/".to_owned(),
             delay_ms: 0,
@@ -508,7 +514,10 @@ mod tests {
         assert_eq!(parsed, action);
         assert_eq!(action.steps[0].kind(), "folder");
 
-        action.steps.push(CustomActionStep::Wait { ms: 0 });
+        action.steps.push(CustomActionStep::Wait {
+            ms: 0,
+            style: WaitStyle::Number,
+        });
         let error = action.validate().unwrap_err();
         assert!(error.message().contains("exactly one folder step"));
     }
@@ -528,13 +537,22 @@ mod tests {
     fn long_waits_and_wait_before_delays_are_allowed() {
         // No upper cap: hour-long (or longer) countdowns are intentional.
         let mut action = script_action("print(1)");
-        action.steps = vec![CustomActionStep::Wait { ms: 3_600_000 }];
+        action.steps = vec![CustomActionStep::Wait {
+            ms: 3_600_000,
+            style: WaitStyle::Number,
+        }];
         assert!(action.validate().is_ok());
 
         let mut action = script_action("print(1)");
         action.steps = vec![
-            CustomActionStep::Wait { ms: 7_200_000 },
-            CustomActionStep::Wait { ms: 86_400_000 },
+            CustomActionStep::Wait {
+                ms: 7_200_000,
+                style: WaitStyle::Number,
+            },
+            CustomActionStep::Wait {
+                ms: 86_400_000,
+                style: WaitStyle::Number,
+            },
         ];
         assert!(action.validate().is_ok());
 

@@ -20,7 +20,7 @@ use streamdeck_input::{MAX_MACRO_OPS, MacroOp, validate_macro};
 pub use streamdeck_protocol::ConcurrencyPolicy;
 use streamdeck_protocol::{
     ActionCatalog, ActionDescriptor, ActionId, ColorHex, DisplayName, FeedbackMode, IconName,
-    MAX_ACTIONS_IN_CATALOG, ProfileId,
+    MAX_ACTIONS_IN_CATALOG, ProfileId, WaitStyle,
 };
 use streamdeck_script::ScriptId;
 use thiserror::Error;
@@ -91,6 +91,9 @@ pub enum ActionStep {
     Wait {
         /// Duration to wait.
         ms: u64,
+        /// How the countdown is drawn on the key while waiting.
+        #[serde(default)]
+        style: WaitStyle,
     },
 }
 
@@ -104,7 +107,7 @@ impl ActionStep {
             | Self::OpenUrl { delay_ms, .. }
             | Self::Launch { delay_ms, .. }
             | Self::SwitchProfile { delay_ms, .. } => *delay_ms,
-            Self::Wait { ms } => *ms,
+            Self::Wait { ms, .. } => *ms,
         }
     }
 

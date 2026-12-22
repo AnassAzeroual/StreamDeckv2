@@ -27,7 +27,7 @@ use std::{
 use streamdeck_engine::{ActionDef, ActionRegistry, ActionStep, EngineHandle};
 use streamdeck_input::{KeyChord, MacroOp};
 use streamdeck_protocol::{
-    CustomActionStep, ProfilesState, ScriptLanguage, validate_custom_actions,
+    CustomActionStep, ProfilesState, ScriptLanguage, WaitStyle, validate_custom_actions,
 };
 use streamdeck_script::{RunnerConfig, ScriptDef, ScriptId, ScriptRunner, ScriptRunnerKind};
 
@@ -224,7 +224,10 @@ impl DeckRuntime {
                 if !matches!(step, CustomActionStep::Wait { .. }) {
                     let wait_before = step.delay_ms();
                     if wait_before > 0 {
-                        steps.push(ActionStep::Wait { ms: wait_before });
+                        steps.push(ActionStep::Wait {
+                            ms: wait_before,
+                            style: WaitStyle::Number,
+                        });
                     }
                 }
                 match step {
@@ -311,8 +314,11 @@ impl DeckRuntime {
                             delay_ms: 0,
                         });
                     }
-                    CustomActionStep::Wait { ms } => {
-                        steps.push(ActionStep::Wait { ms: *ms });
+                    CustomActionStep::Wait { ms, style } => {
+                        steps.push(ActionStep::Wait {
+                            ms: *ms,
+                            style: *style,
+                        });
                     }
                     CustomActionStep::Folder { profile_id } => {
                         if !state
@@ -327,7 +333,10 @@ impl DeckRuntime {
                         }
                         // Navigation-only: clients open the folder page instead
                         // of sending Execute. If executed directly, it is a no-op.
-                        steps.push(ActionStep::Wait { ms: 0 });
+                        steps.push(ActionStep::Wait {
+                            ms: 0,
+                            style: WaitStyle::None,
+                        });
                     }
                     CustomActionStep::SwitchProfile {
                         profile_id,

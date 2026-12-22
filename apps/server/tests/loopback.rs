@@ -27,7 +27,7 @@ use streamdeck_protocol::{
     CustomActionStep, DisplayName, ErrorCode, ExecutionOutcome, FeedbackMode, GridLayout,
     KeyBinding, PROTOCOL_VERSION, PairingMode, PairingPin, Profile, ProfileBundle, ProfileId,
     ProfileImportMode, ProfileName, ReplyFrame, RequestFrame, RequestId, RunId, ScriptLanguage,
-    ServerEvent, ServerReply, SlotIndex, StateRevision, TimestampMs,
+    ServerEvent, ServerReply, SlotIndex, StateRevision, TimestampMs, WaitStyle,
 };
 use streamdeck_server::access::{
     DEVICE_ACCESS_FILE, DeviceAccessStore, DeviceApproval, ExpectedPlatform,
@@ -1946,7 +1946,10 @@ async fn action_delay_emits_countdown_events_in_order() {
         feedback: FeedbackMode::Momentary,
         initial_active: false,
         concurrency: ConcurrencyPolicy::Drop,
-        steps: vec![CustomActionStep::Wait { ms: 600 }],
+        steps: vec![CustomActionStep::Wait {
+            ms: 600,
+            style: WaitStyle::Ring,
+        }],
     };
     let boot_id = send(
         &mut send_a,
@@ -1974,9 +1977,13 @@ async fn action_delay_emits_countdown_events_in_order() {
         ServerEvent::ActionCountdown {
             action_id,
             remaining_ms,
+            total_ms,
+            style,
         } => {
             assert_eq!(action_id.as_str(), "custom.countdown");
             assert_eq!(remaining_ms, 600);
+            assert_eq!(total_ms, Some(600));
+            assert_eq!(style, WaitStyle::Ring);
         }
         other => panic!("expected countdown start, got {other:?}"),
     }
@@ -1984,9 +1991,13 @@ async fn action_delay_emits_countdown_events_in_order() {
         ServerEvent::ActionCountdown {
             action_id,
             remaining_ms,
+            total_ms,
+            style,
         } => {
             assert_eq!(action_id.as_str(), "custom.countdown");
             assert_eq!(remaining_ms, 0);
+            assert_eq!(total_ms, None);
+            assert_eq!(style, WaitStyle::Number);
         }
         other => panic!("expected countdown clear, got {other:?}"),
     }

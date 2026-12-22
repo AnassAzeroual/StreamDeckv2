@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use streamdeck_protocol::{
     ActionCatalog, ActionDescriptor, ActionId, ActionState, ExecutionOutcome, FeedbackMode,
     IconName, KeyBinding, Profile, ProfilesState, RequestId, RunId, ServerEvent, ShutdownReason,
-    StateRevision, StateSnapshot,
+    StateRevision, StateSnapshot, WaitStyle,
 };
 
 use crate::events::ActionFeedback;
@@ -91,12 +91,19 @@ pub struct KeyView {
     /// Seconds remaining on a wait/delay countdown for this action; when present
     /// the UI replaces the key icon with this number.
     pub countdown_seconds: Option<u32>,
+    /// Total duration of the active wait in milliseconds (for progress rings
+    /// and bars), when this action is waiting.
+    pub countdown_total_ms: Option<u32>,
+    /// Presentation style selected by the active Wait step.
+    pub countdown_style: Option<WaitStyle>,
 }
 
 #[derive(Clone, Debug)]
 struct CountdownDisplay {
     ends_at_ms: u64,
     remaining_seconds: u32,
+    total_ms: u32,
+    style: WaitStyle,
 }
 
 #[derive(Clone, Debug)]
@@ -201,6 +208,8 @@ impl StateProjection {
                     |(action_id, display)| streamdeck_protocol::ActionCountdown {
                         action_id: action_id.clone(),
                         remaining_ms: display.remaining_seconds.saturating_mul(1000),
+                        total_ms: Some(display.total_ms),
+                        style: display.style,
                     },
                 )
                 .collect(),
@@ -254,6 +263,8 @@ impl StateProjection {
                     CountdownDisplay {
                         ends_at_ms: now_ms.saturating_add(u64::from(countdown.remaining_ms)),
                         remaining_seconds: remaining_seconds(countdown.remaining_ms),
+                        total_ms: countdown.total_ms.unwrap_or(countdown.remaining_ms),
+                        style: countdown.style,
                     },
                 )
             })
@@ -432,6 +443,8 @@ impl StateProjection {
             ServerEvent::ActionCountdown {
                 action_id,
                 remaining_ms,
+                total_ms,
+                style,
             } => {
                 if remaining_ms == 0 {
                     self.countdowns.remove(&action_id);
@@ -441,6 +454,8 @@ impl StateProjection {
                         CountdownDisplay {
                             ends_at_ms: now_ms.saturating_add(u64::from(remaining_ms)),
                             remaining_seconds: remaining_seconds(remaining_ms),
+                            total_ms: total_ms.unwrap_or(remaining_ms),
+                            style,
                         },
                     );
                 }
@@ -526,10 +541,8 @@ impl StateProjection {
         let flash = action_id.as_ref().and_then(|id| self.flash_for(id));
         let feedback = descriptor.map(|descriptor| descriptor.feedback);
         let description = descriptor.and_then(|descriptor| descriptor.description.clone());
-        let countdown_seconds = action_id
-            .as_ref()
-            .and_then(|id| self.countdowns.get(id))
-            .map(|countdown| countdown.remaining_seconds);
+        let countdown = action_id.as_ref().and_then(|id| self.countdowns.get(id));
+        let countdown_seconds = countdown.map(|countdown| countdown.remaining_seconds);
 
         KeyView {
             slot: binding.slot.get(),
@@ -546,6 +559,8 @@ impl StateProjection {
             flash,
             description,
             countdown_seconds,
+            countdown_total_ms: countdown.map(|countdown| countdown.total_ms),
+            countdown_style: countdown.map(|countdown| countdown.style),
         }
     }
 }
@@ -913,6 +928,8 @@ mod tests {
             ServerEvent::ActionCountdown {
                 action_id: action.clone(),
                 remaining_ms: 5000,
+                total_ms: Some(8000),
+                style: WaitStyle::Ring,
             },
             1_000,
         );
@@ -921,6 +938,9 @@ mod tests {
             projection.build_key_views(&profile, true)[0].countdown_seconds,
             Some(5)
         );
+        let view = &projection.build_key_views(&profile, true)[0];
+        assert_eq!(view.countdown_total_ms, Some(8000));
+        assert_eq!(view.countdown_style, Some(WaitStyle::Ring));
         // No change within the same whole second.
         assert!(!projection.tick(1_000));
         // 4000 ms left -> 4; 500 ms left -> 1.
@@ -945,17 +965,25 @@ mod tests {
         mid_wait.countdowns = vec![ActionCountdown {
             action_id: action.clone(),
             remaining_ms: 4_200,
+            total_ms: Some(8000),
+            style: WaitStyle::Bar,
         }];
         projection.apply_snapshot_at(&mid_wait, 10_000);
         assert_eq!(
             projection.build_key_views(&profile, true)[0].countdown_seconds,
             Some(5)
         );
+        assert_eq!(
+            projection.build_key_views(&profile, true)[0].countdown_style,
+            Some(WaitStyle::Bar)
+        );
         // Explicit clear event from the server removes it immediately.
         let effect = projection.apply_server_event(
             ServerEvent::ActionCountdown {
                 action_id: action,
                 remaining_ms: 0,
+                total_ms: None,
+                style: WaitStyle::Number,
             },
             10_100,
         );
