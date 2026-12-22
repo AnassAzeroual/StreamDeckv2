@@ -12,7 +12,7 @@ mod version;
 
 pub use powershell::{PowerShellError, ps_quote, run_powershell, spawn_powershell};
 pub use release::{
-    LatestRelease, RELEASES_DOWNLOAD_BASE, ReleaseAsset, allowed_asset_url, asset_url,
-    checksums_url, fetch_latest_release,
+    LatestRelease, LatestReleaseCheck, RELEASES_DOWNLOAD_BASE, ReleaseAsset, allowed_asset_url,
+    asset_url, checksums_url, fetch_latest_release, fetch_latest_release_conditional,
 };
 pub use version::{at_least, is_newer, is_valid_version, normalize_version};

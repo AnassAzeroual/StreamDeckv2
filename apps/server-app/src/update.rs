@@ -12,7 +12,13 @@ use std::{
     path::PathBuf,
     sync::{Arc, Mutex},
     thread,
+    time::{Duration, Instant},
 };
+
+/// Frequent checks are cheap for GitHub because unchanged responses return
+/// `304 Not Modified` against the stored ETag and do not count against the
+/// unauthenticated API quota.
+const CHECK_INTERVAL: Duration = Duration::from_secs(20);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum UpdateState {
@@ -43,8 +49,9 @@ pub struct UpdateHandle {
 }
 
 impl UpdateHandle {
-    /// Start a background check when the real GUI starts. Screenshot captures
-    /// use a disabled handle so they never touch the network.
+    /// Start the background check loop when the real GUI starts: immediately,
+    /// then every 20 seconds. Screenshot captures use a disabled handle so they
+    /// never touch the network.
     #[must_use]
     pub fn new(config_path: PathBuf, data_dir: PathBuf) -> Self {
         let handle = Self {
@@ -54,7 +61,7 @@ impl UpdateHandle {
             enabled: true,
         };
         let worker = handle.clone();
-        thread::spawn(move || worker.check());
+        thread::spawn(move || worker.run_checks());
         handle
     }
 
@@ -82,19 +89,57 @@ impl UpdateHandle {
         }
     }
 
-    fn check(&self) {
-        match fetch_latest_release() {
-            Ok(release) => {
-                if release.newer {
-                    self.set(UpdateState::Available(release.candidate));
-                } else {
-                    self.set(UpdateState::UpToDate);
+    fn run_checks(&self) {
+        let mut etag: Option<String> = None;
+        loop {
+            if !self.enabled || matches!(self.state(), UpdateState::Downloading) {
+                break;
+            }
+            let started = Instant::now();
+            match fetch_latest_release(etag.as_deref()) {
+                Ok(CheckOutcome::NotModified { etag: next_etag }) => {
+                    if next_etag.is_some() {
+                        etag = next_etag;
+                    }
+                }
+                Ok(CheckOutcome::Modified {
+                    release,
+                    etag: next_etag,
+                }) => {
+                    etag = next_etag;
+                    let next_state = if release.newer {
+                        UpdateState::Available(release.candidate)
+                    } else {
+                        UpdateState::UpToDate
+                    };
+                    self.update_after_check(next_state);
+                }
+                Err(error) => {
+                    tracing::warn!(%error, "server app update check failed");
+                    // Keep an already-available update visible through a
+                    // transient network/GitHub error.
+                    if let Ok(mut current) = self.state.lock()
+                        && matches!(*current, UpdateState::Checking | UpdateState::Error(_))
+                    {
+                        *current = UpdateState::Error(error);
+                    }
                 }
             }
-            Err(error) => {
-                tracing::warn!(%error, "server app update check failed");
-                self.set(UpdateState::Error(error));
+            if !self.enabled || matches!(self.state(), UpdateState::Downloading) {
+                break;
             }
+            let elapsed = started.elapsed();
+            if elapsed < CHECK_INTERVAL {
+                thread::sleep(CHECK_INTERVAL - elapsed);
+            }
+        }
+    }
+
+    fn update_after_check(&self, state: UpdateState) {
+        if let Ok(mut current) = self.state.lock()
+            && !matches!(*current, UpdateState::Downloading)
+        {
+            *current = state;
         }
     }
 
@@ -159,24 +204,43 @@ struct LatestRelease {
     candidate: UpdateCandidate,
 }
 
-fn fetch_latest_release() -> Result<LatestRelease, String> {
-    let release = streamdeck_update::fetch_latest_release("StreamDeck-Server-App")?;
+enum CheckOutcome {
+    NotModified {
+        etag: Option<String>,
+    },
+    Modified {
+        release: LatestRelease,
+        etag: Option<String>,
+    },
+}
+
+fn fetch_latest_release(etag: Option<&str>) -> Result<CheckOutcome, String> {
+    let check = streamdeck_update::fetch_latest_release_conditional("StreamDeck-Server-App", etag)?;
+    let (release, etag) = match check {
+        streamdeck_update::LatestReleaseCheck::NotModified { etag } => {
+            return Ok(CheckOutcome::NotModified { etag });
+        }
+        streamdeck_update::LatestReleaseCheck::Modified { release, etag } => (release, etag),
+    };
     let version = release.version.clone();
     let installer_name = format!("StreamDeck-Server-{version}-windows-x64.exe");
     let app_name = format!("StreamDeck-Server-App-{version}-windows-x64.exe");
     let installer_url = release.asset_url(&installer_name)?;
     let app_url = release.asset_url(&app_name)?;
     let newer = streamdeck_update::is_newer(&version, env!("CARGO_PKG_VERSION"));
-    Ok(LatestRelease {
-        newer,
-        candidate: UpdateCandidate {
-            version,
-            release_url: release.release_url,
-            installer_url,
-            app_url,
-            installer_name,
-            app_name,
+    Ok(CheckOutcome::Modified {
+        release: LatestRelease {
+            newer,
+            candidate: UpdateCandidate {
+                version,
+                release_url: release.release_url,
+                installer_url,
+                app_url,
+                installer_name,
+                app_name,
+            },
         },
+        etag,
     })
 }
 

@@ -40,6 +40,24 @@ pub struct LatestRelease {
     pub assets: Vec<ReleaseAsset>,
 }
 
+/// Result of a conditional latest-release lookup.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LatestReleaseCheck {
+    /// GitHub returned a release body and possibly a new ETag.
+    Modified {
+        /// Latest release metadata.
+        release: LatestRelease,
+        /// ETag to send with the next check, when GitHub supplied one.
+        etag: Option<String>,
+    },
+    /// GitHub answered `304 Not Modified` for the supplied ETag. These
+    /// conditional responses do not count against the unauthenticated API quota.
+    NotModified {
+        /// ETag to keep using for the next conditional request.
+        etag: Option<String>,
+    },
+}
+
 impl LatestRelease {
     /// Resolve the download URL of a named asset, enforcing [`allowed_asset_url`].
     ///
@@ -93,11 +111,60 @@ pub fn allowed_asset_url(url: &str) -> bool {
 /// Returns a human-readable message when PowerShell fails, the response is
 /// malformed, or the tag is not a valid version.
 pub fn fetch_latest_release(user_agent: &str) -> Result<LatestRelease, String> {
+    match fetch_latest_release_conditional(user_agent, None)? {
+        LatestReleaseCheck::Modified { release, .. } => Ok(release),
+        LatestReleaseCheck::NotModified { .. } => {
+            Err("GitHub returned Not Modified without a cached release".to_owned())
+        }
+    }
+}
+
+/// Fetch the latest release using `etag` for a conditional request.
+///
+/// A repeated check without a new release is answered with `304 Not Modified`;
+/// GitHub does not charge those responses against the unauthenticated API
+/// quota. This keeps a short polling interval (for example 20 seconds) viable.
+///
+/// # Errors
+///
+/// Returns a human-readable message when PowerShell fails, the response is
+/// malformed, or the tag is not a valid version.
+pub fn fetch_latest_release_conditional(
+    user_agent: &str,
+    etag: Option<&str>,
+) -> Result<LatestReleaseCheck, String> {
     let script = CHECK_SCRIPT
         .replace("__URL__", &ps_quote(LATEST_RELEASE_URL))
-        .replace("__USER_AGENT__", &ps_quote(user_agent));
+        .replace("__USER_AGENT__", &ps_quote(user_agent))
+        .replace("__ETAG__", &ps_quote(etag.unwrap_or("")));
     let output = run_powershell(&script, &[]).map_err(|error| error.to_string())?;
-    parse_latest_release(&output)
+    parse_latest_release_check(&output)
+}
+
+/// Parse the conditional-check JSON (`status`, `etag`, `release`).
+fn parse_latest_release_check(output: &str) -> Result<LatestReleaseCheck, String> {
+    let value: serde_json::Value = serde_json::from_str(output.trim())
+        .map_err(|error| format!("Invalid update response: {error}"))?;
+    let status = value
+        .get("status")
+        .and_then(serde_json::Value::as_u64)
+        .ok_or_else(|| "Invalid update response: missing status".to_owned())?;
+    let etag = value
+        .get("etag")
+        .and_then(serde_json::Value::as_str)
+        .filter(|etag| !etag.is_empty())
+        .map(str::to_owned);
+    match status {
+        304 => Ok(LatestReleaseCheck::NotModified { etag }),
+        200 => {
+            let release_value = value
+                .get("release")
+                .ok_or_else(|| "Invalid update response: missing release".to_owned())?;
+            let release = parse_latest_release(&release_value.to_string())?;
+            Ok(LatestReleaseCheck::Modified { release, etag })
+        }
+        other => Err(format!("Unexpected GitHub release status {other}")),
+    }
 }
 
 /// Parse the compact JSON emitted by [`CHECK_SCRIPT`].
@@ -150,9 +217,23 @@ $ProgressPreference = 'SilentlyContinue';
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12;
 try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8; } catch { };
 $headers = @{ 'User-Agent' = __USER_AGENT__; 'Accept' = 'application/vnd.github+json' };
-$r = Invoke-RestMethod -Uri __URL__ -Headers $headers;
-$assets = @($r.assets | ForEach-Object { @{ name = $_.name; url = $_.browser_download_url } });
-@{ tag = $r.tag_name; html = $r.html_url; name = $r.name; assets = $assets } | ConvertTo-Json -Depth 5 -Compress
+$etag = __ETAG__;
+if ($etag) { $headers['If-None-Match'] = $etag };
+$payload = $null;
+try {
+  $resp = Invoke-WebRequest -Uri __URL__ -Headers $headers -UseBasicParsing;
+  $etag = ($resp.Headers['ETag'] | Select-Object -First 1);
+  $r = $resp.Content | ConvertFrom-Json;
+  $assets = @($r.assets | ForEach-Object { @{ name = $_.name; url = $_.browser_download_url } });
+  $payload = @{ status = 200; etag = $etag; release = @{ tag = $r.tag_name; html = $r.html_url; name = $r.name; assets = $assets } };
+} catch {
+  $response = $_.Exception.Response;
+  if ($response -and [int]$response.StatusCode -eq 304) {
+    $etag = ($response.Headers['ETag'] | Select-Object -First 1);
+    $payload = @{ status = 304; etag = $etag };
+  } else { throw }
+}
+$payload | ConvertTo-Json -Depth 7 -Compress
 ";
 
 #[cfg(test)]
@@ -230,6 +311,37 @@ mod tests {
             release.asset_url("StreamDeck-0.5.0-windows-x64-client.exe"),
             Ok("https://github.com/AnassAzeroual/StreamDeckv2/releases/download/v0.5.0/StreamDeck-0.5.0-windows-x64-client.exe".to_owned())
         );
+    }
+
+    #[test]
+    fn parse_latest_release_check_accepts_modified_and_not_modified() {
+        let modified = r#"{
+            "status": 200,
+            "etag": "W/\"abc\"",
+            "release": {
+                "tag": "v0.4.12",
+                "html": "https://github.com/AnassAzeroual/StreamDeckv2/releases/tag/v0.4.12",
+                "name": "StreamDeck v0.4.12",
+                "assets": []
+            }
+        }"#;
+        match parse_latest_release_check(modified).expect("modified") {
+            LatestReleaseCheck::Modified { release, etag } => {
+                assert_eq!(release.version, "0.4.12");
+                assert_eq!(etag.as_deref(), Some("W/\"abc\""));
+            }
+            other => panic!("expected modified, got {other:?}"),
+        }
+        let not_modified = r#"{"status":304,"etag":"W/\"abc\""}"#;
+        assert_eq!(
+            parse_latest_release_check(not_modified).expect("not modified"),
+            LatestReleaseCheck::NotModified {
+                etag: Some("W/\"abc\"".to_owned())
+            }
+        );
+        assert!(parse_latest_release_check(r#"{"status":500}"#).is_err());
+        assert!(parse_latest_release_check(r#"{"status":200}"#).is_err());
+        assert!(parse_latest_release_check(r#"{"etag":"x"}"#).is_err());
     }
 
     #[test]
