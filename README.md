@@ -25,10 +25,9 @@ Prebuilt downloads are attached to the latest GitHub Release:
 
 | Platform | Asset | Notes |
 |---|---|---|
-| **Windows x64** | `StreamDeck-<version>-windows-x64-client.exe` and `StreamDeck-Server-App-<version>-windows-x64.exe` | Unsigned builds: SmartScreen may ask for **More info → Run anyway**. For the server, **double-click `StreamDeck-Server-App-…exe`** (v0.4.7+): it installs itself to `%LOCALAPPDATA%\StreamDeck`, creates a default config/data if needed, adds Start Menu/Desktop/Startup shortcuts and starts. No CMD/PowerShell command is needed. The separate `StreamDeck-Server-…exe` / helper are optional advanced/CLI tools. Then launch the client. |
-| **Windows installer helper** | `Install-StreamDeck-Server.cmd` | Double-click helper that finds the server exe next to it, runs `--install`, and starts the server. |
-| **Windows client helper** | `Install-StreamDeck-Client.cmd` + `install-windows-client.ps1` | Put both next to `StreamDeck-<version>-windows-x64-client.exe` and double-click the `.cmd`: installs the UI to `%LOCALAPPDATA%\StreamDeck\Client`, creates **StreamDeck** Desktop + Start Menu shortcuts, and starts it. Re-run to update. |
-| **Windows client installer** | `StreamDeck_<version>_x64-setup.exe` | NSIS installer for the desktop UI (shortcuts + uninstaller); alternative to the helper. The server is installed separately. |
+| **Windows client** | `StreamDeck-<version>-windows-x64-client.exe` or `StreamDeck-Client-Setup-<version>-windows-x64.exe` | Unsigned: SmartScreen may ask **More info → Run anyway**. **Double-click the client exe** (v0.4.8+): it installs itself to `%LOCALAPPDATA%\StreamDeck\Client`, creates Desktop + Start Menu shortcuts and starts. The NSIS Setup exe is the equivalent traditional installer (shortcuts + uninstaller). |
+| **Windows server** | `StreamDeck-Server-App-<version>-windows-x64.exe` | **Double-click it** (v0.4.7+): it installs itself to `%LOCALAPPDATA%\StreamDeck\Server`, keeps config/data, creates Start Menu/Desktop/Startup shortcuts and starts. No CMD/PowerShell command or separate CLI is needed. |
+| **Windows headless CLI (optional)** | `StreamDeck-Server-<version>-windows-x64.exe` | Advanced/CLI use only; also kept while v0.4.5–0.4.7 server updaters still resolve that asset name. |
 | **Android** | `StreamDeck-<version>-android.apk` | arm64-v8a release-optimized APK (~12 MB), signed with the Android debug key for sideloading; allow install from unknown sources. On Android 17+ allow **Nearby devices** for discovery. Keeps the screen on while the deck is in the foreground; rotating the phone reflows only the keys while the header stays unchanged. |
 | **macOS** | `StreamDeck-<version>-macos-universal.dmg` | Universal (Apple Silicon + Intel), attached by the `release-macos.yml` GitHub Actions workflow and checksummed by a matching `.dmg.sha256`. Unsigned/ad-hoc ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â right-click ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ **Open** (or `xattr -dr com.apple.quarantine /Applications/StreamDeck.app`) and grant **Accessibility** to the app. Runtime not device-validated on macOS. |
 | **Linux** | build from source | See [docs/configuration.md](docs/configuration.md) and the quickstart below. |
@@ -36,6 +35,20 @@ Prebuilt downloads are attached to the latest GitHub Release:
 Each release also includes `SHA256SUMS.txt` and a macOS `.dmg.sha256`. Server,
 Windows client, Android APK and macOS DMG speak **protocol v6**; download matching
 versions together. The repository and releases are public.
+
+## What's new in v0.4.8
+
+- **All Windows downloads are double-click installers.** The Windows client
+  release exe now self-installs (copies itself to `%LOCALAPPDATA%\StreamDeck\Client`,
+  recreates Desktop/Start Menu shortcuts, starts the installed client), just
+  like the server App exe. The NSIS installer is also named explicitly as
+  `StreamDeck-Client-Setup-<version>-windows-x64.exe`.
+- Portable builds, if provided later, use a distinct `-portable-` filename (for
+  example `StreamDeck-Server-portable-App-<version>-windows-x64.exe`) and do not
+  auto-install. No portable or helper-script assets are published in v0.4.8.
+- The separate headless CLI remains optional/advanced; it is not needed to
+  install the server. Android APK and macOS DMG remain the platform installers.
+  See [docs/release-v0.4.8.md](docs/release-v0.4.8.md).
 
 ## What's new in v0.4.7
 
@@ -144,7 +157,7 @@ versions together. The repository and releases are public.
 Build/run: `cargo build --release -p streamdeck-server-app -p streamdeck-server`
 then `target\release\streamdeck-server-app.exe --config <server.toml> --data-dir <data-dir>`.
 Full usage and PIN semantics: [docs/server-app.md](docs/server-app.md).
-Release notes and checksums: [docs/release-v0.4.7.md](docs/release-v0.4.7.md).
+Release notes and checksums: [docs/release-v0.4.8.md](docs/release-v0.4.8.md).
 
 ## What's new in v0.3.0
 

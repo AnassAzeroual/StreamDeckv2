@@ -39,6 +39,9 @@ use crate::state::AppState;
 /// Build and run the Tauri application.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg(windows)]
+    maybe_self_install_windows();
+
     let builder = ipc::builder();
 
     tauri::Builder::default()
@@ -60,6 +63,71 @@ pub fn run() {
         })
         .run(tauri::generate_context!())
         .expect("failed to run StreamDeck client");
+}
+
+/// A downloaded release asset (`StreamDeck-<version>-windows-x64-client.exe`)
+/// double-clicked from Downloads/Desktop should install the UI instead of
+/// running an uninstalled copy from Downloads. Copies itself to
+/// `%LOCALAPPDATA%\StreamDeck\Client`, recreates the Desktop/Start Menu
+/// shortcuts and starts the installed client.
+///
+/// The installed executable is named `streamdeck-client.exe`, and dev builds
+/// have that same simple name, so neither triggers this path. Portable builds
+/// use a distinct `...-portable-...` filename and never auto-install.
+#[cfg(windows)]
+fn maybe_self_install_windows() {
+    let Ok(current) = std::env::current_exe() else {
+        return;
+    };
+    let Some(name) = current.file_name().and_then(|name| name.to_str()) else {
+        return;
+    };
+    let lower = name.to_ascii_lowercase();
+    if !(lower.starts_with("streamdeck-") && lower.ends_with("-windows-x64-client.exe")) {
+        return;
+    }
+    let Some(local_app_data) = std::env::var_os("LOCALAPPDATA") else {
+        return;
+    };
+    let destination = std::path::PathBuf::from(local_app_data)
+        .join("StreamDeck")
+        .join("Client")
+        .join("streamdeck-client.exe");
+    if current
+        .to_string_lossy()
+        .eq_ignore_ascii_case(&destination.to_string_lossy())
+    {
+        return;
+    }
+
+    let script = r#"
+$ErrorActionPreference = 'Stop'
+$src = __SRC__
+$dest = Join-Path $env:LOCALAPPDATA 'StreamDeck\Client\streamdeck-client.exe'
+$dir = Split-Path -Parent $dest
+New-Item -ItemType Directory -Path $dir -Force | Out-Null
+Get-CimInstance Win32_Process -Filter "Name='streamdeck-client.exe'" | Where-Object { $_.ExecutablePath -and ($_.ExecutablePath -ieq $dest) } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+Start-Sleep -Milliseconds 600
+Copy-Item -LiteralPath $src -Destination $dest -Force
+$shell = New-Object -ComObject WScript.Shell
+foreach ($folder in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))) {
+  $shortcut = $shell.CreateShortcut((Join-Path $folder 'StreamDeck.lnk'))
+  $shortcut.TargetPath = $dest
+  $shortcut.WorkingDirectory = $dir
+  $shortcut.IconLocation = "$dest,0"
+  $shortcut.Description = 'StreamDeck deck UI'
+  $shortcut.Save()
+}
+Start-Process -FilePath $dest
+"#
+    .replace(
+        "__SRC__",
+        &streamdeck_update::ps_quote(&current.display().to_string()),
+    );
+    match streamdeck_update::run_powershell(&script, &[]) {
+        Ok(_) => std::process::exit(0),
+        Err(error) => eprintln!("StreamDeck self-install failed: {error}"),
+    }
 }
 
 /// Forward client-core domain events as typed Tauri events. Every event carries
