@@ -63,6 +63,12 @@ function makeSnapshot(): AppSnapshot {
       reconnectInMs: null,
       rttMs: 5,
     },
+    client: {
+      id: 'client-1',
+      name: 'Test client',
+      platform: 'windows',
+      appVersion: '0.4.13',
+    },
     pairing: { phase: 'idle', message: null, serverId: null, serverName: null },
     profiles: [
       { id: 'main', name: 'Main', layout: { columns: 3, rows: 2 }, keyCount: 1, active: true },
@@ -145,6 +151,9 @@ describe('DeckPage', () => {
     const root = fixture.nativeElement as HTMLElement;
 
     expect(root.textContent).toContain('anass PC');
+    expect(root.querySelector('[data-testid="deck-client-version"]')?.textContent).toContain(
+      'v0.4.13',
+    );
     expect(root.textContent).toContain('Open site');
     const tile = root.querySelector<HTMLButtonElement>('[data-testid="key-0"]');
     expect(tile).not.toBeNull();

@@ -112,6 +112,10 @@ export class DeckPage {
     );
   });
 
+  protected readonly clientVersion = computed(
+    () => this.store.snapshot()?.client?.appVersion ?? '',
+  );
+
   protected readonly rttMs = computed(() => this.connection()?.rttMs ?? null);
   private readonly longPress = new LongPressGate();
   private lastUpdatePhase: ClientUpdatePhase | null = null;

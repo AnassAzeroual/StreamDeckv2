@@ -59,6 +59,19 @@
       max-width: 220px;
     }
 
+    .deck-client-version {
+      flex: 0 0 auto;
+      padding: 1px 6px;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      color: var(--muted);
+      font-size: 0.68rem;
+      font-weight: 600;
+      line-height: 1.45;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+
     .deck-profile-row {
       display: flex;
       align-items: center;

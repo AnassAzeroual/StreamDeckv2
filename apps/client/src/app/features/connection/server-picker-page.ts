@@ -69,6 +69,9 @@ export class ConnectPage {
     () => this.store.snapshot()?.incompatibleServers ?? [],
   );
   protected readonly showBack = this.store.isConnected;
+  protected readonly clientVersion = computed(
+    () => this.store.snapshot()?.client?.appVersion ?? '',
+  );
 
   protected readonly busy = signal(false);
   protected readonly confirmForget = signal<string | null>(null);

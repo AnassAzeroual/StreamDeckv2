@@ -31,6 +31,12 @@ function server(id: string, name: string): ServerDto {
 function makeSnapshot(servers: ServerDto[]): AppSnapshot {
   return {
     connection: { phase: 'disconnected', serverId: null, serverName: null },
+    client: {
+      id: 'client-1',
+      name: 'Test client',
+      platform: 'windows',
+      appVersion: '0.4.13',
+    },
     pairing: { phase: 'idle', message: null },
     profiles: [],
     deck: null,
@@ -116,6 +122,17 @@ describe('ConnectPage startup auto-connect', () => {
     fixture.detectChanges();
     expect(api.selectServer).not.toHaveBeenCalled();
     expect(startup.status()).toBe('suppressed');
+  });
+
+  it('shows the client app version on the picker', async () => {
+    await setup([server('srv-1', 'Studio PC'), server('srv-2', 'Office PC')]);
+    const fixture = TestBed.createComponent(ConnectPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('[data-testid="picker-client-version"]')?.textContent).toContain(
+      'v0.4.13',
+    );
   });
 
   it('cancels the pending settle timer when a second PC appears', async () => {

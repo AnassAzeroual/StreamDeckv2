@@ -7,6 +7,13 @@
           <div class="deck-server-row">
             <app-status-dot [connected]="connected()" [phase]="phase()" />
             <span class="deck-server-name" [title]="serverName()">{{ serverName() }}</span>
+            @if (clientVersion(); as version) {
+              <span
+                class="deck-client-version"
+                data-testid="deck-client-version"
+                [title]="'StreamDeck client v' + version"
+              >v{{ version }}</span>
+            }
             @if (rttMs() != null && connected()) {
               <span class="chip chip-rtt" title="Round-trip latency">{{ rttMs() }} ms</span>
             }

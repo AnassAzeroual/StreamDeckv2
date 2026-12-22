@@ -16,7 +16,14 @@
         </div>
         <div>
           <h1>StreamDeck</h1>
-          <p>Choose the PC you want to control.</p>
+          <p>
+            Choose the PC you want to control.
+            @if (clientVersion(); as version) {
+              <span class="picker-client-version" data-testid="picker-client-version"
+                >· StreamDeck v{{ version }}</span
+              >
+            }
+          </p>
         </div>
         <button
           type="button"

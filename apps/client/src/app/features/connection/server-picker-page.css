@@ -30,6 +30,12 @@
       margin-top: 2px;
     }
 
+    .picker-client-version {
+      color: var(--faint);
+      margin-left: 4px;
+      white-space: nowrap;
+    }
+
     .picker-hero > .icon-button:last-child {
       margin-left: auto;
       flex: 0 0 auto;
