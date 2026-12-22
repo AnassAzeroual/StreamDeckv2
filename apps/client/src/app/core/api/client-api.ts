@@ -74,7 +74,7 @@ function customActionStepSaveInput(step: CustomActionStepDto): CustomActionStepD
         delayMs: step.delayMs ?? 0,
       };
     case 'wait':
-      return { type: 'wait', ms: step.ms };
+      return { type: 'wait', ms: step.ms, ...(step.style ? { style: step.style } : {}) };
     case 'switch_profile':
       return {
         type: 'switch_profile',

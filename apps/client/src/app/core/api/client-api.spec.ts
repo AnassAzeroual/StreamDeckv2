@@ -112,6 +112,18 @@ describe('ClientApi save mappings', () => {
     });
   });
 
+  it('preserves the selected wait presentation style when saving a custom action', () => {
+    const styled: CustomActionDto_Serialize = {
+      ...action,
+      steps: [{ type: 'wait', ms: 30_000, style: 'ring' }],
+    };
+
+    expect(customActionSaveInput(styled)).toEqual({
+      ...styled,
+      steps: [{ type: 'wait', ms: 30_000, style: 'ring' }],
+    });
+  });
+
   it('forwards mapped payloads to the IPC commands and unwraps results', async () => {
     const saveProfile = vi
       .spyOn(commands, 'saveProfile')
