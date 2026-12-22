@@ -300,17 +300,29 @@ class MainActivity : TauriActivity() {
         releaseName: String,
         releaseUrl: String,
     ): Boolean {
+        Log.i(
+            TAG_UPDATE,
+            "server hint: requested=$version installed=${BuildConfig.VERSION_NAME} " +
+                "phase=${updateInfo.phase} latest=${updateInfo.latestVersion}",
+        )
         val normalized = normalizeVersion(version)
-        if (!isVersionNewer(normalized, BuildConfig.VERSION_NAME)) return false
+        if (!isVersionNewer(normalized, BuildConfig.VERSION_NAME)) {
+            Log.w(TAG_UPDATE, "server hint rejected: $normalized is not newer than installed")
+            return false
+        }
         val assetName = "StreamDeck-$normalized-android.apk"
         val assetUrl =
             "https://github.com/AnassAzeroual/StreamDeckv2/releases/download/v$normalized/$assetName"
-        if (!isAllowedUpdateAssetUrl(assetUrl)) return false
+        if (!isAllowedUpdateAssetUrl(assetUrl)) {
+            Log.w(TAG_UPDATE, "server hint rejected: asset URL not allowed: $assetUrl")
+            return false
+        }
         synchronized(updateLock) {
             if (
                 updateInfo.phase in
                     setOf("downloading", "ready", "permission", "installing")
             ) {
+                Log.w(TAG_UPDATE, "server hint rejected: phase=${updateInfo.phase} is busy")
                 return false
             }
             val currentLatest = updateInfo.latestVersion
@@ -394,6 +406,10 @@ class MainActivity : TauriActivity() {
     private fun startUpdateDownloadOrInstall() {
         var action = ""
         synchronized(updateLock) {
+            Log.i(
+                TAG_UPDATE,
+                "update action requested: phase=${updateInfo.phase} latest=${updateInfo.latestVersion}",
+            )
             when (updateInfo.phase) {
                 "available" -> {
                     updateInfo = updateInfo.copy(
@@ -410,6 +426,7 @@ class MainActivity : TauriActivity() {
             }
         }
         if (action == "download") {
+            Log.i(TAG_UPDATE, "update download starting: url=${updateInfo.assetUrl}")
             Thread({ performUpdateDownload() }, "streamdeck-update-download").start()
         } else {
             runOnUiThread { installDownloadedUpdate() }
@@ -420,6 +437,7 @@ class MainActivity : TauriActivity() {
         val snapshot = synchronized(updateLock) { updateInfo }
         val latest = snapshot.latestVersion
         val assetUrl = snapshot.assetUrl
+        Log.i(TAG_UPDATE, "update download worker: latest=$latest asset=$assetUrl")
         if (
             latest.isNullOrBlank() ||
             assetUrl.isNullOrBlank() ||
@@ -445,6 +463,7 @@ class MainActivity : TauriActivity() {
             )
             try {
                 val code = connection.responseCode
+                Log.i(TAG_UPDATE, "update download response: HTTP $code length=${connection.contentLengthLong}")
                 if (code != 200) throw IOException("Update download returned HTTP $code")
                 val total = connection.contentLengthLong.takeIf { it > 0 } ?: 0L
                 val digest = MessageDigest.getInstance("SHA-256")
