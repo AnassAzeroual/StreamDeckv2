@@ -42,14 +42,17 @@ pub fn run() {
     #[cfg(windows)]
     maybe_self_install_windows();
 
-    let builder = ipc::builder();
+    let ipc_builder = ipc::builder();
 
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_fs::init())
-        .invoke_handler(builder.invoke_handler())
+        .plugin(tauri_plugin_fs::init());
+    #[cfg(mobile)]
+    let builder = builder.plugin(tauri_plugin_barcode_scanner::init());
+    builder
+        .invoke_handler(ipc_builder.invoke_handler())
         .setup(move |app| {
-            builder.mount_events(app)?;
+            ipc_builder.mount_events(app)?;
 
             let data_dir = app.path().app_data_dir()?;
             let core = Arc::new(ClientCore::new(

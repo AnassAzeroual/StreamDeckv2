@@ -4,11 +4,61 @@ use std::path::Path;
 use std::time::Duration;
 
 use chrono::TimeZone as _;
-use egui::{Color32, CornerRadius, RichText, Stroke};
-use streamdeck_protocol::ClientId;
+use egui::{Color32, CornerRadius, RichText, Sense, Stroke, Vec2};
+use streamdeck_protocol::{ClientId, ServerId};
 use streamdeck_server::{access::ExpectedPlatform, logging::UiLogEntry};
 
 use crate::theme;
+
+/// Deep-link payload rendered as the pairing QR code. The Android client only
+/// accepts this v1 format for the server that is currently selected; it still
+/// goes through the normal PIN + PC approval flow.
+#[must_use]
+pub(crate) fn pairing_qr_payload(server_id: &ServerId, pin: &str) -> String {
+    format!("streamdeck://pair?v=1&server={server_id}&pin={pin}")
+}
+
+/// Draw a scannable QR code for the current rotating legacy PIN at `size`
+/// points (including a four-module white quiet zone). Uses a high error
+/// correction level so a phone camera can read the code from a screen at an
+/// angle. The dark modules are painted directly, so no texture or image cache
+/// is required on Windows, macOS or Linux.
+///
+/// # Errors
+///
+/// Returns a short message when the payload cannot be encoded or is empty.
+pub(crate) fn pairing_qr(ui: &mut egui::Ui, payload: &str, size: f32) -> Result<(), String> {
+    use qrcode::{Color, EcLevel, QrCode};
+
+    if payload.is_empty() || size <= 0.0 {
+        return Err("empty pairing QR payload".to_owned());
+    }
+    let code = QrCode::with_error_correction_level(payload.as_bytes(), EcLevel::M)
+        .map_err(|error| format!("could not encode pairing QR: {error}"))?;
+    let quiet = 4u32;
+    let modules = code.width() as u32;
+    let colors = code.to_colors();
+    let total = modules + quiet * 2;
+    let (rect, _) = ui.allocate_exact_size(Vec2::splat(size), Sense::hover());
+    let painter = ui.painter_at(rect);
+    painter.rect_filled(rect, CornerRadius::same(8), Color32::WHITE);
+    let module_size = (size - 8.0) / total as f32;
+    let offset = rect.center() - Vec2::splat(((total as f32) * module_size) / 2.0);
+    for y in 0..modules {
+        for x in 0..modules {
+            if colors[(y * modules + x) as usize] == Color::Dark {
+                let min = offset
+                    + Vec2::new(
+                        (x + quiet) as f32 * module_size,
+                        (y + quiet) as f32 * module_size,
+                    );
+                let module_rect = egui::Rect::from_min_size(min, Vec2::splat(module_size + 0.15));
+                painter.rect_filled(module_rect, 0.0, Color32::from_rgb(4, 8, 14));
+            }
+        }
+    }
+    Ok(())
+}
 
 pub(crate) fn path_row(ui: &mut egui::Ui, label: &str, path: &Path, folder: bool) {
     ui.horizontal(|ui| {

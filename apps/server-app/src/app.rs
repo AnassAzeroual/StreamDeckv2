@@ -19,7 +19,7 @@ use crate::{
     theme,
     tray::{TrayAction, TrayState},
     update::{UpdateHandle, UpdateState},
-    widgets::{card, log_line, page_title, pill},
+    widgets::{card, log_line, page_title, pairing_qr, pairing_qr_payload, pill},
 };
 
 /// How often the UI loop checks the cross-process show-request marker file.
@@ -566,12 +566,13 @@ impl ServerApp {
             && server.access.len() == 0
     }
 
-    /// First-run setup page: nothing but the server title, a short instruction
-    /// and the large rotating pairing PIN in the middle of the window.
+    /// First-run setup page: server title, short instructions, the large
+    /// rotating pairing PIN and a scannable QR code in the middle of the window.
     fn first_run_setup(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let pin = self.pairing.pin.pin.clone();
         let remaining = self.pairing.pin.remaining_secs;
         let fixed = self.pairing.pin.fixed;
+        let server_id = self.server.as_ref().map(|server| server.server_id);
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::new()
@@ -581,29 +582,29 @@ impl ServerApp {
             .show(ui, |ui| {
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                     ui.vertical_centered(|ui| {
-                        ui.add_space((ui.available_height() * 0.16).clamp(28.0, 150.0));
+                        ui.add_space((ui.available_height() * 0.07).clamp(18.0, 72.0));
                         ui.label(
                             RichText::new("StreamDeck Server")
-                                .size(24.0)
+                                .size(22.0)
                                 .strong()
                                 .color(theme::TEXT),
                         );
-                        ui.add_space(32.0);
+                        ui.add_space(16.0);
                         ui.label(
                             RichText::new("Pair your first device")
-                                .size(34.0)
+                                .size(32.0)
                                 .strong()
                                 .color(theme::CYAN),
                         );
-                        ui.add_space(10.0);
+                        ui.add_space(6.0);
                         ui.label(
                             RichText::new(
-                                "Open StreamDeck on your phone or computer and enter this PIN:",
+                                "Open StreamDeck on your phone or computer and type this PIN:",
                             )
-                            .size(17.0)
+                            .size(16.0)
                             .color(theme::MUTED),
                         );
-                        ui.add_space(30.0);
+                        ui.add_space(14.0);
                         if let Some(pin) = pin.as_deref().filter(|pin| !pin.is_empty()) {
                             let display = pin
                                 .chars()
@@ -614,11 +615,11 @@ impl ServerApp {
                             ui.label(
                                 RichText::new(display)
                                     .monospace()
-                                    .size(88.0)
+                                    .size(76.0)
                                     .strong()
                                     .color(theme::TEXT),
                             );
-                            ui.add_space(12.0);
+                            ui.add_space(4.0);
                             let timing = if fixed {
                                 "Fixed PIN".to_owned()
                             } else if let Some(secs) = remaining {
@@ -627,7 +628,7 @@ impl ServerApp {
                                 String::new()
                             };
                             if !timing.is_empty() {
-                                ui.label(RichText::new(timing).size(16.0).color(theme::AMBER));
+                                ui.label(RichText::new(timing).size(15.0).color(theme::AMBER));
                             }
                         } else {
                             ui.horizontal(|ui| {
@@ -639,12 +640,34 @@ impl ServerApp {
                                 );
                             });
                         }
-                        ui.add_space(30.0);
+                        if let (Some(server_id), Some(pin)) = (
+                            server_id.as_ref(),
+                            pin.as_deref().filter(|pin| !pin.is_empty()),
+                        ) {
+                            ui.add_space(14.0);
+                            let payload = pairing_qr_payload(server_id, pin);
+                            if let Err(error) = pairing_qr(ui, &payload, 184.0) {
+                                ui.label(
+                                    RichText::new(format!("Pairing QR unavailable: {error}"))
+                                        .size(13.0)
+                                        .color(theme::AMBER),
+                                );
+                            }
+                            ui.add_space(6.0);
+                            ui.label(
+                                RichText::new(
+                                    "Android: tap “Scan QR code instead” and point the camera here.",
+                                )
+                                .size(14.0)
+                                .color(theme::MUTED),
+                            );
+                        }
+                        ui.add_space(14.0);
                         ui.label(
                             RichText::new(
-                                "Enter the PIN before it changes, then approve the pairing request here on this PC.",
+                                "Do it before the code changes, then approve the pairing request here on this PC.",
                             )
-                            .size(15.0)
+                            .size(14.0)
                             .color(theme::MUTED),
                         );
                     });

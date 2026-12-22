@@ -1,6 +1,6 @@
 {
   "name": "streamdeck-client",
-  "version": "0.4.9",
+  "version": "0.4.10",
   "private": true,
   "description": "StreamDeck v2 Android/desktop client (Tauri v2 + Angular 22)",
   "scripts": {
@@ -30,6 +30,7 @@
     "@angular/platform-browser": "^22.3.0",
     "@angular/router": "^22.3.0",
     "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-barcode-scanner": "^2.5.3",
     "@tauri-apps/plugin-dialog": "^2.9.0",
     "@tauri-apps/plugin-fs": "^2.8.0",
     "rxjs": "~7.8.0",

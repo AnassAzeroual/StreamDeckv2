@@ -12,7 +12,9 @@ use crate::{
     runtime::{PinSnapshot, UiServer},
     state::{AddForm, ConfirmAction, Modal, PinForm, RevealedPin},
     theme,
-    widgets::{card, fmt_timestamp, page_title, pill, policy_row, short_id},
+    widgets::{
+        card, fmt_timestamp, page_title, pairing_qr, pairing_qr_payload, pill, policy_row, short_id,
+    },
 };
 
 impl ServerApp {
@@ -358,6 +360,24 @@ fn access_policy_card(
                 };
                 ui.label(RichText::new(expiry).size(12.0).color(theme::MUTED));
             });
+            if let Some(server) = server {
+                ui.add_space(8.0);
+                let payload = pairing_qr_payload(&server.server_id, legacy_pin);
+                if let Err(error) = pairing_qr(ui, &payload, 168.0) {
+                    ui.label(
+                        RichText::new(format!("Pairing QR unavailable: {error}"))
+                            .size(12.0)
+                            .color(theme::AMBER),
+                    );
+                }
+                ui.label(
+                    RichText::new(
+                        "Android: scan this QR code from the pairing page to join without typing the PIN.",
+                    )
+                    .size(12.0)
+                    .color(theme::MUTED),
+                );
+            }
         } else {
             ui.label(RichText::new(format!("Legacy pairing is disabled for {scope}. Those clients connect without a PIN; add a device PIN for that type if you want to require one.")).color(theme::TEXT));
         }

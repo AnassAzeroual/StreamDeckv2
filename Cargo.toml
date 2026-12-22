@@ -30,7 +30,7 @@ default-members = [
 ]
 
 [workspace.package]
-version = "0.4.9"
+version = "0.4.10"
 edition = "2024"
 rust-version = "1.95"
 license = "MIT OR Apache-2.0"
@@ -94,6 +94,7 @@ tauri = { version = "2.13.1", features = [] }
 tauri-build = { version = "2.8.1", features = [] }
 tauri-plugin-dialog = "2.9.0"
 tauri-plugin-fs = "2.8.0"
+tauri-plugin-barcode-scanner = "2.5.3"
 # Typed IPC. Pinned exactly: tauri-specta v2 is still an RC and its exporter
 # versions must move together with specta. tauri-specta 1.x is Tauri v1 only.
 tauri-specta = { version = "=2.0.0-rc.30", features = ["derive", "typescript"] }

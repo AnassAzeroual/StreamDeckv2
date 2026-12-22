@@ -19,6 +19,7 @@ import { ClientStore } from '../../core/state/client-store';
 import { Icon } from '../../core/ui/icon';
 import { Spinner } from '../../core/ui/spinner';
 import { StatusScreen } from '../../core/ui/status-screen';
+import { parsePairingQr } from './pairing-qr';
 
 @Component({
   selector: 'app-pairing-page',
@@ -82,6 +83,17 @@ import { StatusScreen } from '../../core/ui/status-screen';
             {{ busy() ? 'Checking…' : 'Submit PIN' }}
           </button>
         </form>
+        @if (canScanQr()) {
+          <button
+            type="button"
+            class="ghost-button qr-scan-button"
+            [disabled]="busy() || scanning()"
+            (click)="scanQr()"
+          >
+            <app-icon name="camera" [size]="17" />
+            {{ scanning() ? 'Opening camera…' : 'Scan QR code instead' }}
+          </button>
+        }
         <div class="pairing-steps" aria-label="Pairing progress">
           <span class="step-chip active">1 · Enter PIN</span>
           <span class="step-chip">2 · Approve on PC</span>
@@ -155,6 +167,12 @@ import { StatusScreen } from '../../core/ui/status-screen';
 
     .pin-submit {
       min-height: 50px;
+    }
+
+    .qr-scan-button {
+      justify-content: center;
+      min-height: 44px;
+      margin-top: 2px;
     }
 
     .form-error {
@@ -231,7 +249,13 @@ export class PairingPage {
 
   protected readonly busy = signal(false);
   protected readonly cancelling = signal(false);
+  protected readonly scanning = signal(false);
   protected readonly localError = signal<string | null>(null);
+
+  protected readonly canScanQr = computed(() => {
+    const platform = this.store.snapshot?.()?.client?.platform ?? '';
+    return /android/i.test(platform) || /android/i.test(navigator.userAgent);
+  });
 
   protected readonly awaiting = computed(
     () => this.store.pairing()?.phase === 'awaiting_approval',
@@ -300,6 +324,67 @@ export class PairingPage {
     } catch (error) {
       this.localError.set(errorMessage(error));
       this.busy.set(false);
+    }
+  }
+
+  /**
+   * Android only: read the current server's QR code with the camera and submit
+   * its rotating PIN for the already-selected server. The QR is not trusted as
+   * a server identity: it must name the pairing server shown on this page.
+   * PC approval remains required exactly as for a typed PIN.
+   */
+  protected async scanQr(): Promise<void> {
+    if (this.busy() || this.scanning() || this.awaiting()) return;
+    this.scanning.set(true);
+    this.localError.set(null);
+    try {
+      const scanner = await import('@tauri-apps/plugin-barcode-scanner');
+      let permission = await scanner.checkPermissions();
+      if (permission !== 'granted') {
+        permission = await scanner.requestPermissions();
+      }
+      if (permission !== 'granted') {
+        this.localError.set(
+          'Camera permission is required to scan the pairing QR code. Allow it in Android settings and try again.',
+        );
+        return;
+      }
+      const result = await scanner.scan({
+        windowed: false,
+        cameraDirection: 'back',
+        formats: [scanner.Format.QRCode],
+      });
+      const scanned = parsePairingQr(result.content);
+      if (scanned === null) {
+        this.localError.set('That is not a StreamDeck server pairing QR code.');
+        return;
+      }
+      const selectedServer = (
+        this.store.pairing()?.serverId ??
+        this.store.connection()?.serverId ??
+        ''
+      ).toLowerCase();
+      if (selectedServer === '' || scanned.serverId !== selectedServer) {
+        this.localError.set(
+          'That QR code belongs to a different server. Select that PC first, then scan its code.',
+        );
+        return;
+      }
+      this.busy.set(true);
+      this.pinForm.setValue(scanned.pin);
+      await this.api.submitPairingPin(scanned.pin);
+      this.pinForm.setValue('');
+      await this.store.refresh(true);
+    } catch (error) {
+      this.busy.set(false);
+      const message = errorMessage(error);
+      // Closing the native scanner rejects the scan promise; cancellation is
+      // not a failed PIN attempt and should leave the form untouched.
+      if (!/cancel|abort/i.test(message)) {
+        this.localError.set(message);
+      }
+    } finally {
+      this.scanning.set(false);
     }
   }
 

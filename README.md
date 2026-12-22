@@ -28,13 +28,23 @@ Prebuilt downloads are attached to the latest GitHub Release:
 | **Windows client** | `StreamDeck-<version>-windows-x64-client.exe` or `StreamDeck-Client-Setup-<version>-windows-x64.exe` | Unsigned: SmartScreen may ask **More info → Run anyway**. **Double-click the client exe** (v0.4.8+): it installs itself to `%LOCALAPPDATA%\StreamDeck\Client`, creates Desktop + Start Menu shortcuts and starts. The NSIS Setup exe is the equivalent traditional installer (shortcuts + uninstaller). |
 | **Windows server** | `StreamDeck-Server-App-<version>-windows-x64.exe` | **Double-click it** (v0.4.7+): it installs itself to `%LOCALAPPDATA%\StreamDeck\Server`, keeps config/data, creates Start Menu/Desktop/Startup shortcuts and starts. No CMD/PowerShell command or separate CLI is needed. |
 | **Windows headless CLI (optional)** | `StreamDeck-Server-<version>-windows-x64.exe` | Advanced/CLI use only; also kept while v0.4.5–0.4.7 server updaters still resolve that asset name. |
-| **Android** | `StreamDeck-<version>-android.apk` | arm64-v8a release-optimized APK (~12 MB), signed with the Android debug key for sideloading; allow install from unknown sources. On Android 17+ allow **Nearby devices** for discovery. Keeps the screen on while the deck is in the foreground; rotating the phone reflows only the keys while the header stays unchanged. |
+| **Android** | `StreamDeck-<version>-android.apk` | arm64-v8a release-optimized APK (~12 MB), signed with the Android debug key for sideloading; allow install from unknown sources. On Android 17+ allow **Nearby devices** for discovery. v0.4.10+ supports **Scan QR code instead** on the pairing page (camera permission is requested on first use). Keeps the screen on while the deck is in the foreground; rotating the phone reflows only the keys while the header stays unchanged. |
 | **macOS** | `StreamDeck-<version>-macos-universal.dmg` | Universal (Apple Silicon + Intel), attached by the `release-macos.yml` GitHub Actions workflow and checksummed by a matching `.dmg.sha256`. Unsigned/ad-hoc ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â right-click ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ **Open** (or `xattr -dr com.apple.quarantine /Applications/StreamDeck.app`) and grant **Accessibility** to the app. Runtime not device-validated on macOS. |
 | **Linux** | build from source | See [docs/configuration.md](docs/configuration.md) and the quickstart below. |
 
 Each release also includes `SHA256SUMS.txt` and a macOS `.dmg.sha256`. Server,
 Windows client, Android APK and macOS DMG speak **protocol v6**; download matching
 versions together. The repository and releases are public.
+
+## What's new in v0.4.10
+
+- **QR-code pairing on Android:** the server app now shows a scannable QR beside
+  the rotating legacy PIN on the first-run page and on Access & PINs. In the
+  Android pairing page tap **Scan QR code instead**, allow camera access, and
+  point at the QR; the PIN is submitted automatically for the selected server.
+  PC approval is still required. The QR is short-lived and contains no token or
+  long-lived secret. Windows keeps PIN entry. See
+  [docs/release-v0.4.10.md](docs/release-v0.4.10.md).
 
 ## What's new in v0.4.9
 
@@ -170,7 +180,7 @@ versions together. The repository and releases are public.
 Build/run: `cargo build --release -p streamdeck-server-app -p streamdeck-server`
 then `target\release\streamdeck-server-app.exe --config <server.toml> --data-dir <data-dir>`.
 Full usage and PIN semantics: [docs/server-app.md](docs/server-app.md).
-Release notes and checksums: [docs/release-v0.4.9.md](docs/release-v0.4.9.md).
+Release notes and checksums: [docs/release-v0.4.10.md](docs/release-v0.4.10.md).
 
 ## What's new in v0.3.0
 
