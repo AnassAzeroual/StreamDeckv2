@@ -36,6 +36,15 @@ Each release also includes `SHA256SUMS.txt` and a macOS `.dmg.sha256`. Server,
 Windows client, Android APK and macOS DMG speak **protocol v6**; download matching
 versions together. The repository and releases are public.
 
+## What's new in v0.4.17
+
+- **Android update-hint install fix:** the native `applyUpdateHint` bridge now
+  returns an explicit string result, the JS bridge accepts both the new string
+  and legacy boolean, and an already-available native update is no longer
+  aborted when hint preparation reports a problem. This fixes the stuck
+  “Downloading StreamDeck …” toast where no download thread started. See
+  [docs/release-v0.4.17.md](docs/release-v0.4.17.md).
+
 ## What's new in v0.4.16
 
 - **Stream Deck built-ins in the key chooser:** a new **Stream Deck** group with
@@ -237,7 +246,7 @@ versions together. The repository and releases are public.
 Build/run: `cargo build --release -p streamdeck-server-app -p streamdeck-server`
 then `target\release\streamdeck-server-app.exe --config <server.toml> --data-dir <data-dir>`.
 Full usage and PIN semantics: [docs/server-app.md](docs/server-app.md).
-Release notes and checksums: [docs/release-v0.4.16.md](docs/release-v0.4.16.md).
+Release notes and checksums: [docs/release-v0.4.17.md](docs/release-v0.4.17.md).
 
 ## What's new in v0.3.0
 

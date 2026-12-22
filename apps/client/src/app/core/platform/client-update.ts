@@ -216,17 +216,15 @@ export class ClientUpdate {
     if (!current) return;
     if (this.native.updateSupported()) {
       const hint = this.serverHint();
-      if (
-        current.phase === 'available' &&
-        hint &&
-        current.latestVersion === hint.serverVersion &&
-        !this.native.applyServerUpdateHint(
+      if (current.phase === 'available' && hint && current.latestVersion === hint.serverVersion) {
+        const prepared = this.native.applyServerUpdateHint(
           hint.serverVersion,
           current.releaseName ?? '',
           current.releaseUrl ?? '',
-        )
-      ) {
-        return;
+        );
+        // If the native check already made this exact version available, it can
+        // download even if the hint call reports a bridge/result problem.
+        if (!prepared && this.rawStatus()?.phase !== 'available') return;
       }
       if (!this.native.downloadAndInstallUpdate()) return;
       this.hintSuppressed.set(true);

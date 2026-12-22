@@ -25,7 +25,7 @@ export interface StreamDeckNative {
     version: string,
     releaseName: string,
     releaseUrl: string,
-  ) => boolean;
+  ) => string | boolean;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -131,7 +131,8 @@ export class NativeBridge {
     try {
       const apply = this.bridge()?.applyUpdateHint;
       if (typeof apply !== 'function') return false;
-      return apply(version, releaseName, releaseUrl) === true;
+      const result = apply(version, releaseName, releaseUrl);
+      return result === true || result === 'ok';
     } catch {
       return false;
     }

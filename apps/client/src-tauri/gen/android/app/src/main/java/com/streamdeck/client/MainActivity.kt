@@ -121,11 +121,11 @@ class MainActivity : TauriActivity() {
          * Make a version announced by the connected server available for
          * download without calling the rate-limited GitHub API. The native
          * installer still downloads from the allowlisted GitHub release URL and
-         * validates the APK signature and version before installing.
+        * validates the APK signature and version before installing.
          */
         @JavascriptInterface
-        fun applyUpdateHint(version: String, releaseName: String, releaseUrl: String): Boolean =
-            applyServerUpdateHint(version, releaseName, releaseUrl)
+        fun applyUpdateHint(version: String, releaseName: String, releaseUrl: String): String =
+            if (applyServerUpdateHint(version, releaseName, releaseUrl)) "ok" else "rejected"
     }
 
     private data class UpdateInfo(
