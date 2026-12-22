@@ -15,9 +15,9 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// Frequent checks are cheap for GitHub because unchanged responses return
-/// `304 Not Modified` against the stored ETag and do not count against the
-/// unauthenticated API quota.
+/// Poll interval. The lookup uses github.com's public `releases/latest`
+/// redirect, not the rate-limited REST API, so a 20-second cadence does not
+/// consume the IP's API quota needed by client update checks.
 const CHECK_INTERVAL: Duration = Duration::from_secs(20);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -90,23 +90,13 @@ impl UpdateHandle {
     }
 
     fn run_checks(&self) {
-        let mut etag: Option<String> = None;
         loop {
             if !self.enabled || matches!(self.state(), UpdateState::Downloading) {
                 break;
             }
             let started = Instant::now();
-            match fetch_latest_release(etag.as_deref()) {
-                Ok(CheckOutcome::NotModified { etag: next_etag }) => {
-                    if next_etag.is_some() {
-                        etag = next_etag;
-                    }
-                }
-                Ok(CheckOutcome::Modified {
-                    release,
-                    etag: next_etag,
-                }) => {
-                    etag = next_etag;
+            match fetch_latest_release() {
+                Ok(release) => {
                     let next_state = if release.newer {
                         UpdateState::Available(release.candidate)
                     } else {
@@ -204,43 +194,34 @@ struct LatestRelease {
     candidate: UpdateCandidate,
 }
 
-enum CheckOutcome {
-    NotModified {
-        etag: Option<String>,
-    },
-    Modified {
-        release: LatestRelease,
-        etag: Option<String>,
-    },
-}
-
-fn fetch_latest_release(etag: Option<&str>) -> Result<CheckOutcome, String> {
-    let check = streamdeck_update::fetch_latest_release_conditional("StreamDeck-Server-App", etag)?;
-    let (release, etag) = match check {
-        streamdeck_update::LatestReleaseCheck::NotModified { etag } => {
-            return Ok(CheckOutcome::NotModified { etag });
-        }
-        streamdeck_update::LatestReleaseCheck::Modified { release, etag } => (release, etag),
-    };
-    let version = release.version.clone();
+fn fetch_latest_release() -> Result<LatestRelease, String> {
+    let latest = streamdeck_update::fetch_latest_version_public("StreamDeck-Server-App")?;
+    let version = latest.version;
     let installer_name = format!("StreamDeck-Server-{version}-windows-x64.exe");
     let app_name = format!("StreamDeck-Server-App-{version}-windows-x64.exe");
-    let installer_url = release.asset_url(&installer_name)?;
-    let app_url = release.asset_url(&app_name)?;
+    let asset_base = format!(
+        "{}/{}",
+        streamdeck_update::RELEASES_DOWNLOAD_BASE,
+        latest.tag
+    );
+    let installer_url = format!("{asset_base}/{installer_name}");
+    let app_url = format!("{asset_base}/{app_name}");
+    if !streamdeck_update::allowed_asset_url(&installer_url)
+        || !streamdeck_update::allowed_asset_url(&app_url)
+    {
+        return Err("GitHub release has an unexpected download URL".to_owned());
+    }
     let newer = streamdeck_update::is_newer(&version, env!("CARGO_PKG_VERSION"));
-    Ok(CheckOutcome::Modified {
-        release: LatestRelease {
-            newer,
-            candidate: UpdateCandidate {
-                version,
-                release_url: release.release_url,
-                installer_url,
-                app_url,
-                installer_name,
-                app_name,
-            },
+    Ok(LatestRelease {
+        newer,
+        candidate: UpdateCandidate {
+            version,
+            release_url: latest.release_url,
+            installer_url,
+            app_url,
+            installer_name,
+            app_name,
         },
-        etag,
     })
 }
 

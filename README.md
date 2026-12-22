@@ -36,6 +36,17 @@ Each release also includes `SHA256SUMS.txt` and a macOS `.dmg.sha256`. Server,
 Windows client, Android APK and macOS DMG speak **protocol v6**; download matching
 versions together. The repository and releases are public.
 
+## What's new in v0.4.14
+
+- **Update sync fix:** the server app's 20-second check now uses GitHub's public
+  `releases/latest` redirect instead of the rate-limited REST API, so it no
+  longer consumes the quota clients need. Connected Windows/Android clients
+  use the server's reported app version as an update hint if their own GitHub
+  check fails; installing from that hint builds the deterministic allowlisted
+  release URL without another API call. See
+  [docs/release-v0.4.14.md](docs/release-v0.4.14.md) for the root cause,
+  compatibility note (older clients need one manual update), and verification.
+
 ## What's new in v0.4.13
 
 - **Client version is visible in the apps:** Windows and Android show a compact
@@ -210,7 +221,7 @@ versions together. The repository and releases are public.
 Build/run: `cargo build --release -p streamdeck-server-app -p streamdeck-server`
 then `target\release\streamdeck-server-app.exe --config <server.toml> --data-dir <data-dir>`.
 Full usage and PIN semantics: [docs/server-app.md](docs/server-app.md).
-Release notes and checksums: [docs/release-v0.4.13.md](docs/release-v0.4.13.md).
+Release notes and checksums: [docs/release-v0.4.14.md](docs/release-v0.4.14.md).
 
 ## What's new in v0.3.0
 

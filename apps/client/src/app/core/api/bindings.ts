@@ -84,7 +84,7 @@ export const commands = {
 	/** Check the latest public GitHub release for a newer Windows desktop build. */
 	checkClientUpdate: (options?: InvokeOptions) => typedError<ClientUpdateDto_Serialize, IpcError>(__TAURI_INVOKE("check_client_update", undefined, options)),
 	/** Download, verify and install the available Windows desktop update. */
-	installClientUpdate: (options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("install_client_update", undefined, options)),
+	installClientUpdate: (version: string | null, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("install_client_update", { version }, options)),
 };
 
 /** Events */
@@ -518,6 +518,11 @@ export type ConnectionStatusDto_Deserialize = {
 	serverId?: string | null,
 	/**  Server display name. */
 	serverName?: string | null,
+	/**
+	 *  Server app version reported in the authenticated Hello/server-info event.
+	 *  Clients use this as an update hint when the GitHub API is rate-limited.
+	 */
+	serverVersion?: string | null,
 	/**  Status/diagnostic message. */
 	message?: string | null,
 	/**  Reconnect attempt counter. */
@@ -536,6 +541,11 @@ export type ConnectionStatusDto_Serialize = {
 	serverId: string | null,
 	/**  Server display name. */
 	serverName: string | null,
+	/**
+	 *  Server app version reported in the authenticated Hello/server-info event.
+	 *  Clients use this as an update hint when the GitHub API is rate-limited.
+	 */
+	serverVersion: string | null,
 	/**  Status/diagnostic message. */
 	message: string | null,
 	/**  Reconnect attempt counter. */

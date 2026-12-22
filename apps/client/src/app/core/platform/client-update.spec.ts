@@ -1,5 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { TestBed } from '@angular/core/testing';
+import { describe, expect, it, vi } from 'vitest';
+import { ClientApi } from '../api/client-api';
+import { NativeBridge } from './native-bridge';
 import {
+  ClientUpdate,
+  isNewerVersion,
   isUpdateActionable,
   parseClientUpdateStatus,
 } from './client-update';
@@ -53,5 +58,39 @@ describe('client update status', () => {
       ),
     ).toBe(false);
     expect(isUpdateActionable(null)).toBe(false);
+  });
+});
+
+describe('version comparison and server update hints', () => {
+  it('compares dotted versions numerically', () => {
+    expect(isNewerVersion('0.4.14', '0.4.13')).toBe(true);
+    expect(isNewerVersion('v0.5.0', '0.4.99')).toBe(true);
+    expect(isNewerVersion('0.4.13', '0.4.13')).toBe(false);
+    expect(isNewerVersion('0.4.9', '0.4.13')).toBe(false);
+    expect(isNewerVersion('not-a-version', '0.4.13')).toBe(false);
+  });
+
+  it('offers a newer server-reported version when the local check gave no update', () => {
+    TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: NativeBridge,
+          useValue: { updateSupported: () => false },
+        },
+        { provide: ClientApi, useValue: {} },
+      ],
+    });
+    const service = TestBed.inject(ClientUpdate);
+    expect(service.status()).toBeNull();
+    service.observeServerVersion('0.4.13', '0.4.13');
+    expect(service.status()).toBeNull();
+    service.observeServerVersion('0.4.14', '0.4.13');
+    const status = service.status();
+    expect(status?.phase).toBe('available');
+    expect(status?.latestVersion).toBe('0.4.14');
+    expect(status?.currentVersion).toBe('0.4.13');
+    expect(isUpdateActionable(status)).toBe(true);
+    TestBed.resetTestingModule();
+    vi.restoreAllMocks();
   });
 });

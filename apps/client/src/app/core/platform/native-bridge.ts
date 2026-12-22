@@ -20,6 +20,12 @@ export interface StreamDeckNative {
   checkForUpdate?: () => void;
   /** Download the available APK (or retry opening the package installer). */
   downloadAndInstallUpdate?: () => void;
+  /** Seed an available update from the connected server's version hint. */
+  applyUpdateHint?: (
+    version: string,
+    releaseName: string,
+    releaseUrl: string,
+  ) => boolean;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -107,6 +113,25 @@ export class NativeBridge {
       if (!this.updateSupported()) return false;
       this.bridge()!.downloadAndInstallUpdate!();
       return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Android only: make the native installer aware of a server-provided newer
+   * version without another GitHub API request. Returns false if the bridge is
+   * unavailable or the version is not newer than the installed app.
+   */
+  applyServerUpdateHint(
+    version: string,
+    releaseName: string,
+    releaseUrl: string,
+  ): boolean {
+    try {
+      const apply = this.bridge()?.applyUpdateHint;
+      if (typeof apply !== 'function') return false;
+      return apply(version, releaseName, releaseUrl) === true;
     } catch {
       return false;
     }

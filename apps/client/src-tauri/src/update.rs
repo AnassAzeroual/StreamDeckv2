@@ -83,8 +83,21 @@ pub fn check_for_update() -> ClientUpdateDto {
 
 /// Start the detached download/replace/relaunch helper. The current process
 /// exits shortly afterwards so the helper can replace its executable.
-pub fn install_update() -> Result<(), String> {
-    let latest = fetch_latest_client()?;
+pub fn install_update(version_hint: Option<&str>) -> Result<(), String> {
+    let current = env!("CARGO_PKG_VERSION");
+    let latest = match version_hint.map(str::trim).filter(|hint| !hint.is_empty()) {
+        Some(hint) => {
+            let version = streamdeck_update::normalize_version(hint);
+            if !streamdeck_update::is_valid_version(&version) {
+                return Err("The server sent an invalid client version.".to_owned());
+            }
+            if !streamdeck_update::is_newer(&version, current) {
+                return Err("StreamDeck is already up to date.".to_owned());
+            }
+            latest_client_from_version(version)?
+        }
+        None => fetch_latest_client()?,
+    };
     if !latest.newer {
         return Err("StreamDeck is already up to date.".to_owned());
     }
@@ -132,6 +145,29 @@ fn fetch_latest_client() -> Result<LatestClient, String> {
     })
 }
 
+/// Build the client update from a server-provided version hint without another
+/// GitHub API call. Release asset names are deterministic for a version tag.
+fn latest_client_from_version(version: String) -> Result<LatestClient, String> {
+    let asset_name = format!("StreamDeck-{version}-windows-x64-client.exe");
+    let asset_url = format!(
+        "{}/v{version}/{asset_name}",
+        streamdeck_update::RELEASES_DOWNLOAD_BASE
+    );
+    if !streamdeck_update::allowed_asset_url(&asset_url) {
+        return Err("The update asset URL is not an allowed release URL.".to_owned());
+    }
+    Ok(LatestClient {
+        newer: streamdeck_update::is_newer(&version, env!("CARGO_PKG_VERSION")),
+        release_name: None,
+        release_url: format!(
+            "https://github.com/AnassAzeroual/StreamDeckv2/releases/tag/v{version}"
+        ),
+        asset_name,
+        asset_url,
+        version,
+    })
+}
+
 fn spawn_powershell(script: &str) -> Result<(), String> {
     streamdeck_update::spawn_powershell(script, &[]).map_err(|error| match error {
         PowerShellError::Unsupported => {
@@ -169,3 +205,26 @@ try {
   exit 1;
 }
 "#;
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use super::*;
+
+    #[test]
+    fn server_version_hint_builds_an_allowlisted_release_asset_url() {
+        let latest = latest_client_from_version("0.4.99".to_owned()).expect("hint");
+        assert_eq!(latest.version, "0.4.99");
+        assert_eq!(
+            latest.asset_name,
+            "StreamDeck-0.4.99-windows-x64-client.exe"
+        );
+        assert_eq!(
+            latest.asset_url,
+            "https://github.com/AnassAzeroual/StreamDeckv2/releases/download/v0.4.99/StreamDeck-0.4.99-windows-x64-client.exe"
+        );
+        assert!(streamdeck_update::allowed_asset_url(&latest.asset_url));
+        assert!(latest.newer);
+    }
+}

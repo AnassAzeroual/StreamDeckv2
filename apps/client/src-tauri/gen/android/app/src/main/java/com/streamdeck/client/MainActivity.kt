@@ -116,6 +116,16 @@ class MainActivity : TauriActivity() {
         fun downloadAndInstallUpdate() {
             startUpdateDownloadOrInstall()
         }
+
+        /**
+         * Make a version announced by the connected server available for
+         * download without calling the rate-limited GitHub API. The native
+         * installer still downloads from the allowlisted GitHub release URL and
+         * validates the APK signature and version before installing.
+         */
+        @JavascriptInterface
+        fun applyUpdateHint(version: String, releaseName: String, releaseUrl: String): Boolean =
+            applyServerUpdateHint(version, releaseName, releaseUrl)
     }
 
     private data class UpdateInfo(
@@ -179,6 +189,16 @@ class MainActivity : TauriActivity() {
     private fun failUpdate(message: String) {
         synchronized(updateLock) {
             updateInfo = updateInfo.copy(phase = "error", error = message, message = null)
+        }
+        Log.w(TAG_UPDATE, message)
+    }
+
+    /** A failed background check must not erase an update already offered by the server hint. */
+    private fun failUpdateCheck(message: String) {
+        synchronized(updateLock) {
+            if (updateInfo.phase == "checking") {
+                updateInfo = updateInfo.copy(phase = "error", error = message, message = null)
+            }
         }
         Log.w(TAG_UPDATE, message)
     }
@@ -271,8 +291,50 @@ class MainActivity : TauriActivity() {
                 connection.disconnect()
             }
         } catch (error: Exception) {
-            failUpdate("Update check failed: ${error.message ?: error.javaClass.simpleName}")
+            failUpdateCheck("Update check failed: ${error.message ?: error.javaClass.simpleName}")
         }
+    }
+
+    private fun applyServerUpdateHint(
+        version: String,
+        releaseName: String,
+        releaseUrl: String,
+    ): Boolean {
+        val normalized = normalizeVersion(version)
+        if (!isVersionNewer(normalized, BuildConfig.VERSION_NAME)) return false
+        val assetName = "StreamDeck-$normalized-android.apk"
+        val assetUrl =
+            "https://github.com/AnassAzeroual/StreamDeckv2/releases/download/v$normalized/$assetName"
+        if (!isAllowedUpdateAssetUrl(assetUrl)) return false
+        synchronized(updateLock) {
+            if (
+                updateInfo.phase in
+                    setOf("downloading", "ready", "permission", "installing")
+            ) {
+                return false
+            }
+            val currentLatest = updateInfo.latestVersion
+            if (
+                updateInfo.phase == "available" &&
+                currentLatest != null &&
+                !isVersionNewer(normalized, currentLatest)
+            ) {
+                return true
+            }
+            updateInfo = UpdateInfo(
+                phase = "available",
+                currentVersion = BuildConfig.VERSION_NAME,
+                latestVersion = normalized,
+                releaseName = releaseName.takeIf { it.isNotBlank() },
+                releaseUrl = releaseUrl.takeIf { it.isNotBlank() },
+                assetName = assetName,
+                assetUrl = assetUrl,
+                assetDigest = null,
+                message = "Update offered by the connected server",
+            )
+        }
+        Log.i(TAG_UPDATE, "update hint from server: latest=$normalized ($assetName)")
+        return true
     }
 
     private fun normalizeVersion(tag: String): String =

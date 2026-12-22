@@ -508,6 +508,9 @@ pub struct ConnectionStatusDto {
     pub server_id: Option<String>,
     /// Server display name.
     pub server_name: Option<String>,
+    /// Server app version reported in the authenticated Hello/server-info event.
+    /// Clients use this as an update hint when the GitHub API is rate-limited.
+    pub server_version: Option<String>,
     /// Status/diagnostic message.
     pub message: Option<String>,
     /// Reconnect attempt counter.
@@ -1419,6 +1422,7 @@ fn connection_status(view: &SupervisorView) -> ConnectionStatusDto {
         phase: connection_phase(view.phase),
         server_id: view.server_id.map(|id| id.to_string()),
         server_name: view.server_name.clone(),
+        server_version: view.server_version.clone(),
         message: view.message.clone(),
         attempt: view.attempt,
         reconnect_in_ms: view.reconnect_in_ms,

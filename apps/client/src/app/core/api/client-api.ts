@@ -113,8 +113,8 @@ export class ClientApi {
     return this.call(commands.checkClientUpdate());
   }
 
-  installClientUpdate(): Promise<void> {
-    return this.callVoid(commands.installClientUpdate());
+  installClientUpdate(version: string | null = null): Promise<void> {
+    return this.callVoid(commands.installClientUpdate(version));
   }
 
   /** Icons for the connected PC's installed apps (fetched separately from snapshots). */

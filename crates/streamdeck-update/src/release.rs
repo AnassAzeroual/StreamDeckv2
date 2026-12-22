@@ -58,6 +58,22 @@ pub enum LatestReleaseCheck {
     },
 }
 
+/// Latest release found through GitHub's public `releases/latest` redirect.
+///
+/// This endpoint is on `github.com` rather than the rate-limited REST API, so a
+/// frequently polling server app does not exhaust the IP's 60-request/hour API
+/// quota needed by client checks. Asset names in this repository are
+/// deterministic for a release tag, so no API response is required.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LatestVersionInfo {
+    /// Normalized version without a leading `v` (for example `0.4.14`).
+    pub version: String,
+    /// Release tag as present in the redirect (for example `v0.4.14`).
+    pub tag: String,
+    /// Public release page URL.
+    pub release_url: String,
+}
+
 impl LatestRelease {
     /// Resolve the download URL of a named asset, enforcing [`allowed_asset_url`].
     ///
@@ -139,6 +155,46 @@ pub fn fetch_latest_release_conditional(
         .replace("__ETAG__", &ps_quote(etag.unwrap_or("")));
     let output = run_powershell(&script, &[]).map_err(|error| error.to_string())?;
     parse_latest_release_check(&output)
+}
+
+/// Look up the latest release tag through GitHub's public redirect.
+///
+/// This does not use `api.github.com`, so it cannot exhaust the unauthenticated
+/// REST API quota that clients need for their own release checks.
+///
+/// # Errors
+///
+/// Returns a human-readable message when PowerShell fails, the redirect is
+/// missing/malformed, or the tag is not a valid version.
+pub fn fetch_latest_version_public(user_agent: &str) -> Result<LatestVersionInfo, String> {
+    const LATEST_RELEASE_PAGE: &str =
+        "https://github.com/AnassAzeroual/StreamDeckv2/releases/latest";
+    let script = PUBLIC_CHECK_SCRIPT
+        .replace("__URL__", &ps_quote(LATEST_RELEASE_PAGE))
+        .replace("__USER_AGENT__", &ps_quote(user_agent));
+    let output = run_powershell(&script, &[]).map_err(|error| error.to_string())?;
+    parse_latest_version_location(&output)
+}
+
+fn parse_latest_version_location(location: &str) -> Result<LatestVersionInfo, String> {
+    const TAG_PREFIX: &str = "https://github.com/AnassAzeroual/StreamDeckv2/releases/tag/";
+    let location = location.trim();
+    let tag = location
+        .strip_prefix(TAG_PREFIX)
+        .ok_or_else(|| "GitHub latest-release redirect has an unexpected destination".to_owned())?
+        .split(['?', '#'])
+        .next()
+        .unwrap_or_default()
+        .trim();
+    let version = normalize_version(tag);
+    if tag.is_empty() || !is_valid_version(&version) {
+        return Err("GitHub latest-release redirect has no valid version tag".to_owned());
+    }
+    Ok(LatestVersionInfo {
+        version,
+        tag: tag.to_owned(),
+        release_url: format!("{TAG_PREFIX}{tag}"),
+    })
 }
 
 /// Parse the conditional-check JSON (`status`, `etag`, `release`).
@@ -235,6 +291,30 @@ try {
 }
 $payload | ConvertTo-Json -Depth 7 -Compress
 ";
+
+const PUBLIC_CHECK_SCRIPT: &str = r#"
+$ErrorActionPreference = 'Stop';
+$ProgressPreference = 'SilentlyContinue';
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12;
+$request = [System.Net.HttpWebRequest]::Create(__URL__);
+$request.Method = 'GET';
+$request.UserAgent = __USER_AGENT__;
+$request.Accept = 'text/html,application/xhtml+xml';
+$request.AllowAutoRedirect = $false;
+$request.Timeout = 15000;
+$response = $request.GetResponse();
+$status = [int]$response.StatusCode;
+$location = $response.Headers['Location'];
+$response.Close();
+if ($status -lt 300 -or $status -ge 400) {
+  throw "Expected a GitHub latest-release redirect, got HTTP $status";
+}
+if ([string]::IsNullOrWhiteSpace($location)) {
+  throw 'GitHub latest-release redirect has no Location header';
+}
+if (-not $location.StartsWith('http')) { $location = 'https://github.com' + $location }
+$location
+"#;
 
 #[cfg(test)]
 mod tests {
@@ -342,6 +422,29 @@ mod tests {
         assert!(parse_latest_release_check(r#"{"status":500}"#).is_err());
         assert!(parse_latest_release_check(r#"{"status":200}"#).is_err());
         assert!(parse_latest_release_check(r#"{"etag":"x"}"#).is_err());
+    }
+
+    #[test]
+    fn parse_public_redirect_accepts_only_this_projects_release_tags() {
+        let parsed = parse_latest_version_location(
+            "https://github.com/AnassAzeroual/StreamDeckv2/releases/tag/v0.4.14",
+        )
+        .expect("valid redirect");
+        assert_eq!(parsed.version, "0.4.14");
+        assert_eq!(parsed.tag, "v0.4.14");
+        assert_eq!(
+            parsed.release_url,
+            "https://github.com/AnassAzeroual/StreamDeckv2/releases/tag/v0.4.14"
+        );
+        assert!(
+            parse_latest_version_location("https://example.test/releases/tag/v0.4.14").is_err()
+        );
+        assert!(
+            parse_latest_version_location(
+                "https://github.com/AnassAzeroual/StreamDeckv2/releases/tag/nope"
+            )
+            .is_err()
+        );
     }
 
     #[test]

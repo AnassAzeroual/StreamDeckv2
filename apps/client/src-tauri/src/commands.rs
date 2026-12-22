@@ -360,8 +360,9 @@ pub fn check_client_update() -> Result<crate::update::ClientUpdateDto, IpcError>
 
 /// Download, verify and install the available Windows desktop update.
 #[tauri::command]
-pub fn install_client_update() -> Result<(), IpcError> {
-    crate::update::install_update().map_err(|message| IpcError::new("update", message))
+pub fn install_client_update(version: Option<String>) -> Result<(), IpcError> {
+    crate::update::install_update(version.as_deref())
+        .map_err(|message| IpcError::new("update", message))
 }
 
 /// Collect all commands for tauri-specta.

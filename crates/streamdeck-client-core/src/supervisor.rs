@@ -137,6 +137,9 @@ pub struct SupervisorView {
     pub server_id: Option<ServerId>,
     /// Server display name, once learned.
     pub server_name: Option<String>,
+    /// Server application version reported by the latest HelloAccepted / server
+    /// info event. Used as an update hint when GitHub's API is unavailable.
+    pub server_version: Option<String>,
     /// Human-readable status/diagnostic message.
     pub message: Option<String>,
     /// Reconnect attempt counter (0 when not reconnecting).
@@ -807,6 +810,7 @@ fn apply_server_renamed(
         }
         if shared.selected == Some(server_id) {
             shared.view.server_name = Some(server.name.to_string());
+            shared.view.server_version = Some(server.app_version.clone());
         }
     }
     if let Some(fingerprint) = fingerprint
@@ -1377,6 +1381,7 @@ impl SessionRun {
         };
         update_view(&self.ctx, self.generation, |view| {
             view.server_name = Some(server_name);
+            view.server_version = Some(server.app_version.clone());
             view.phase = ConnectionPhase::Pairing;
             view.message = Some("Pairing required".to_owned());
         });
@@ -1547,6 +1552,7 @@ impl SessionRun {
             return false;
         }
         shared.view.server_name = Some(session.server.name.to_string());
+        shared.view.server_version = Some(session.server.app_version.clone());
         shared.view.phase = ConnectionPhase::Syncing;
         shared.view.message = Some("Loading deck state…".to_owned());
         shared.view.pairing = PairingPhase::Idle;
