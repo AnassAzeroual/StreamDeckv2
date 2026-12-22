@@ -206,6 +206,30 @@ describe('DeckPage', () => {
     expect(root.querySelector('[data-testid="key-countdown-0"]')).toBeNull();
   });
 
+  it('hides the header for the full screen deck and restores it with the floating button', async () => {
+    const fixture = TestBed.createComponent(DeckPage);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+
+    expect(root.querySelector('.deck-header')).not.toBeNull();
+    expect(root.querySelector('[data-testid="deck-restore-header"]')).toBeNull();
+    root.querySelector<HTMLButtonElement>('[data-testid="deck-fullscreen-button"]')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(root.querySelector('.deck-header')).toBeNull();
+    expect(root.querySelector('.deck-screen')?.classList).toContain('immersive');
+    expect(root.querySelector('[data-testid="deck-restore-header"]')).not.toBeNull();
+
+    root.querySelector<HTMLButtonElement>('[data-testid="deck-restore-header"]')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(root.querySelector('.deck-header')).not.toBeNull();
+    expect(root.querySelector('.deck-screen')?.classList).not.toContain('immersive');
+  });
+
   it('renders a folder page from the URL query, shifts keys, and wires Back', async () => {
     const fixture = TestBed.createComponent(DeckPage);
     await fixture.whenStable();

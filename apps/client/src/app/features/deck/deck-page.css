@@ -5,6 +5,7 @@
 }
 
 .deck-screen {
+  position: relative;
   height: 100%;
   display: flex;
   flex-direction: column;
@@ -124,6 +125,43 @@
 
 .deck-actions .icon-button.update-available {
   color: var(--accent, #38bdf8);
+}
+
+.deck-screen.immersive .deck-main {
+  padding: 2px 4px 4px;
+}
+
+.deck-screen.immersive .deck-grid {
+  max-width: 100%;
+}
+
+.deck-restore-button {
+  position: absolute;
+  top: calc(var(--safe-top, 0px) + 4px);
+  right: calc(var(--safe-right, 0px) + 6px);
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: rgba(15, 23, 42, 0.72);
+  color: var(--text);
+  opacity: 0.55;
+  backdrop-filter: blur(8px);
+  transition:
+    opacity 0.14s ease,
+    border-color 0.14s ease;
+}
+
+.deck-restore-button:hover,
+.deck-restore-button:focus-visible {
+  opacity: 1;
+  border-color: var(--accent, #38bdf8);
+  outline: none;
 }
 
 .deck-banner {

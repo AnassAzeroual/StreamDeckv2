@@ -36,6 +36,13 @@ Each release also includes `SHA256SUMS.txt` and a macOS `.dmg.sha256`. Server,
 Windows client, Android APK and macOS DMG speak **protocol v6**; download matching
 versions together. The repository and releases are public.
 
+## What's new in v0.4.25
+
+- **Full-screen deck mode:** a new window button in the deck header enters
+  fullscreen and hides the header; the grid uses the full window area. A small
+  floating eye button (or Escape) restores the header and exits fullscreen.
+  See [docs/release-v0.4.25.md](docs/release-v0.4.25.md).
+
 ## What's new in v0.4.24
 
 - **Fix long-idle Android reconnect giving up:** a Hello RPC timeout during
@@ -294,7 +301,7 @@ versions together. The repository and releases are public.
 Build/run: `cargo build --release -p streamdeck-server-app -p streamdeck-server`
 then `target\release\streamdeck-server-app.exe --config <server.toml> --data-dir <data-dir>`.
 Full usage and PIN semantics: [docs/server-app.md](docs/server-app.md).
-Release notes and checksums: [docs/release-v0.4.24.md](docs/release-v0.4.24.md).
+Release notes and checksums: [docs/release-v0.4.25.md](docs/release-v0.4.25.md).
 
 ## What's new in v0.3.0
 

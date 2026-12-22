@@ -5,11 +5,14 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
+  HostListener,
   computed,
   effect,
   inject,
   signal,
 } from '@angular/core';
+import { isTauri } from '@tauri-apps/api/core';
 import { Location } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -51,12 +54,16 @@ export class DeckPage {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly location = inject(Location);
+  private readonly destroyRef = inject(DestroyRef);
 
   protected readonly connection = this.store.connection;
   protected readonly phase = this.store.phase;
   protected readonly connected = this.store.isConnected;
   protected readonly reconnecting = computed(() => this.phase() === 'reconnecting');
   protected readonly pingBusy = signal(false);
+  /** Hide the header and give the deck the whole window. */
+  protected readonly headerHidden = signal(false);
+  private fullscreenRequested = false;
   protected readonly updatePhase = computed<ClientUpdatePhase | null>(
     () => this.update.status()?.phase ?? null,
   );
@@ -142,6 +149,47 @@ export class DeckPage {
         );
       }
     });
+    this.destroyRef.onDestroy(() => {
+      if (this.fullscreenRequested) void this.setWindowFullscreen(false);
+    });
+  }
+
+  /** Enter fullscreen/immersive mode: hide the header and expand the grid. */
+  protected async enterImmersive(): Promise<void> {
+    if (this.headerHidden()) return;
+    this.headerHidden.set(true);
+    await this.setWindowFullscreen(true);
+  }
+
+  /** Restore the header and leave native/browser fullscreen. */
+  protected async exitImmersive(): Promise<void> {
+    if (!this.headerHidden()) return;
+    this.headerHidden.set(false);
+    await this.setWindowFullscreen(false);
+  }
+
+  @HostListener('document:keydown.escape', ['$event'])
+  protected onDeckEscape(event: Event): void {
+    if (!this.headerHidden()) return;
+    event.preventDefault();
+    void this.exitImmersive();
+  }
+
+  private async setWindowFullscreen(enabled: boolean): Promise<void> {
+    this.fullscreenRequested = enabled;
+    try {
+      if (isTauri()) {
+        const { getCurrentWindow } = await import('@tauri-apps/api/window');
+        await getCurrentWindow().setFullscreen(enabled);
+      } else if (enabled) {
+        await document.documentElement.requestFullscreen?.();
+      } else if (document.fullscreenElement) {
+        await document.exitFullscreen?.();
+      }
+    } catch {
+      // The header still hides and frees the deck area on platforms where the
+      // window API cannot enter fullscreen (some Android builds).
+    }
   }
 
   protected tapUpdate(): void {
