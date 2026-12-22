@@ -36,6 +36,14 @@ Each release also includes `SHA256SUMS.txt` and a macOS `.dmg.sha256`. Server,
 Windows client, Android APK and macOS DMG speak **protocol v6**; download matching
 versions together. The repository and releases are public.
 
+## What's new in v0.4.24
+
+- **Fix long-idle Android reconnect giving up:** a Hello RPC timeout during
+  automatic reconnect was classified as fatal, ending the supervisor after
+  one 5-second attempt. Transient Hello/timeout failures now return to the
+  bounded reconnect loop in the Reconnecting state. See
+  [docs/release-v0.4.24.md](docs/release-v0.4.24.md).
+
 ## What's new in v0.4.23
 
 - **Fix Android server-hint update button:** `NativeBridge.applyServerUpdateHint`
@@ -286,7 +294,7 @@ versions together. The repository and releases are public.
 Build/run: `cargo build --release -p streamdeck-server-app -p streamdeck-server`
 then `target\release\streamdeck-server-app.exe --config <server.toml> --data-dir <data-dir>`.
 Full usage and PIN semantics: [docs/server-app.md](docs/server-app.md).
-Release notes and checksums: [docs/release-v0.4.23.md](docs/release-v0.4.23.md).
+Release notes and checksums: [docs/release-v0.4.24.md](docs/release-v0.4.24.md).
 
 ## What's new in v0.3.0
 

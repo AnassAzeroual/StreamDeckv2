@@ -1,6 +1,6 @@
 {
   "name": "streamdeck-client",
-  "version": "0.4.23",
+  "version": "0.4.24",
   "private": true,
   "description": "StreamDeck v2 Android/desktop client (Tauri v2 + Angular 22)",
   "scripts": {

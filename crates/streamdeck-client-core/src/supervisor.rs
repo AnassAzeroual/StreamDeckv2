@@ -937,6 +937,9 @@ enum HelloOutcome {
         server: ServerInfo,
         pairing: PairingMode,
     },
+    /// The Hello exchange was lost or timed out (for example after Android
+    /// resumed from a long freeze). Retry with backoff instead of giving up.
+    Retry(String),
     Fatal(String),
 }
 
@@ -1087,7 +1090,7 @@ impl SessionRun {
         let conn = self.connect_peer(&route, attempt).await?;
         let (mut send, mut recv) = self.open_control(&conn, &route, attempt).await?;
         let session = self
-            .authenticate(&mut send, &mut recv, cmd_rx, &route)
+            .authenticate(&mut send, &mut recv, cmd_rx, &route, attempt)
             .await?;
 
         if let Err(error) = validate_catalog(&session.catalog) {
@@ -1305,9 +1308,14 @@ impl SessionRun {
         recv: &mut RecvStream,
         cmd_rx: &mut mpsc::Receiver<SessionCommand>,
         route: &ServerRoute,
+        attempt: &mut u32,
     ) -> StepResult<AuthenticatedSession> {
         match self.perform_hello(send, recv).await {
             HelloOutcome::Accepted(session) => Ok(session),
+            HelloOutcome::Retry(message) => {
+                let delay = self.retry_delay(attempt, &message)?;
+                Err(SessionStep::Reconnect(delay))
+            }
             HelloOutcome::Fatal(message) => {
                 set_connection(
                     &self.ctx,
@@ -1335,7 +1343,7 @@ impl SessionRun {
             let hello = hello_frame(&self.client_info, token.clone());
             let reply = match rpc_frame(send, recv, &hello, RPC_TIMEOUT).await {
                 Ok(reply) => reply,
-                Err(failure) => return HelloOutcome::Fatal(failure.to_string()),
+                Err(failure) => return HelloOutcome::Retry(failure.to_string()),
             };
             match classify_hello_reply(reply.reply) {
                 HelloReply::Accepted(session) => return HelloOutcome::Accepted(*session),
@@ -2230,6 +2238,30 @@ mod tests {
         let view = lock_shared(&run.ctx.shared).view.clone();
         assert_eq!(view.phase, ConnectionPhase::Reconnecting);
         assert_eq!(view.message.as_deref(), Some("retrying"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn transient_hello_failure_schedules_a_reconnect_instead_of_stopping() {
+        let (run, dir) = test_session_run(3);
+        let mut attempt = 0;
+        // This is the outcome produced when the Hello RPC times out after a
+        // long Android freeze (the server accepted QUIC but the reply missed
+        // the 5 s window). It must re-enter the retry loop, not go Fatal.
+        let HelloOutcome::Retry(message) =
+            HelloOutcome::Retry("Reply was not received before the timeout".to_owned())
+        else {
+            unreachable!()
+        };
+        let delay = run
+            .retry_delay(&mut attempt, &message)
+            .expect("transient hello failure should schedule a retry");
+        assert_eq!(attempt, 1);
+        assert!(delay >= Duration::from_millis(500));
+        assert!(delay < Duration::from_millis(700));
+        let view = lock_shared(&run.ctx.shared).view.clone();
+        assert_eq!(view.phase, ConnectionPhase::Reconnecting);
+        assert_eq!(view.message.as_deref(), Some(message.as_str()));
         let _ = std::fs::remove_dir_all(dir);
     }
 
