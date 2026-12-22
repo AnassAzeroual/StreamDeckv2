@@ -65,10 +65,25 @@ method is detached.
 - Angular tests: 28 files / 136 tests passed, including the new receiver
   regression test.
 
-## Manual update
+## Local sync
 
-Local apps were left on **v0.4.22** before this release for a final live
-server-hint-only update check.
+All local apps were synced to v0.4.23 after publishing:
+
+- Server app and CLI were updated through the server app's **↓ Update 0.4.23**
+  button; installed hashes match the release assets.
+- Windows client was updated from v0.4.22 through its deck **Download and
+  install StreamDeck 0.4.23** button; the installed hash matches the release
+  asset.
+- Android v0.4.23 (versionCode 4023) was installed directly with ADB because
+  the phone had gone to sleep / was otherwise in use when synced. Its startup
+  check reported `current=0.4.23 latest=0.4.23 -> up_to_date`.
+
+A final live hint-only tap on the fixed prod APK was attempted against a
+temporary unreleased v0.4.24 server, but the phone switched to another app
+before the tap could be delivered, so that live check was not counted. The
+receiver regression is covered by the receiver-sensitive unit test, and the
+exact detached-call failure was reproduced on the phone's WebView before the
+fix.
 
 ## Asset SHA-256
 
@@ -79,4 +94,3 @@ fc9eb0802f7d0273acebb01976569c426c1956001ede6faed1af13938cad89e8  StreamDeck-Cli
 930be1c889fe5d3b1462bbc56bffcdcedc7593d4d563daeb78089b90e7033a9d  StreamDeck-Server-0.4.23-windows-x64.exe
 2399ac8980aac4d29be24cf484b8fbca9d088d814822a07a9d8cdc63bf2e831b  StreamDeck-Server-App-0.4.23-windows-x64.exe
 ```
-
