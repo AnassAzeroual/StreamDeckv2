@@ -46,12 +46,24 @@ Two conditions could hide the problem:
   native GitHub check found **0.4.17 available**, tapping the download icon
   showed the spinner, downloaded the APK, opened Android's update dialog and,
   after the Play Protect scan cleared it, installed **0.4.17** successfully.
-- With the bridge checked through WebView inspection, `applyUpdateHint`
-  returned **`ok`**, `downloadAndInstallUpdate` started a native download
-  (`phase=downloading`), and the only failure on an unreleased test version
-  was the expected **HTTP 404** for a version with no GitHub release yet.
-- Final v0.4.20 release verification details are recorded in the fixed build's
-  test session (final builds omit the temporary WebView-debugging flag).
+- With the bridge checked through a temporary WebView inspection build,
+  `applyUpdateHint("0.4.20", "", "")` returned **`ok`** and moved native state
+  from `up_to_date` to `available` for `StreamDeck-0.4.20-android.apk`; a
+  subsequent traced tap called `downloadAndInstallUpdate` and started the
+  worker. Before v0.4.20 was published that worker correctly reported
+  **HTTP 404** for the not-yet-existing release asset.
+- After v0.4.20 was published, the official update button on the diagnostic
+  0.4.19 client showed the spinner and native logcat showed:
+  `update action requested: phase=available latest=0.4.20`,
+  `update download starting`, and
+  `update download response: HTTP 200 length=13109018`.
+  Android's “Update this app?” dialog appeared; after Play Protect reported
+  the app safe and installation completed, the package was
+  **versionName 0.4.20 / versionCode 4020**.
+- The final v0.4.20 local sync matched the published assets: Android APK
+  SHA-256 `e2890941…cb76f`, Windows client `5ebe0715…f89`, server app
+  `321cf686…32c`, and server CLI `32ce258b…bcf`. The temporary WebView
+  debugging flag was removed from the final build.
 
 ## Asset SHA-256
 
@@ -62,4 +74,3 @@ e2890941e0085d731fe8d4f72a3db3262ebe1205efe7b6f03e721cd8910cb76f  StreamDeck-0.4
 32ce258bf38211f936551131a36d25ca285271ecc9801527cb192e02e8ee6bcf  StreamDeck-Server-0.4.20-windows-x64.exe
 321cf6867808955412b3d992727b5c8dc4c441f7f1dc6f887a1b600debcab32c  StreamDeck-Server-App-0.4.20-windows-x64.exe
 ```
-
