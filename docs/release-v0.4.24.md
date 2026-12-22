@@ -54,7 +54,29 @@ recovered, and did recover when the user manually tapped the server card.
 - Added a regression test for the retry transition; client-core tests pass
   (44 tests).
 
-## Build
+## Verification and local sync
 
+- Incident evidence on the attached Android phone (v0.4.23): server log showed
+  QUIC accepted → `Disconnected` 5.335 s later with no authentication and no
+  subsequent reconnect attempts; a manual tap reconnected immediately.
+- Client-core tests: 44 passed, including the new
+  `transient_hello_failure_schedules_a_reconnect_instead_of_stopping` test.
 - Windows server/client + NSIS and Android APK built and published.
+- **Live Android hint update passed:** the v0.4.23 phone (native state
+  `up_to_date latest=0.4.23`) was offered v0.4.24 only by the updated server.
+  Tapping the download icon produced:
 
+  ```text
+  server hint: requested=0.4.24 installed=0.4.23 phase=up_to_date latest=0.4.23
+  update hint from server: latest=0.4.24 (StreamDeck-0.4.24-android.apk)
+  update action requested: phase=available latest=0.4.24
+  update download response: HTTP 200 length=13125402
+  ```
+
+  Play Protect reported the app safe; Android installed versionName 0.4.24 /
+  versionCode 4024, and the relaunched app logged
+  `update check: current=0.4.24 latest=0.4.24 -> up_to_date`.
+- Local sync: server app/CLI, Windows client, and Android client all match
+  v0.4.24 release assets. Windows client was updated from the deck update
+  button; server was installed directly from its release asset after its
+  PowerShell update check hit a transient DNS failure.
