@@ -191,7 +191,14 @@ pub fn launch() -> eframe::Result {
 
     // One server app instance per user/session. A second launch exits quietly;
     // the existing tray icon opens the running window.
-    let _instance = match single_instance::SingleInstance::new("streamdeck-server-app-v1") {
+    // The hidden screenshot harness may run beside a real server app, so it
+    // gets a process-local lock instead of the normal single-instance key.
+    let instance_key = if args.capture_ui.is_some() {
+        format!("streamdeck-server-app-capture-{}", std::process::id())
+    } else {
+        "streamdeck-server-app-v1".to_owned()
+    };
+    let _instance = match single_instance::SingleInstance::new(&instance_key) {
         Ok(instance) => {
             if !instance.is_single() {
                 // Ask the already-running instance to show its window (it may be

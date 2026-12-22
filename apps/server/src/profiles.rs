@@ -13,10 +13,11 @@
 //!   server runtime; this store validates their structure and persistence. A
 //!   runtime-installed validator additionally rejects states whose custom
 //!   actions cannot compile or reference missing profiles.
-//! * An empty store (`revision == 0`) is seeded by the first authenticated
-//!   client via `ProfilesBootstrap`; later clients adopt the server state. This
-//!   makes the initial migration of a client's local edits lossless while still
-//!   resolving concurrent first connections deterministically.
+//! * A fresh data directory is seeded with one empty `Home` 5 x 3 profile
+//!   (see [`SharedProfiles::ensure_default_profile`]). Clients never seed a
+//!   server from their local cache automatically; importing an old deck is an
+//!   explicit user choice. [`SharedProfiles::bootstrap`] remains for that
+//!   explicit migration path and is a no-op once a server is initialized.
 //!
 //! All mutations validate the complete resulting set before persisting and only
 //! update the in-memory state after the atomic write succeeds.
@@ -29,8 +30,9 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 use streamdeck_protocol::{
-    ActionId, CustomAction, MAX_CUSTOM_ACTIONS, MAX_PROFILE_BUNDLE_BYTES, MAX_PROFILES_PER_BUNDLE,
-    Profile, ProfileBundle, ProfileId, ProfileImportMode, ProfilesState,
+    ActionId, CustomAction, GridLayout, MAX_CUSTOM_ACTIONS, MAX_PROFILE_BUNDLE_BYTES,
+    MAX_PROFILES_PER_BUNDLE, Profile, ProfileBundle, ProfileId, ProfileImportMode, ProfileName,
+    ProfilesState,
 };
 use thiserror::Error;
 
@@ -186,6 +188,38 @@ impl SharedProfiles {
     #[must_use]
     pub fn is_initialized(&self) -> bool {
         self.state().is_initialized()
+    }
+
+    /// Seed a brand-new data directory with one empty `Home` profile.
+    ///
+    /// This makes a fresh server self-contained and prevents the first client
+    /// from silently uploading its cached pages/actions. Existing initialized
+    /// servers (including upgraded installations) are left untouched.
+    ///
+    /// # Errors
+    ///
+    /// Returns a validation or persistence error if the default profile cannot
+    /// be written. A corrupt existing file is reported by [`Self::load`], not
+    /// overwritten here.
+    pub fn ensure_default_profile(&self) -> Result<ProfileChange, ProfileOpError> {
+        let mut guard = self.lock();
+        if guard.is_initialized() {
+            return Ok(unchanged(guard.clone()));
+        }
+        let name = ProfileName::new("Home").map_err(|error| {
+            ProfileOpError::Invalid(format!("invalid default profile name: {error}"))
+        })?;
+        let layout = GridLayout::new(5, 3).map_err(|error| {
+            ProfileOpError::Invalid(format!("invalid default profile layout: {error}"))
+        })?;
+        let profile = Profile::new(name, layout);
+        let next = ProfilesState {
+            revision: 1,
+            active_profile_id: Some(profile.id),
+            profiles: vec![profile],
+            custom_actions: Vec::new(),
+        };
+        self.commit(&mut guard, next, 1, 0, true)
     }
 
     fn lock(&self) -> MutexGuard<'_, ProfilesState> {
@@ -595,6 +629,43 @@ mod tests {
             color: None,
         });
         profile
+    }
+
+    #[test]
+    fn fresh_store_gets_one_empty_home_and_existing_profiles_stay_untouched() {
+        let path = temp_path("home-default");
+        let store = SharedProfiles::load(path.clone()).expect("load");
+        assert!(!store.is_initialized());
+
+        let seeded = store.ensure_default_profile().expect("seed Home");
+        assert!(seeded.changed);
+        assert_eq!(seeded.added, 1);
+        assert_eq!(seeded.state.revision, 1);
+        assert_eq!(seeded.state.profiles.len(), 1);
+        let home = &seeded.state.profiles[0];
+        assert_eq!(home.name.as_str(), "Home");
+        assert_eq!((home.layout.columns(), home.layout.rows()), (5, 3));
+        assert!(home.keys.is_empty());
+        assert!(seeded.state.custom_actions.is_empty());
+        assert_eq!(seeded.state.active_profile_id, Some(home.id));
+
+        let reloaded = SharedProfiles::load(path.clone()).expect("reload");
+        assert_eq!(reloaded.state(), seeded.state);
+        let again = reloaded.ensure_default_profile().expect("idempotent");
+        assert!(!again.changed);
+        assert_eq!(again.state, seeded.state);
+
+        // An initialized server with its own content is never replaced.
+        let other_path = temp_path("existing-custom");
+        let other = SharedProfiles::load(other_path).expect("load other");
+        let custom = profile_with_key("My deck");
+        let before = other
+            .bootstrap(vec![custom.clone()], Some(custom.id), Vec::new())
+            .expect("seed custom");
+        let untouched = other.ensure_default_profile().expect("no-op");
+        assert!(!untouched.changed);
+        assert_eq!(untouched.state, before.state);
+        assert_eq!(untouched.state.profiles[0].name.as_str(), "My deck");
     }
 
     #[test]

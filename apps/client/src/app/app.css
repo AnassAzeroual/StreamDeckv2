@@ -25,3 +25,15 @@
 .app-banners app-banner {
   pointer-events: auto;
 }
+
+.import-offer-banner {
+  width: min(94vw, 760px);
+  z-index: 170;
+}
+
+.import-offer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}

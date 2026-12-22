@@ -43,6 +43,28 @@
   <router-outlet />
   <app-toast />
 
+  @if (store.importOffer(); as offer) {
+    <div class="app-banners import-offer-banner">
+      <app-banner kind="info">
+        <strong>Older pages found on this device.</strong>
+        The new server started with a clean Home page.
+        You can import your {{ offer.profileCount }} saved page{{ offer.profileCount === 1 ? '' : 's' }}
+        @if (offer.customActionCount > 0) {
+          and {{ offer.customActionCount }} action{{ offer.customActionCount === 1 ? '' : 's' }}
+        }
+        from this device, or keep Home empty.
+        <span bannerAction class="import-offer-actions">
+          <button type="button" class="primary-button" (click)="importOlderPages()">
+            Import old pages
+          </button>
+          <button type="button" class="ghost-button" (click)="keepCleanHome()">
+            Keep clean Home
+          </button>
+        </span>
+      </app-banner>
+    </div>
+  }
+
   @if (store.liveUpdatesError() || store.syncError()) {
     <div class="app-banners">
       @if (store.liveUpdatesError(); as message) {

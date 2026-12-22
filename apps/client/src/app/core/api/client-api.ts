@@ -194,6 +194,14 @@ export class ClientApi {
     return this.call(commands.exportProfiles());
   }
 
+  applyProfileImportOffer(): Promise<ImportReportDto> {
+    return this.call(commands.applyProfileImportOffer());
+  }
+
+  dismissProfileImportOffer(): Promise<void> {
+    return this.callVoid(commands.dismissProfileImportOffer());
+  }
+
   importProfilesFile(path: string, mode: ImportModeDto): Promise<ImportReportDto> {
     return this.call(commands.importProfilesFile(path, mode));
   }

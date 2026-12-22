@@ -17,6 +17,10 @@ use thiserror::Error;
 
 use crate::storage::write_atomic;
 
+/// One-time offer created when a fresh server's default Home replaces richer
+/// cached pages from an older PC. It is never uploaded automatically.
+pub const IMPORT_OFFER_FILE: &str = "profiles.import-offer.json";
+
 /// How an imported bundle is applied to the local store.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -177,6 +181,59 @@ impl ProfileStore {
     #[must_use]
     pub fn path(&self) -> PathBuf {
         self.data_dir.join("profiles.json")
+    }
+
+    /// Save older cached pages/actions as an explicit one-time import offer.
+    ///
+    /// The original `profiles.json` is still replaced by the new server's
+    /// authoritative state afterwards; this separate bundle stays available
+    /// until the user imports it or dismisses the offer.
+    ///
+    /// # Errors
+    ///
+    /// Returns a bundle validation or file write error.
+    pub fn save_import_offer(
+        &self,
+        profiles: &[Profile],
+        custom_actions: &[CustomAction],
+    ) -> Result<(), ProfileStoreError> {
+        if profiles.is_empty() {
+            return Err(ProfileStoreError::EmptyReplace);
+        }
+        let bundle = Self::build_bundle(profiles, custom_actions, true)?;
+        let json = serde_json::to_string_pretty(&bundle)
+            .map_err(|error| ProfileStoreError::Corrupt(error.to_string()))?;
+        write_atomic(&self.import_offer_path(), json.as_bytes())?;
+        Ok(())
+    }
+
+    /// Location of the one-time import offer bundle.
+    #[must_use]
+    pub fn import_offer_path(&self) -> PathBuf {
+        self.data_dir.join(IMPORT_OFFER_FILE)
+    }
+
+    /// JSON for the pending import offer, if one exists
+    /// (or `None` when it was imported/dismissed or cannot be read).
+    #[must_use]
+    pub fn pending_import_offer_json(&self) -> Option<String> {
+        fs::read_to_string(self.import_offer_path())
+            .ok()
+            .filter(|json| !json.trim().is_empty())
+    }
+
+    /// Delete the pending import offer. Importing or dismissing it both end
+    /// the offer; a missing file is treated as already dismissed.
+    ///
+    /// # Errors
+    ///
+    /// Returns a filesystem error other than "not found".
+    pub fn clear_import_offer(&self) -> Result<(), ProfileStoreError> {
+        match fs::remove_file(self.import_offer_path()) {
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+            Err(error) => Err(error.into()),
+        }
     }
 
     fn build_bundle(
@@ -653,5 +710,26 @@ mod tests {
         assert_eq!(other.profiles(), store.profiles());
         let _ = fs::remove_dir_all(dir);
         let _ = fs::remove_dir_all(other_dir);
+    }
+
+    #[test]
+    fn legacy_import_offer_round_trips_and_clears() {
+        let dir = temp_dir("import-offer");
+        let store = ProfileStore::open(&dir).expect("open store");
+        assert!(store.pending_import_offer_json().is_none());
+
+        store
+            .save_import_offer(store.profiles(), &[])
+            .expect("save offer");
+        let json = store.pending_import_offer_json().expect("offer JSON");
+        let bundle = ProfileBundle::from_json(&json).expect("offer is a valid bundle");
+        assert_eq!(bundle.profiles.len(), store.profiles().len());
+        assert!(store.import_offer_path().exists());
+
+        store.clear_import_offer().expect("clear offer");
+        assert!(store.pending_import_offer_json().is_none());
+        // Clearing a second time is a harmless no-op.
+        store.clear_import_offer().expect("clear missing offer");
+        let _ = fs::remove_dir_all(dir);
     }
 }

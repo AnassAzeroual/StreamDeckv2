@@ -2075,6 +2075,7 @@ async fn device_pin_pairing_overrides_legacy_and_uses_gui_approval() {
         CancellationToken::new(),
         ServeOptions {
             presentation: Presentation::Gui,
+            seed_default_profile: false,
         },
     )
     .await

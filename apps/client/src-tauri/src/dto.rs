@@ -21,8 +21,8 @@ use streamdeck_client_core::{
 use streamdeck_protocol::{
     ActionCatalog, ActionId, Appearance, ColorHex, ConcurrencyPolicy, CustomAction,
     CustomActionStep, DisplayName, ExecutionOutcome, FeedbackMode, GridLayout, IconName,
-    KeyBinding, KeyLabel, Profile, ProfileId, ProfileName, ProfileTheme, ScriptLanguage,
-    ServerPlatform, SlotIndex, StateSnapshot,
+    KeyBinding, KeyLabel, Profile, ProfileBundle, ProfileId, ProfileName, ProfileTheme,
+    ScriptLanguage, ServerPlatform, SlotIndex, StateSnapshot,
 };
 
 /// Structured IPC error returned by every fallible command.
@@ -762,6 +762,9 @@ pub struct AppSnapshotDto {
     pub profiles: Vec<ProfileSummaryDto>,
     /// App-authored actions (inline scripts and typed steps).
     pub custom_actions: Vec<CustomActionDto>,
+    /// Older cached pages/actions offered for explicit one-time import after
+    /// connecting to a fresh server. `null` when there is no pending offer.
+    pub pending_profile_import: Option<PendingProfileImportDto>,
     /// Effective active profile ID.
     pub active_profile_id: Option<String>,
     /// Client identity.
@@ -772,6 +775,16 @@ pub struct AppSnapshotDto {
     pub selected_server_id: Option<String>,
     /// Last explicitly selected server.
     pub last_server_id: Option<String>,
+}
+
+/// Summary of cached older pages preserved for an explicit import offer.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct PendingProfileImportDto {
+    /// Number of older profiles that can be imported.
+    pub profile_count: u32,
+    /// Number of custom actions/scripts included in the offer.
+    pub custom_action_count: u32,
 }
 
 /// Ping command result.
@@ -1531,6 +1544,14 @@ pub fn app_snapshot_dto(snapshot: &CoreSnapshot) -> AppSnapshotDto {
         .iter()
         .map(custom_action_dto)
         .collect();
+    let pending_profile_import = snapshot
+        .pending_profile_import
+        .as_deref()
+        .and_then(|json| ProfileBundle::from_json(json).ok())
+        .map(|bundle| PendingProfileImportDto {
+            profile_count: u32::try_from(bundle.profiles.len()).unwrap_or(u32::MAX),
+            custom_action_count: u32::try_from(bundle.custom_actions.len()).unwrap_or(u32::MAX),
+        });
     AppSnapshotDto {
         connection: connection_status(&snapshot.supervisor),
         pairing: pairing_dto(&snapshot.supervisor),
@@ -1592,6 +1613,7 @@ pub fn app_snapshot_dto(snapshot: &CoreSnapshot) -> AppSnapshotDto {
             .collect(),
         profiles,
         custom_actions,
+        pending_profile_import,
         active_profile_id: snapshot.active_profile_id.map(|id| id.to_string()),
         client: ClientDto {
             id: snapshot.identity.client_id.to_string(),

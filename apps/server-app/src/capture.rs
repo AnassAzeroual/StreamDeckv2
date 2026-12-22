@@ -22,27 +22,40 @@ pub(crate) struct Capture {
     frames: u32,
     requested: bool,
     seeded: bool,
+    first_run: bool,
     started: Option<Instant>,
 }
 
 impl Capture {
     pub(crate) fn new(dir: PathBuf) -> Self {
+        let first_run = std::env::var_os("STREAMDECK_CAPTURE_FIRST_RUN").is_some();
         Self {
             dir,
-            pages: vec![
-                Page::Overview,
-                Page::Clients,
-                Page::Access,
-                Page::Logs,
-                Page::Compatibility,
-                Page::Settings,
-            ],
+            pages: if first_run {
+                vec![Page::Overview]
+            } else {
+                vec![
+                    Page::Overview,
+                    Page::Clients,
+                    Page::Access,
+                    Page::Logs,
+                    Page::Compatibility,
+                    Page::Settings,
+                ]
+            },
             index: 0,
             frames: 0,
             requested: false,
             seeded: false,
+            first_run,
             started: None,
         }
+    }
+
+    /// Test-only mode that captures the first-run pairing screen instead of
+    /// hiding it behind the normal dashboard capture pages.
+    pub(crate) fn is_first_run(&self) -> bool {
+        self.first_run
     }
 }
 

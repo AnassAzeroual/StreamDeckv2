@@ -89,6 +89,10 @@ pub enum Presentation {
 pub struct ServeOptions {
     /// Whether this runtime is hosted by the GUI or by the headless CLI.
     pub presentation: Presentation,
+    /// Seed a brand-new data directory with the empty Home profile. Enabled by
+    /// the production CLI/GUI entry points; embedders and in-process tests keep
+    /// the historical uninitialized behavior unless they opt in.
+    pub seed_default_profile: bool,
 }
 
 /// A running server: QUIC endpoint, mDNS advertisement, engine, and accept loop.
@@ -729,6 +733,7 @@ fn load_server_stores(
     loaded: &LoadedConfig,
     data_dir: &Path,
     gui: bool,
+    seed_default_profile: bool,
 ) -> Result<ServerStores, AppError> {
     let paired_path = data_dir.join(PAIRED_CLIENTS_FILE);
     let paired = Arc::new(PairedClients::load(paired_path.clone()).map_err(AppError::runtime)?);
@@ -737,6 +742,18 @@ fn load_server_stores(
     let profiles_path = data_dir.join(SHARED_PROFILES_FILE);
     let shared_profiles =
         Arc::new(SharedProfiles::load(profiles_path.clone()).map_err(AppError::runtime)?);
+    if seed_default_profile {
+        let seeded_default = shared_profiles
+            .ensure_default_profile()
+            .map_err(|error| AppError::runtime(anyhow::anyhow!(error)))?;
+        if seeded_default.changed {
+            tracing::info!(
+                profile = %seeded_default.state.profiles[0].name,
+                layout = "5x3",
+                "created a clean default Home profile for this fresh server data directory"
+            );
+        }
+    }
     let shared_profile_state = shared_profiles.state();
     tracing::info!(
         shared_profiles = shared_profile_state.profiles.len(),
@@ -1079,7 +1096,7 @@ pub async fn serve_with_options(
         tls: transport_identity,
         fingerprint,
     } = load_startup_identity(&data_dir)?;
-    let stores = load_server_stores(&loaded, &data_dir, gui)?;
+    let stores = load_server_stores(&loaded, &data_dir, gui, options.seed_default_profile)?;
     let (macro_executor, input_worker, input_health) = spawn_input_worker().await;
     let (deck, engine, engine_handle) =
         build_engine(&loaded, &stores.shared_profiles, &data_dir, macro_executor)?;
@@ -1434,7 +1451,17 @@ pub async fn run_cli(
         signal_token.cancel();
     });
 
-    let server = match serve(loaded, data_dir, shutdown.clone()).await {
+    let server = match serve_with_options(
+        loaded,
+        data_dir,
+        shutdown.clone(),
+        ServeOptions {
+            seed_default_profile: true,
+            ..ServeOptions::default()
+        },
+    )
+    .await
+    {
         Ok(server) => server,
         Err(error) => {
             signal_task.abort();

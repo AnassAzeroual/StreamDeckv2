@@ -67,6 +67,9 @@ pub struct CoreSnapshot {
     pub profiles: Vec<Profile>,
     /// App-authored actions/scripts in the local shared-deck cache.
     pub custom_actions: Vec<CustomAction>,
+    /// Older cached pages/actions preserved for an explicit one-time import
+    /// offer after connecting to a fresh server. Raw `ProfileBundle` JSON.
+    pub pending_profile_import: Option<String>,
     /// Effective active profile for the selected server (or global fallback).
     pub active_profile_id: Option<ProfileId>,
     /// Last explicitly selected server.
@@ -248,6 +251,7 @@ impl ClientCore {
             supervisor: runtime.supervisor.view(),
             profiles,
             custom_actions,
+            pending_profile_import: self.lock_profiles().pending_import_offer_json(),
             active_profile_id,
             last_server_id: self.store.last_server(),
             discovery_active: runtime.discovery.is_some(),
@@ -527,6 +531,37 @@ impl ClientCore {
     /// Returns [`CoreError`] if serialization/validation fails.
     pub fn export_profiles(&self) -> Result<String, CoreError> {
         self.lock_profiles().export_json().map_err(CoreError::from)
+    }
+
+    /// Import the preserved cached deck from an older PC into the connected
+    /// fresh server. Replaces the server's empty default Home profile and then
+    /// ends the one-time offer.
+    ///
+    /// # Errors
+    ///
+    /// Returns `NotConnected`, a validation/server rejection, or a local I/O
+    /// error.
+    pub async fn apply_profile_import_offer(&self) -> Result<ImportReport, CoreError> {
+        let json = self
+            .lock_profiles()
+            .pending_import_offer_json()
+            .ok_or_else(|| CoreError::InvalidInput("no pending profile import offer".to_owned()))?;
+        let report = self.import_profiles(&json, ImportMode::Replace).await?;
+        self.lock_profiles()
+            .clear_import_offer()
+            .map_err(CoreError::from)?;
+        Ok(report)
+    }
+
+    /// Dismiss the one-time import offer and keep the clean default page.
+    ///
+    /// # Errors
+    ///
+    /// Returns a local profile-store I/O error.
+    pub fn dismiss_profile_import_offer(&self) -> Result<(), CoreError> {
+        self.lock_profiles()
+            .clear_import_offer()
+            .map_err(CoreError::from)
     }
 
     /// Rename the client; empty/invalid names are rejected.

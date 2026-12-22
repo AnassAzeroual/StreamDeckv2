@@ -36,6 +36,19 @@ Each release also includes `SHA256SUMS.txt` and a macOS `.dmg.sha256`. Server,
 Windows client, Android APK and macOS DMG speak **protocol v6**; download matching
 versions together. The repository and releases are public.
 
+## What's new in v0.4.9
+
+- **Fresh servers start clean:** a new data directory gets one empty `Home`
+  profile (5 x 3 keys, no actions/scripts). Existing profiles are never touched.
+  Windows, macOS and Linux use the same portable page with no OS-specific keys.
+- **No silent profile upload:** connecting to a new PC no longer pushes cached
+  client profiles. If the device has older pages/actions, a one-time banner
+  offers **Import old pages** or **Keep clean Home**; nothing is uploaded until
+  Import is chosen. See [docs/release-v0.4.9.md](docs/release-v0.4.9.md).
+- **First-run pairing page:** an unpaired PIN-mode server app opens with a clean
+  setup page and a very large centered rotating PIN. Enter it in a client,
+  approve the request, and the normal dashboard appears.
+
 ## What's new in v0.4.8
 
 - **All Windows downloads are double-click installers.** The Windows client
@@ -157,7 +170,7 @@ versions together. The repository and releases are public.
 Build/run: `cargo build --release -p streamdeck-server-app -p streamdeck-server`
 then `target\release\streamdeck-server-app.exe --config <server.toml> --data-dir <data-dir>`.
 Full usage and PIN semantics: [docs/server-app.md](docs/server-app.md).
-Release notes and checksums: [docs/release-v0.4.8.md](docs/release-v0.4.8.md).
+Release notes and checksums: [docs/release-v0.4.9.md](docs/release-v0.4.9.md).
 
 ## What's new in v0.3.0
 

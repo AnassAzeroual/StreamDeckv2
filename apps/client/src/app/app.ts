@@ -48,6 +48,14 @@ export class App {
     void this.store.refresh(true);
   }
 
+  protected importOlderPages(): void {
+    void this.store.applyProfileImportOffer();
+  }
+
+  protected keepCleanHome(): void {
+    void this.store.dismissProfileImportOffer();
+  }
+
   protected reload(): void {
     window.location.reload();
   }

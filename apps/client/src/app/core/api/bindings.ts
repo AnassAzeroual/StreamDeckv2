@@ -69,6 +69,13 @@ export const commands = {
 	/** Export all profiles as a `ProfileBundle` JSON document. */
 	exportProfiles: (options?: InvokeOptions) => typedError<string, IpcError>(__TAURI_INVOKE("export_profiles", undefined, options)),
 	/**
+	 * Import the preserved cached deck from an older PC into the connected fresh
+	 * server (replaces its empty default Home profile), then dismiss the offer.
+	 */
+	applyProfileImportOffer: (options?: InvokeOptions) => typedError<ImportReportDto, IpcError>(__TAURI_INVOKE("apply_profile_import_offer", undefined, options)),
+	/** Keep the clean default Home page and discard the older cached import offer. */
+	dismissProfileImportOffer: (options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("dismiss_profile_import_offer", undefined, options)),
+	/**
 	 * Fallback file import for desktop paths: read a JSON file (2 MiB cap), then
 	 * import it. Android content URIs are handled by the JS fs plugin path, with the
 	 * manual paste modal as the last fallback.
@@ -244,6 +251,11 @@ export type AppSnapshotDto_Deserialize = {
 	profiles: ProfileSummaryDto[],
 	/**  App-authored actions (inline scripts and typed steps). */
 	customActions: CustomActionDto_Deserialize[],
+	/**
+	 *  Older cached pages/actions offered for explicit one-time import after
+	 *  connecting to a fresh server. `null` when there is no pending offer.
+	 */
+	pendingProfileImport?: PendingProfileImportDto | null,
 	/**  Effective active profile ID. */
 	activeProfileId?: string | null,
 	/**  Client identity. */
@@ -282,6 +294,11 @@ export type AppSnapshotDto_Serialize = {
 	profiles: ProfileSummaryDto[],
 	/**  App-authored actions (inline scripts and typed steps). */
 	customActions: CustomActionDto_Serialize[],
+	/**
+	 *  Older cached pages/actions offered for explicit one-time import after
+	 *  connecting to a fresh server. `null` when there is no pending offer.
+	 */
+	pendingProfileImport: PendingProfileImportDto | null,
 	/**  Effective active profile ID. */
 	activeProfileId: string | null,
 	/**  Client identity. */
@@ -978,6 +995,14 @@ export type PairingPhaseDto =
 "awaiting_approval" | 
 /**  Last attempt failed; retry allowed. */
 "failed";
+
+/**  Summary of cached older pages preserved for an explicit import offer. */
+export type PendingProfileImportDto = {
+	/**  Number of older profiles that can be imported. */
+	profileCount: number,
+	/**  Number of custom actions/scripts included in the offer. */
+	customActionCount: number,
+};
 
 /**  Ping command result. */
 export type PingDto = {

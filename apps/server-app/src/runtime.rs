@@ -198,6 +198,7 @@ async fn start_server(
         shutdown.clone(),
         ServeOptions {
             presentation: Presentation::Gui,
+            seed_default_profile: true,
         },
     )
     .await

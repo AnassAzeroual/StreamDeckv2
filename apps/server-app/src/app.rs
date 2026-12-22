@@ -7,7 +7,7 @@ use std::{
 };
 
 use egui::{Align, Align2, Color32, Layout, RichText, ScrollArea, Stroke, TextureHandle, Vec2};
-use streamdeck_protocol::PROTOCOL_VERSION;
+use streamdeck_protocol::{PROTOCOL_VERSION, PairingMode};
 use streamdeck_server::{logging::LogHub, pairing::ApprovalOutcome};
 
 use crate::{
@@ -549,6 +549,114 @@ impl ServerApp {
     }
 }
 
+impl ServerApp {
+    /// A fresh server with no paired clients and no per-device PIN entries
+    /// opens on a focused pairing screen instead of the dashboard.
+    fn is_first_run_setup(&self) -> bool {
+        if let Some(capture) = self.capture.as_ref()
+            && !capture.is_first_run()
+        {
+            return false;
+        }
+        let Some(server) = self.server.as_ref() else {
+            return false;
+        };
+        server.config_pairing_mode == PairingMode::Pin
+            && server.paired.len() == 0
+            && server.access.len() == 0
+    }
+
+    /// First-run setup page: nothing but the server title, a short instruction
+    /// and the large rotating pairing PIN in the middle of the window.
+    fn first_run_setup(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        let pin = self.pairing.pin.pin.clone();
+        let remaining = self.pairing.pin.remaining_secs;
+        let fixed = self.pairing.pin.fixed;
+        egui::CentralPanel::default()
+            .frame(
+                egui::Frame::new()
+                    .fill(theme::BG)
+                    .inner_margin(egui::Margin::symmetric(32, 24)),
+            )
+            .show(ui, |ui| {
+                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                    ui.vertical_centered(|ui| {
+                        ui.add_space((ui.available_height() * 0.16).clamp(28.0, 150.0));
+                        ui.label(
+                            RichText::new("StreamDeck Server")
+                                .size(24.0)
+                                .strong()
+                                .color(theme::TEXT),
+                        );
+                        ui.add_space(32.0);
+                        ui.label(
+                            RichText::new("Pair your first device")
+                                .size(34.0)
+                                .strong()
+                                .color(theme::CYAN),
+                        );
+                        ui.add_space(10.0);
+                        ui.label(
+                            RichText::new(
+                                "Open StreamDeck on your phone or computer and enter this PIN:",
+                            )
+                            .size(17.0)
+                            .color(theme::MUTED),
+                        );
+                        ui.add_space(30.0);
+                        if let Some(pin) = pin.as_deref().filter(|pin| !pin.is_empty()) {
+                            let display = pin
+                                .chars()
+                                .filter(|ch| ch.is_ascii_digit())
+                                .map(|ch| ch.to_string())
+                                .collect::<Vec<_>>()
+                                .join("  ");
+                            ui.label(
+                                RichText::new(display)
+                                    .monospace()
+                                    .size(88.0)
+                                    .strong()
+                                    .color(theme::TEXT),
+                            );
+                            ui.add_space(12.0);
+                            let timing = if fixed {
+                                "Fixed PIN".to_owned()
+                            } else if let Some(secs) = remaining {
+                                format!("New PIN in {secs} s")
+                            } else {
+                                String::new()
+                            };
+                            if !timing.is_empty() {
+                                ui.label(RichText::new(timing).size(16.0).color(theme::AMBER));
+                            }
+                        } else {
+                            ui.horizontal(|ui| {
+                                ui.spinner();
+                                ui.label(
+                                    RichText::new("Preparing your PIN…")
+                                        .size(18.0)
+                                        .color(theme::MUTED),
+                                );
+                            });
+                        }
+                        ui.add_space(30.0);
+                        ui.label(
+                            RichText::new(
+                                "Enter the PIN before it changes, then approve the pairing request here on this PC.",
+                            )
+                            .size(15.0)
+                            .color(theme::MUTED),
+                        );
+                    });
+                });
+            });
+        // A device PIN is never required for this screen, but the normal
+        // approval modal must still appear after the first PIN is submitted.
+        modals::show(self, ctx);
+        modals::show_toasts(self, ctx);
+    }
+}
+
 impl eframe::App for ServerApp {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.logs.drain(&self.logs_hub);
@@ -577,6 +685,10 @@ impl eframe::App for ServerApp {
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        if self.is_first_run_setup() {
+            self.first_run_setup(ui, &ctx);
+            return;
+        }
         egui::Panel::top("streamdeck_header")
             .exact_size(74.0)
             .frame(
@@ -608,7 +720,6 @@ impl eframe::App for ServerApp {
         modals::show(self, &ctx);
         modals::show_toasts(self, &ctx);
     }
-
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
         if let Some(prompt) = self.pairing.pending_prompt.take() {
             let _ = prompt.deny();

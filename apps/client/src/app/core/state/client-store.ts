@@ -50,6 +50,10 @@ export class ClientStore {
   readonly deck = computed(() => this.snapshot()?.deck ?? null);
   readonly profiles = computed(() => this.snapshot()?.profiles ?? []);
   readonly customActions = computed(() => this.snapshot()?.customActions ?? []);
+  /** Older cached pages preserved for an explicit one-time import offer. */
+  readonly importOffer = computed(
+    () => this.snapshot()?.pendingProfileImport ?? null,
+  );
   readonly applications = computed(() => this.snapshot()?.applications ?? []);
   readonly systemActions = computed(
     () => this.snapshot()?.systemActions ?? [],
@@ -191,5 +195,29 @@ export class ClientStore {
       this.toasts.show('info', 'Action cancelled.');
     }
     // The snapshot event emitted alongside feedback schedules the refresh.
+  }
+
+  /** Replace the fresh server's empty Home with older cached pages/actions. */
+  async applyProfileImportOffer(): Promise<void> {
+    try {
+      const report = await this.api.applyProfileImportOffer();
+      this.toasts.show(
+        'success',
+        `Imported ${report.total} page${report.total === 1 ? '' : 's'} from this device.`,
+      );
+      await this.refresh(true);
+    } catch (error) {
+      this.toasts.show('error', errorMessage(error));
+    }
+  }
+
+  /** Keep the clean default Home and discard the older cached pages. */
+  async dismissProfileImportOffer(): Promise<void> {
+    try {
+      await this.api.dismissProfileImportOffer();
+      await this.refresh(true);
+    } catch (error) {
+      this.toasts.show('error', errorMessage(error));
+    }
   }
 }

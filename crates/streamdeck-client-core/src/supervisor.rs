@@ -731,20 +731,6 @@ fn lock_profiles(profiles: &Arc<Mutex<ProfileStore>>) -> MutexGuard<'_, ProfileS
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-/// Resolve the local active profile for bootstrap: server-specific preference,
-/// then global preference, then the first local profile.
-fn local_active_profile(
-    ctx: &SessionContext,
-    server_id: ServerId,
-    profiles: &[Profile],
-) -> Option<ProfileId> {
-    ctx.store
-        .preferences()
-        .active_profile_for(Some(server_id))
-        .filter(|id| profiles.iter().any(|profile| profile.id == *id))
-        .or_else(|| profiles.first().map(|profile| profile.id))
-}
-
 /// Apply authoritative shared profile state to the local cache and active
 /// preference. Empty/uninitialized state is ignored (never wipes local profiles).
 fn apply_profiles_state(
@@ -757,6 +743,23 @@ fn apply_profiles_state(
     }
     {
         let mut profiles = lock_profiles(&ctx.profiles);
+        // A brand-new server now starts with its own empty Home profile. Do
+        // not silently lose pages/actions cached by this client from an older
+        // PC: keep them as a one-time import offer before applying the new
+        // server's authoritative state.
+        if server_is_fresh_default(state)
+            && let (local_profiles, local_actions) = (
+                profiles.profiles().to_vec(),
+                profiles.custom_actions().to_vec(),
+            )
+            && (!local_actions.is_empty()
+                || local_profiles
+                    .iter()
+                    .any(|profile| !profile.keys.is_empty()))
+            && let Err(error) = profiles.save_import_offer(&local_profiles, &local_actions)
+        {
+            warn!(%error, "could not preserve cached profiles as an import offer");
+        }
         profiles.replace_all(state.profiles.clone(), state.custom_actions.clone())?;
     }
     let active = state
@@ -767,6 +770,18 @@ fn apply_profiles_state(
         ctx.store.set_active_profile(Some(server_id), active)?;
     }
     Ok(())
+}
+
+/// True only for the untouched Home profile seeded on a fresh server. A user
+/// who has edited Home, added keys/actions, or has more profiles never matches.
+fn server_is_fresh_default(state: &ProfilesState) -> bool {
+    state.revision == 1 && state.custom_actions.is_empty() && state.profiles.len() == 1 && {
+        let profile = &state.profiles[0];
+        profile.name.as_str() == "Home"
+            && profile.layout.columns() == 5
+            && profile.layout.rows() == 3
+            && profile.keys.is_empty()
+    }
 }
 
 fn emit_profiles_events(ctx: &SessionContext) {
@@ -1133,8 +1148,7 @@ impl SessionRun {
         if !self.apply_initial_snapshot(&snapshot) {
             return Err(SessionStep::Stopped);
         }
-        self.sync_shared_profiles(&mut send, &mut recv, &session, attempt)
-            .await?;
+        self.sync_shared_profiles(&session, attempt).await?;
         if !self.mark_connected(&session, &route) {
             return Err(SessionStep::Stopped);
         }
@@ -1666,20 +1680,22 @@ impl SessionRun {
         true
     }
 
-    /// Adopt the server's shared profile state, seeding it from local profiles
-    /// when the server has none yet.
+    /// Adopt the server's shared profile state. Never upload local profiles
+    /// automatically: a fresh server seeds its own empty Home profile, and an
+    /// import of an old deck is an explicit user decision.
     async fn sync_shared_profiles(
         &self,
-        send: &mut SendStream,
-        recv: &mut RecvStream,
         session: &AuthenticatedSession,
         attempt: &mut u32,
     ) -> StepResult<()> {
-        let synced_profiles = if session.profiles.is_initialized() {
-            session.profiles.clone()
-        } else {
-            self.seed_or_wait_profiles(send, recv, attempt).await?
-        };
+        if !session.profiles.is_initialized() {
+            let delay = self.retry_delay(
+                attempt,
+                "Server has no shared profiles yet; waiting for its default page…",
+            )?;
+            return Err(SessionStep::Reconnect(delay));
+        }
+        let synced_profiles = session.profiles.clone();
         if synced_profiles.profiles.is_empty() {
             warn!(server_id = %self.server_id, "shared profile synchronization produced no profiles");
             let delay = self.retry_delay(attempt, "No shared profiles available; retrying…")?;
@@ -1695,64 +1711,6 @@ impl SessionRun {
             return Err(SessionStep::Fatal);
         }
         Ok(())
-    }
-
-    async fn seed_or_wait_profiles(
-        &self,
-        send: &mut SendStream,
-        recv: &mut RecvStream,
-        attempt: &mut u32,
-    ) -> StepResult<ProfilesState> {
-        let (local_profiles, local_active, local_custom_actions) = {
-            let profiles = lock_profiles(&self.ctx.profiles);
-            let list = profiles.profiles().to_vec();
-            let active = local_active_profile(&self.ctx, self.server_id, &list);
-            (list, active, profiles.custom_actions().to_vec())
-        };
-        if local_profiles.is_empty() {
-            return Ok(ProfilesState::default());
-        }
-        let frame = RequestFrame {
-            id: RequestId::new(),
-            request: ClientRequest::ProfilesBootstrap {
-                profiles: local_profiles,
-                active_profile_id: local_active,
-                custom_actions: local_custom_actions,
-            },
-        };
-        let reply = match rpc_frame(send, recv, &frame, RPC_TIMEOUT).await {
-            Ok(reply) => reply,
-            Err(failure) => {
-                warn!(server_id = %self.server_id, %failure, "shared profile bootstrap failed");
-                let delay =
-                    self.retry_delay(attempt, "Could not sync shared profiles; retrying…")?;
-                return Err(SessionStep::Reconnect(delay));
-            }
-        };
-        match reply.reply {
-            ServerReply::ProfilesAccepted { state, .. } => Ok(state),
-            ServerReply::Error { error } => {
-                warn!(
-                    server_id = %self.server_id,
-                    code = %error.code,
-                    message = %error.message,
-                    "shared profile bootstrap rejected"
-                );
-                let delay = self.retry_delay(
-                    attempt,
-                    &format!("Could not sync shared profiles: {}", error.message),
-                )?;
-                Err(SessionStep::Reconnect(delay))
-            }
-            _ => {
-                warn!(server_id = %self.server_id, "unexpected reply to shared profile bootstrap");
-                let delay = self.retry_delay(
-                    attempt,
-                    "Unexpected reply while syncing shared profiles; retrying…",
-                )?;
-                Err(SessionStep::Reconnect(delay))
-            }
-        }
     }
 
     /// Move the view to `Connected` and persist connection metadata.

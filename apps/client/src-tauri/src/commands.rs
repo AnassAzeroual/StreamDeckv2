@@ -282,6 +282,29 @@ pub async fn export_profiles(state: State<'_, AppState>) -> Result<String, IpcEr
     state.core.export_profiles().map_err(IpcError::from)
 }
 
+/// Import the preserved cached deck from an older PC into the connected fresh
+/// server (replaces its empty default Home profile), then dismiss the offer.
+#[tauri::command]
+pub async fn apply_profile_import_offer(
+    state: State<'_, AppState>,
+) -> Result<ImportReportDto, IpcError> {
+    let report = state
+        .core
+        .apply_profile_import_offer()
+        .await
+        .map_err(IpcError::from)?;
+    Ok(dto::import_report(&report))
+}
+
+/// Keep the clean default Home page and discard the older cached import offer.
+#[tauri::command]
+pub async fn dismiss_profile_import_offer(state: State<'_, AppState>) -> Result<(), IpcError> {
+    state
+        .core
+        .dismiss_profile_import_offer()
+        .map_err(IpcError::from)
+}
+
 /// Fallback file import for desktop paths: read a JSON file (2 MiB cap), then
 /// import it. Android content URIs are handled by the JS fs plugin path, with the
 /// manual paste modal as the last fallback.
@@ -388,6 +411,8 @@ pub fn collected_commands() -> tauri_specta::Commands<tauri::Wry> {
         delete_custom_action,
         import_profiles,
         export_profiles,
+        apply_profile_import_offer,
+        dismiss_profile_import_offer,
         import_profiles_file,
         export_profiles_file,
         check_client_update,
