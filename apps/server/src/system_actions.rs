@@ -1,8 +1,8 @@
 //! OS-level actions offered to clients for the server's own operating system.
 //!
 //! The list is platform-specific: Windows, macOS and Linux each get the
-//! actions that make sense there (lock, sleep, sign out/log out, restart,
-//! shut down). Clients show the list as a chooser category and copy
+//! actions that make sense there (lock, sleep, brightness, sign out/log out,
+//! restart, shut down). Clients show the list as a chooser category and copy
 //! `target`/`args` into a Launch custom action, so nothing runs until the user
 //! binds the action to a key and presses it. Commands are best-effort and may
 //! prompt or require the OS permissions the server already needs for input.
@@ -84,6 +84,26 @@ fn clean(actions: Vec<SystemActionDescriptor>) -> Vec<SystemActionDescriptor> {
 
 #[cfg(windows)]
 fn platform_actions() -> Vec<SystemActionDescriptor> {
+    let brightness_up = format!(
+        "$b=(Get-WmiObject -Namespace root/WMI -Class WmiMonitorBrightness -ErrorAction SilentlyContinue | Select-Object -First 1).CurrentBrightness; if($null -eq $b){{exit 0}}; $n=[Math]::Max(0,[Math]::Min(100,[int]$b+10)); Get-WmiObject -Namespace root/WMI -Class WmiMonitorBrightnessMethods -ErrorAction SilentlyContinue | ForEach-Object {{ $null=$_.WmiSetBrightness(1,$n) }}"
+    );
+    let brightness_down = brightness_up.replace("[int]$b+10", "[int]$b-10");
+    let up_args = [
+        "-NoProfile",
+        "-NonInteractive",
+        "-WindowStyle",
+        "Hidden",
+        "-Command",
+        brightness_up.as_str(),
+    ];
+    let down_args = [
+        "-NoProfile",
+        "-NonInteractive",
+        "-WindowStyle",
+        "Hidden",
+        "-Command",
+        brightness_down.as_str(),
+    ];
     let actions = vec![
         action(
             "os.lock",
@@ -100,6 +120,22 @@ fn platform_actions() -> Vec<SystemActionDescriptor> {
             IconName::Pause,
             "rundll32.exe",
             &["powrprof.dll,SetSuspendState", "0,1,0"],
+        ),
+        action(
+            "os.brightness_up",
+            "Brightness up",
+            "Increase display brightness by 10% (built-in displays with WMI brightness)",
+            IconName::Lightbulb,
+            "powershell.exe",
+            &up_args,
+        ),
+        action(
+            "os.brightness_down",
+            "Brightness down",
+            "Decrease display brightness by 10% (built-in displays with WMI brightness)",
+            IconName::Lightbulb,
+            "powershell.exe",
+            &down_args,
         ),
         action(
             "os.sign_out",
@@ -152,6 +188,22 @@ fn platform_actions() -> Vec<SystemActionDescriptor> {
             &["sleepnow"],
         ),
         action(
+            "os.brightness_up",
+            "Brightness up",
+            "Increase display brightness with the macOS brightness key",
+            IconName::Lightbulb,
+            "osascript",
+            &["-e", "tell application \"System Events\" to key code 144"],
+        ),
+        action(
+            "os.brightness_down",
+            "Brightness down",
+            "Decrease display brightness with the macOS brightness key",
+            IconName::Lightbulb,
+            "osascript",
+            &["-e", "tell application \"System Events\" to key code 145"],
+        ),
+        action(
             "os.log_out",
             "Log out",
             "Log out of macOS",
@@ -196,6 +248,28 @@ fn platform_actions() -> Vec<SystemActionDescriptor> {
             IconName::Pause,
             "systemctl",
             &["suspend"],
+        ),
+        action(
+            "os.brightness_up",
+            "Brightness up",
+            "Increase display brightness with brightnessctl, xbacklight, or light",
+            IconName::Lightbulb,
+            "sh",
+            &[
+                "-c",
+                "if command -v brightnessctl >/dev/null 2>&1; then brightnessctl set 10%+; elif command -v xbacklight >/dev/null 2>&1; then xbacklight -inc 10; elif command -v light >/dev/null 2>&1; then light -A 10; fi",
+            ],
+        ),
+        action(
+            "os.brightness_down",
+            "Brightness down",
+            "Decrease display brightness with brightnessctl, xbacklight, or light",
+            IconName::Lightbulb,
+            "sh",
+            &[
+                "-c",
+                "if command -v brightnessctl >/dev/null 2>&1; then brightnessctl set 10%-; elif command -v xbacklight >/dev/null 2>&1; then xbacklight -dec 10; elif command -v light >/dev/null 2>&1; then light -U 10; fi",
+            ],
         ),
         action(
             "os.restart",
@@ -282,6 +356,8 @@ mod tests {
         let names: Vec<&str> = actions.iter().map(|item| item.name.as_str()).collect();
         assert!(names.contains(&"Lock"));
         assert!(names.contains(&"Sleep"));
+        assert!(names.contains(&"Brightness up"));
+        assert!(names.contains(&"Brightness down"));
         assert!(names.contains(&"Sign out"));
         assert!(names.contains(&"Restart"));
         assert!(names.contains(&"Shut down"));
@@ -298,6 +374,17 @@ mod tests {
         let sleep = actions.iter().find(|item| item.id == "os.sleep").unwrap();
         assert_eq!(sleep.target, "rundll32.exe");
         assert_eq!(sleep.args, vec!["powrprof.dll,SetSuspendState", "0,1,0"]);
+        let brightness_up = actions
+            .iter()
+            .find(|item| item.id == "os.brightness_up")
+            .unwrap();
+        let brightness_down = actions
+            .iter()
+            .find(|item| item.id == "os.brightness_down")
+            .unwrap();
+        assert_eq!(brightness_up.target, "powershell.exe");
+        assert!(brightness_up.args.iter().any(|arg| arg.contains("+10")));
+        assert!(brightness_down.args.iter().any(|arg| arg.contains("-10")));
         let ids: std::collections::HashSet<&str> =
             actions.iter().map(|item| item.id.as_str()).collect();
         assert_eq!(ids.len(), actions.len());

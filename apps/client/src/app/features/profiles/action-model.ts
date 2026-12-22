@@ -445,3 +445,21 @@ export function createTemplate(
       return { ...base, name: 'Mute', icon: 'volume-mute', steps: [hotkey('mute')] };
   }
 }
+
+/** Default duration of the Stream Deck-style Timer action (editable Wait step). */
+export const DEFAULT_TIMER_MS = 5 * 60 * 1000;
+
+/** Built-in countdown timer: one edit-free Wait step; the key shows the countdown. */
+export function createTimerTemplate(): CustomAction {
+  return {
+    id: newCustomActionId(),
+    name: 'Timer',
+    description: 'Countdown timer — press to start; edit the Wait step to change the duration.',
+    icon: 'bell',
+    color: null,
+    feedback: 'momentary',
+    initialActive: false,
+    concurrency: 'drop',
+    steps: [{ type: 'wait', ms: DEFAULT_TIMER_MS }],
+  };
+}

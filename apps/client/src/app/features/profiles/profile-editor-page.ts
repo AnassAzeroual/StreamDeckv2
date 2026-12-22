@@ -42,6 +42,7 @@ import {
   createApplicationTemplate,
   createSystemActionTemplate,
   createTemplate,
+  createTimerTemplate,
   createUserActionTemplate,
   createUserToggleTemplate,
   emptyKey,
@@ -165,6 +166,22 @@ export class ProfileEditorPage {
   protected readonly profiles = this.store.profiles;
   protected readonly applications = this.store.applications;
   protected readonly systemActions = this.store.systemActions;
+  protected readonly streamDeckSleep = computed(
+    () => this.systemActions().find((action) => action.id === 'os.sleep') ?? null,
+  );
+  protected readonly streamDeckBrightnessUp = computed(
+    () => this.systemActions().find((action) => action.id === 'os.brightness_up') ?? null,
+  );
+  protected readonly streamDeckBrightnessDown = computed(
+    () => this.systemActions().find((action) => action.id === 'os.brightness_down') ?? null,
+  );
+  protected readonly streamDeckChoiceCount = computed(
+    () =>
+      1 +
+      (this.streamDeckBrightnessUp() ? 1 : 0) +
+      (this.streamDeckBrightnessDown() ? 1 : 0) +
+      (this.streamDeckSleep() ? 1 : 0),
+  );
   protected readonly userAccounts = this.store.userAccounts;
 
   protected readonly isFolderPage = computed(() =>
@@ -547,6 +564,26 @@ export class ProfileEditorPage {
     }
     const slot = this.effectiveFocusSlot();
     const template = createSystemActionTemplate(action);
+    this.addDraftAction(template);
+    this.putKey(slot, {
+      slot,
+      actionId: template.id,
+      label: null,
+      icon: null,
+      color: null,
+    });
+    this.setKeyEditorMode('edit');
+    this.error.set(null);
+  }
+
+  /** Built-in Stream Deck-style countdown timer using the existing Wait step. */
+  protected chooseStreamDeckTimer(): void {
+    if (this.busy() || !this.catalog()) {
+      if (!this.catalog()) this.error.set('Connect to a PC to create a timer.');
+      return;
+    }
+    const slot = this.effectiveFocusSlot();
+    const template = createTimerTemplate();
     this.addDraftAction(template);
     this.putKey(slot, {
       slot,

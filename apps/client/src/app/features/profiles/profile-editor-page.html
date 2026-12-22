@@ -107,6 +107,93 @@
             </section>
           }
 
+          <section class="action-chooser-section" data-testid="chooser-section-streamdeck">
+            <button
+              type="button"
+              class="action-chooser-toggle"
+              data-testid="chooser-toggle-streamdeck"
+              aria-controls="chooser-streamdeck"
+              [attr.aria-expanded]="!isCollapsed('streamdeck')"
+              (click)="toggleSection('streamdeck')"
+            >
+              <app-icon
+                [name]="isCollapsed('streamdeck') ? 'chevron-right' : 'chevron-down'"
+                [size]="15"
+              />
+              <span class="action-chooser-title">Stream Deck</span>
+              <span class="action-chooser-count">{{ streamDeckChoiceCount() }}</span>
+            </button>
+            @if (!isCollapsed('streamdeck')) {
+              <div class="action-chooser-section-body" id="chooser-streamdeck">
+                <div class="action-chooser-grid">
+                  <button
+                    type="button"
+                    class="action-card system-action-card"
+                    data-testid="use-builtin-timer"
+                    title="Countdown timer — starts at 5 minutes; edit the Wait step to change it"
+                    [disabled]="!catalog() || busy()"
+                    (click)="chooseStreamDeckTimer()"
+                  >
+                    <span class="action-card-icon" aria-hidden="true">
+                      <app-icon name="bell" [size]="20" />
+                    </span>
+                    <span class="action-card-label">Timer</span>
+                  </button>
+                  @if (streamDeckBrightnessUp(); as action) {
+                    <button
+                      type="button"
+                      class="action-card system-action-card"
+                      data-testid="use-builtin-brightness-up"
+                      [title]="action.description ?? action.name"
+                      [disabled]="!catalog() || busy()"
+                      (click)="chooseSystemAction(action)"
+                    >
+                      <span class="action-card-icon" aria-hidden="true">
+                        <app-icon [name]="action.icon" [size]="20" />
+                      </span>
+                      <span class="action-card-label">Brightness up</span>
+                    </button>
+                  }
+                  @if (streamDeckBrightnessDown(); as action) {
+                    <button
+                      type="button"
+                      class="action-card system-action-card"
+                      data-testid="use-builtin-brightness-down"
+                      [title]="action.description ?? action.name"
+                      [disabled]="!catalog() || busy()"
+                      (click)="chooseSystemAction(action)"
+                    >
+                      <span class="action-card-icon" aria-hidden="true">
+                        <app-icon [name]="action.icon" [size]="20" />
+                      </span>
+                      <span class="action-card-label">Brightness down</span>
+                    </button>
+                  }
+                  @if (streamDeckSleep(); as action) {
+                    <button
+                      type="button"
+                      class="action-card system-action-card"
+                      data-testid="use-builtin-sleep"
+                      [title]="action.description ?? action.name"
+                      [disabled]="!catalog() || busy()"
+                      (click)="chooseSystemAction(action)"
+                    >
+                      <span class="action-card-icon" aria-hidden="true">
+                        <app-icon [name]="action.icon" [size]="20" />
+                      </span>
+                      <span class="action-card-label">Sleep</span>
+                    </button>
+                  }
+                </div>
+                <p class="action-chooser-note os-actions-note">
+                  Timer uses a 5-minute editable countdown. Brightness steps the PC display by 10%
+                  (best effort by OS); Sleep uses the PC's system action. Nothing runs until you
+                  press the bound key.
+                </p>
+              </div>
+            }
+          </section>
+
           @if (systemActions().length > 0) {
             <section class="action-chooser-section" data-testid="chooser-section-os">
               <button

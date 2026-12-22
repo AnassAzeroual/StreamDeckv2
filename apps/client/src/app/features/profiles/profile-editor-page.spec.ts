@@ -396,6 +396,28 @@ describe('ProfileEditorPage', () => {
     );
   });
 
+  it('offers the Stream Deck group and binds a five-minute timer action', async () => {
+    const fixture = await create({ slot: '1', mode: 'chooser', depth: '0' });
+    const router = TestBed.inject(Router);
+    vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    const root = fixture.nativeElement as HTMLElement;
+    const section = root.querySelector('[data-testid="chooser-section-streamdeck"]');
+    expect(section?.textContent).toContain('Stream Deck');
+    expect(section?.textContent).toContain('Timer');
+    expect(section?.textContent).toContain('Sleep');
+    const timer = root.querySelector<HTMLButtonElement>('[data-testid="use-builtin-timer"]');
+    expect(timer).not.toBeNull();
+    timer!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.componentRef.setInput('mode', 'edit');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(root.querySelector<HTMLInputElement>('[data-testid="action-name"]')?.value).toBe('Timer');
+    expect(root.querySelector<HTMLInputElement>('[data-testid="step-0-ms"]')?.value).toBe('300000');
+  });
+
   it('lists installed apps in the chooser and creates a bound Launch action', async () => {
     const fixture = await create({ slot: '1', mode: 'chooser', depth: '0' });
     const router = TestBed.inject(Router);

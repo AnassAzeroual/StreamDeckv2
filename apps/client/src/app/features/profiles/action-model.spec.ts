@@ -6,6 +6,8 @@ import {
   createApplicationTemplate,
   createSystemActionTemplate,
   createTemplate,
+  createTimerTemplate,
+  DEFAULT_TIMER_MS,
   createUserActionTemplate,
   createUserToggleTemplate,
   defaultStep,
@@ -82,6 +84,14 @@ describe('action model', () => {
       key: 'mute',
       delayMs: 0,
     });
+  });
+
+  it('creates the Stream Deck timer as an editable five-minute countdown', () => {
+    const timer = createTimerTemplate();
+    expect(timer.name).toBe('Timer');
+    expect(timer.icon).toBe('bell');
+    expect(timer.steps).toEqual([{ type: 'wait', ms: DEFAULT_TIMER_MS }]);
+    expect(DEFAULT_TIMER_MS).toBe(300_000);
   });
 
   it('builds a ready-to-save launch action from an installed application', () => {

@@ -36,6 +36,16 @@ Each release also includes `SHA256SUMS.txt` and a macOS `.dmg.sha256`. Server,
 Windows client, Android APK and macOS DMG speak **protocol v6**; download matching
 versions together. The repository and releases are public.
 
+## What's new in v0.4.16
+
+- **Stream Deck built-ins in the key chooser:** a new **Stream Deck** group with
+  **Timer** (5-minute editable countdown using the Wait step), **Brightness up**
+  and **Brightness down** (per-OS best-effort commands; WMI on Windows,
+  brightness keys on macOS, `brightnessctl`/`xbacklight`/`light` on Linux) and
+  **Sleep** (existing OS action). Virtual Stream Deck show/hide is intentionally
+  not included in this basic set. See
+  [docs/release-v0.4.16.md](docs/release-v0.4.16.md).
+
 ## What's new in v0.4.15
 
 - Patch-bump verification release for the v0.4.14 server-driven update sync.
@@ -227,7 +237,7 @@ versions together. The repository and releases are public.
 Build/run: `cargo build --release -p streamdeck-server-app -p streamdeck-server`
 then `target\release\streamdeck-server-app.exe --config <server.toml> --data-dir <data-dir>`.
 Full usage and PIN semantics: [docs/server-app.md](docs/server-app.md).
-Release notes and checksums: [docs/release-v0.4.15.md](docs/release-v0.4.15.md).
+Release notes and checksums: [docs/release-v0.4.16.md](docs/release-v0.4.16.md).
 
 ## What's new in v0.3.0
 
