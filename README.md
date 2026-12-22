@@ -36,6 +36,16 @@ Each release also includes `SHA256SUMS.txt` and a macOS `.dmg.sha256`. Server,
 Windows client, Android APK and macOS DMG speak **protocol v6**; download matching
 versions together. The repository and releases are public.
 
+## What's new in v0.4.23
+
+- **Fix Android server-hint update button:** `NativeBridge.applyServerUpdateHint`
+  now calls `applyUpdateHint` on the injected `StreamDeckNative` bridge object
+  instead of invoking a detached method. Detached Android WebView Java-bridge
+  calls threw “Java bridge method can't be invoked on a non-injected object”,
+  which silently prevented the server-hint download path. Added a
+  receiver-sensitive regression test. See
+  [docs/release-v0.4.23.md](docs/release-v0.4.23.md).
+
 ## What's new in v0.4.22
 
 - **Fix Wait style resetting after save:** the client's typed Tauri save
@@ -276,7 +286,7 @@ versions together. The repository and releases are public.
 Build/run: `cargo build --release -p streamdeck-server-app -p streamdeck-server`
 then `target\release\streamdeck-server-app.exe --config <server.toml> --data-dir <data-dir>`.
 Full usage and PIN semantics: [docs/server-app.md](docs/server-app.md).
-Release notes and checksums: [docs/release-v0.4.22.md](docs/release-v0.4.22.md).
+Release notes and checksums: [docs/release-v0.4.23.md](docs/release-v0.4.23.md).
 
 ## What's new in v0.3.0
 

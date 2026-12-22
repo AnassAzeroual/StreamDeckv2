@@ -65,4 +65,39 @@ describe('NativeBridge', () => {
     Reflect.deleteProperty(window, 'StreamDeckNative');
     expect(native.keyFeedbackMode()).toBe('sound');
   });
+
+  it('invokes applyUpdateHint on the Java bridge object, not as a detached function', () => {
+    let called = false;
+    const sensitiveBridge = {
+      getKeepScreenOn: () => false,
+      getUpdateStatus: () => '{}',
+      checkForUpdate: () => undefined,
+      downloadAndInstallUpdate: () => undefined,
+      applyUpdateHint(
+        this: unknown,
+        version: string,
+        releaseName: string,
+        releaseUrl: string,
+      ): string {
+        if (this !== sensitiveBridge) {
+          throw new Error('Java bridge method can\'t be invoked on a non-injected object');
+        }
+        called = true;
+        expect(version).toBe('0.4.23');
+        expect(releaseName).toBe('release');
+        expect(releaseUrl).toBe('https://example.test/release');
+        return 'ok';
+      },
+    };
+    Object.defineProperty(window, 'StreamDeckNative', {
+      value: sensitiveBridge,
+      configurable: true,
+    });
+
+    const native = TestBed.inject(NativeBridge);
+    expect(native.applyServerUpdateHint('0.4.23', 'release', 'https://example.test/release')).toBe(
+      true,
+    );
+    expect(called).toBe(true);
+  });
 });

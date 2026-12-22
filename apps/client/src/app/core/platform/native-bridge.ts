@@ -129,9 +129,12 @@ export class NativeBridge {
     releaseUrl: string,
   ): boolean {
     try {
-      const apply = this.bridge()?.applyUpdateHint;
-      if (typeof apply !== 'function') return false;
-      const result = apply(version, releaseName, releaseUrl);
+      const bridge = this.bridge();
+      if (typeof bridge?.applyUpdateHint !== 'function') return false;
+      // Android WebView Java-bridge methods are receiver-sensitive: calling a
+      // detached function throws "Java bridge method can't be invoked on a
+      // non-injected object". Always invoke the method on the bridge object.
+      const result = bridge.applyUpdateHint(version, releaseName, releaseUrl);
       return result === true || result === 'ok';
     } catch {
       return false;
