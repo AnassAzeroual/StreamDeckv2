@@ -122,11 +122,7 @@ fn add_device_modal(app: &mut ServerApp, ctx: &egui::Context) {
     }
 }
 
-fn add_device_form(
-    ui: &mut egui::Ui,
-    form: &mut AddForm,
-    modal_error: Option<&str>,
-) -> FormAction {
+fn add_device_form(ui: &mut egui::Ui, form: &mut AddForm, modal_error: Option<&str>) -> FormAction {
     ui.label(
         RichText::new("A new access entry")
             .size(18.0)
@@ -230,8 +226,7 @@ fn submit_add_device(app: &mut ServerApp) {
                 .map(|s| s.access.add(&label, platform, approval, &pin));
             match result {
                 Some(Ok(entry)) => {
-                    let (revoked, disconnected) =
-                        logout_access_scope(app, entry.expected_platform);
+                    let (revoked, disconnected) = logout_access_scope(app, entry.expected_platform);
                     app.access.revealed_pin = Some(RevealedPin {
                         label: label.clone(),
                         pin: pin_raw,
@@ -260,22 +255,15 @@ fn submit_add_device(app: &mut ServerApp) {
 }
 
 fn change_pin_modal(app: &mut ServerApp, ctx: &egui::Context) {
-    let Some((entry_id, label, expected_platform, mut pin_value)) =
-        (match &mut app.access.modal {
-            Modal::ChangePin(PinForm {
-                entry_id,
-                label,
-                pin,
-                expected_platform,
-            }) => Some((
-                *entry_id,
-                label.clone(),
-                *expected_platform,
-                pin.clone(),
-            )),
-            _ => None,
-        })
-    else {
+    let Some((entry_id, label, expected_platform, mut pin_value)) = (match &mut app.access.modal {
+        Modal::ChangePin(PinForm {
+            entry_id,
+            label,
+            pin,
+            expected_platform,
+        }) => Some((*entry_id, label.clone(), *expected_platform, pin.clone())),
+        _ => None,
+    }) else {
         return;
     };
     let modal_error = app.access.modal_error.clone();
@@ -287,8 +275,13 @@ fn change_pin_modal(app: &mut ServerApp, ctx: &egui::Context) {
         .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
         .fixed_size(Vec2::new(460.0, 0.0))
         .show(ctx, |ui| {
-            action =
-                change_pin_form(ui, &label, &mut pin_value, modal_error.as_deref(), &mut generate);
+            action = change_pin_form(
+                ui,
+                &label,
+                &mut pin_value,
+                modal_error.as_deref(),
+                &mut generate,
+            );
         });
     if generate {
         pin_value = random_device_pin();
@@ -391,8 +384,7 @@ fn submit_change_pin(
                         }
                         server.presence.disconnect(&client_id);
                     }
-                    let (revoked, disconnected) =
-                        logout_access_scope(app, expected_platform);
+                    let (revoked, disconnected) = logout_access_scope(app, expected_platform);
                     app.access.revealed_pin = Some(RevealedPin {
                         label: label.to_owned(),
                         pin: pin_value.trim().to_owned(),

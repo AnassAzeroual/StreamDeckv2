@@ -563,10 +563,14 @@ fn resolve_active(
     selected: Option<ServerId>,
 ) -> Option<ProfileId> {
     let exists = |id: ProfileId| profiles.iter().any(|profile| profile.id == id);
-    if let Some(id) = preferences.active_profile_for(selected) && exists(id) {
+    if let Some(id) = preferences.active_profile_for(selected)
+        && exists(id)
+    {
         return Some(id);
     }
-    if let Some(id) = preferences.active_profile_for(None) && exists(id) {
+    if let Some(id) = preferences.active_profile_for(None)
+        && exists(id)
+    {
         return Some(id);
     }
     profiles.first().map(|profile| profile.id)

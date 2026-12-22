@@ -3,18 +3,15 @@
 use std::time::Duration;
 
 use egui::{Align, Layout, RichText, Stroke};
-use streamdeck_server::{
-    data::PairedClient,
-    presence::ConnectedClient,
-};
+use streamdeck_server::{data::PairedClient, presence::ConnectedClient};
 
 use crate::{
     app::ServerApp,
     state::ConfirmAction,
     theme,
     widgets::{
-        card, fmt_duration, fmt_timestamp, now_ms, page_title, pill, platform_label,
-        platform_pill, short_id,
+        card, fmt_duration, fmt_timestamp, now_ms, page_title, pill, platform_label, platform_pill,
+        short_id,
     },
 };
 
@@ -57,10 +54,8 @@ impl ServerApp {
             let connected = clients
                 .iter()
                 .find(|client| client.client_id == record.client_id);
-            let label = connected.map_or_else(
-                || record.name.to_string(),
-                |client| client.name.clone(),
-            );
+            let label =
+                connected.map_or_else(|| record.name.to_string(), |client| client.name.clone());
             if let Some(action) = paired_client_card(ui, record, connected.is_some(), &label) {
                 self.access.confirm = Some(action);
             }
@@ -162,11 +157,7 @@ fn paired_client_card(
     card(ui, |ui| {
         ui.horizontal(|ui| {
             ui.vertical(|ui| {
-                ui.label(
-                    RichText::new(label)
-                        .strong()
-                        .color(theme::TEXT),
-                );
+                ui.label(RichText::new(label).strong().color(theme::TEXT));
                 ui.label(
                     RichText::new(format!(
                         "{}  ·  paired {}  ·  {}",

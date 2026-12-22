@@ -32,9 +32,7 @@ impl fmt::Display for PowerShellError {
                 "PowerShell failed: {}",
                 stderr.lines().next().unwrap_or("unknown error")
             ),
-            Self::Unsupported => {
-                f.write_str("PowerShell automation is supported on Windows only")
-            }
+            Self::Unsupported => f.write_str("PowerShell automation is supported on Windows only"),
         }
     }
 }
@@ -62,10 +60,7 @@ pub fn ps_quote(value: &str) -> String {
 /// Returns [`PowerShellError`] when the process cannot start, exits non-zero,
 /// or PowerShell is unavailable on this platform.
 #[cfg(windows)]
-pub fn run_powershell(
-    script: &str,
-    envs: &[(&str, String)],
-) -> Result<String, PowerShellError> {
+pub fn run_powershell(script: &str, envs: &[(&str, String)]) -> Result<String, PowerShellError> {
     use std::os::windows::process::CommandExt as _;
     use std::process::{Command, Stdio};
 
@@ -102,10 +97,7 @@ pub fn run_powershell(
 ///
 /// Always returns [`PowerShellError::Unsupported`].
 #[cfg(not(windows))]
-pub fn run_powershell(
-    _script: &str,
-    _envs: &[(&str, String)],
-) -> Result<String, PowerShellError> {
+pub fn run_powershell(_script: &str, _envs: &[(&str, String)]) -> Result<String, PowerShellError> {
     Err(PowerShellError::Unsupported)
 }
 
@@ -118,10 +110,7 @@ pub fn run_powershell(
 /// Returns [`PowerShellError`] when the process cannot start or PowerShell is
 /// unavailable on this platform.
 #[cfg(windows)]
-pub fn spawn_powershell(
-    script: &str,
-    envs: &[(&str, String)],
-) -> Result<(), PowerShellError> {
+pub fn spawn_powershell(script: &str, envs: &[(&str, String)]) -> Result<(), PowerShellError> {
     use std::os::windows::process::CommandExt as _;
     use std::process::Command;
 
@@ -149,10 +138,7 @@ pub fn spawn_powershell(
 ///
 /// Always returns [`PowerShellError::Unsupported`].
 #[cfg(not(windows))]
-pub fn spawn_powershell(
-    _script: &str,
-    _envs: &[(&str, String)],
-) -> Result<(), PowerShellError> {
+pub fn spawn_powershell(_script: &str, _envs: &[(&str, String)]) -> Result<(), PowerShellError> {
     Err(PowerShellError::Unsupported)
 }
 

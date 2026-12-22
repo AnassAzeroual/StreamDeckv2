@@ -80,8 +80,14 @@ fn logs_filter_bar(ui: &mut egui::Ui, logs: &mut LogsState) {
             &mut logs.show_error,
             RichText::new("ERROR").color(theme::RED),
         );
-        ui.toggle_value(&mut logs.show_warn, RichText::new("WARN").color(theme::AMBER));
-        ui.toggle_value(&mut logs.show_info, RichText::new("INFO").color(theme::CYAN));
+        ui.toggle_value(
+            &mut logs.show_warn,
+            RichText::new("WARN").color(theme::AMBER),
+        );
+        ui.toggle_value(
+            &mut logs.show_info,
+            RichText::new("INFO").color(theme::CYAN),
+        );
         ui.toggle_value(
             &mut logs.show_debug,
             RichText::new("DEBUG").color(theme::MUTED),

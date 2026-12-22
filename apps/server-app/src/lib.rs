@@ -21,7 +21,10 @@ mod tray;
 mod update;
 mod widgets;
 
-use std::{path::PathBuf, sync::Arc};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 use clap::Parser;
 use streamdeck_server::{data::resolve_data_dir, logging::LogHub, runtime::DEFAULT_CONFIG_PATH};
@@ -93,6 +96,36 @@ fn default_config_path() -> PathBuf {
     cwd
 }
 
+/// A downloaded release asset (`StreamDeck-Server-App-<version>-windows-x64.exe`)
+/// double-clicked from Downloads/Desktop should install itself, not run as an
+/// unconfigured portable app that fails looking for `config/server.toml`.
+///
+/// Never triggers for the installed executable (whose name is
+/// `streamdeck-server.exe`), dev builds (`streamdeck-server-app.exe`),
+/// screenshot tests, explicit CLI flags, or a portable setup with a config file
+/// next to it.
+#[cfg(windows)]
+fn should_auto_install(args: &Args, config_path: &Path) -> bool {
+    if args.install
+        || args.uninstall
+        || args.minimized
+        || args.config.is_some()
+        || args.data_dir.is_some()
+        || args.capture_ui.is_some()
+        || config_path.is_file()
+    {
+        return false;
+    }
+    let Ok(exe) = std::env::current_exe() else {
+        return false;
+    };
+    let Some(name) = exe.file_name().and_then(|name| name.to_str()) else {
+        return false;
+    };
+    let lower = name.to_ascii_lowercase();
+    lower.starts_with("streamdeck-server-app-") && lower.ends_with(".exe")
+}
+
 /// Run the native server app (CLI entry point).
 ///
 /// # Errors
@@ -128,6 +161,25 @@ pub fn launch() -> eframe::Result {
                 std::process::exit(i32::from(error.exit_code()));
             }
         };
+    }
+    #[cfg(windows)]
+    if should_auto_install(&args, &config_path) {
+        match streamdeck_server::install::install_from_app(
+            &config_path,
+            args.data_dir.as_deref(),
+            true,
+        ) {
+            Ok(()) => return Ok(()),
+            Err(error) => {
+                let report = format!("{}", error.report());
+                eprintln!("error: {report}");
+                let _ = std::fs::write(
+                    std::env::temp_dir().join("StreamDeck-Server-Install-error.log"),
+                    &report,
+                );
+                std::process::exit(i32::from(error.exit_code()));
+            }
+        }
     }
     let settings = settings::load(&data_dir);
     let start_hidden = args.minimized || settings.start_minimized;

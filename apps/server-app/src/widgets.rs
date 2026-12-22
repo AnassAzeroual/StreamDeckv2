@@ -6,9 +6,7 @@ use std::time::Duration;
 use chrono::TimeZone as _;
 use egui::{Color32, CornerRadius, RichText, Stroke};
 use streamdeck_protocol::ClientId;
-use streamdeck_server::{
-    access::ExpectedPlatform, logging::UiLogEntry,
-};
+use streamdeck_server::{access::ExpectedPlatform, logging::UiLogEntry};
 
 use crate::theme;
 
@@ -198,7 +196,9 @@ pub(crate) fn platform_label(platform: &str) -> &'static str {
     }
 }
 
-pub(crate) fn client_platform_from_label(label: &str) -> Option<streamdeck_protocol::ClientPlatform> {
+pub(crate) fn client_platform_from_label(
+    label: &str,
+) -> Option<streamdeck_protocol::ClientPlatform> {
     match label.to_ascii_lowercase().as_str() {
         "android" => Some(streamdeck_protocol::ClientPlatform::Android),
         "ios" => Some(streamdeck_protocol::ClientPlatform::Ios),

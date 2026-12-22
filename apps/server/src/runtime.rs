@@ -414,16 +414,17 @@ pub fn import_profiles_cli(
     let bundle = ProfileBundle::from_json(&text).map_err(AppError::config)?;
     let out_path = data_dir.join(SHARED_PROFILES_FILE);
     let store = SharedProfiles::load(out_path.clone()).map_err(AppError::runtime)?;
-    let change = store
-        .import(&bundle, ProfileImportMode::Replace)
-        .map_err(|error| match error {
-            crate::profiles::ProfileOpError::Invalid(message) => {
-                AppError::config(anyhow::anyhow!(message))
-            }
-            crate::profiles::ProfileOpError::Persist(error) => {
-                AppError::runtime(anyhow::anyhow!(error))
-            }
-        })?;
+    let change =
+        store
+            .import(&bundle, ProfileImportMode::Replace)
+            .map_err(|error| match error {
+                crate::profiles::ProfileOpError::Invalid(message) => {
+                    AppError::config(anyhow::anyhow!(message))
+                }
+                crate::profiles::ProfileOpError::Persist(error) => {
+                    AppError::runtime(anyhow::anyhow!(error))
+                }
+            })?;
     println!(
         "Imported {} shared profile(s) into {} (revision {}; added {}, replaced {}).",
         change.state.profiles.len(),
@@ -1090,8 +1091,14 @@ pub async fn serve_with_options(
     if !gui {
         let profiles = stores.shared_profiles.state();
         let banner = StartupBanner {
-            loaded: &loaded, data_dir: &data_dir, server_id, fingerprint, local_addr,
-            advertiser: advertiser.as_deref(), input_health: &input_health, profiles: &profiles,
+            loaded: &loaded,
+            data_dir: &data_dir,
+            server_id,
+            fingerprint,
+            local_addr,
+            advertiser: advertiser.as_deref(),
+            input_health: &input_health,
+            profiles: &profiles,
         };
         announce_startup(banner, &stores.pairing).await;
     }
@@ -1107,12 +1114,8 @@ pub async fn serve_with_options(
     let security = &loaded.config.security;
     let pin_ttl = Duration::from_secs(security.pairing_pin_ttl_secs);
     let approval_timeout = Duration::from_secs(security.pairing_approval_timeout_secs);
-    let maintenance = spawn_pin_maintenance(
-        &shutdown,
-        &pairing,
-        gui,
-        security.pairing_pin.is_some(),
-    );
+    let maintenance =
+        spawn_pin_maintenance(&shutdown, &pairing, gui, security.pairing_pin.is_some());
 
     let identity = Arc::new(ServerIdentity::new(
         server_info,

@@ -12,9 +12,7 @@ use crate::{
     runtime::{PinSnapshot, UiServer},
     state::{AddForm, ConfirmAction, Modal, PinForm, RevealedPin},
     theme,
-    widgets::{
-        card, fmt_timestamp, page_title, pill, policy_row, short_id,
-    },
+    widgets::{card, fmt_timestamp, page_title, pill, policy_row, short_id},
 };
 
 impl ServerApp {
@@ -188,11 +186,7 @@ struct ScopeSummary {
 }
 
 impl ScopeSummary {
-    fn from_entries(
-        entries: &[DeviceAccessEntry],
-        phone_pinned: bool,
-        pc_pinned: bool,
-    ) -> Self {
+    fn from_entries(entries: &[DeviceAccessEntry], phone_pinned: bool, pc_pinned: bool) -> Self {
         let phone_slots = entries
             .iter()
             .filter(|entry| {
@@ -253,7 +247,13 @@ fn revealed_pin_card(ui: &mut egui::Ui, revealed: &RevealedPin) -> bool {
                         .size(15.0)
                         .color(theme::AMBER),
                 );
-                ui.label(RichText::new("This PIN is shown once. Store it now; only a hash is saved on the PC.").size(12.0).color(theme::MUTED));
+                ui.label(
+                    RichText::new(
+                        "This PIN is shown once. Store it now; only a hash is saved on the PC.",
+                    )
+                    .size(12.0)
+                    .color(theme::MUTED),
+                );
                 ui.label(
                     RichText::new(&revealed.pin)
                         .monospace()
@@ -340,9 +340,7 @@ fn access_policy_card(
             Some(PairingApproval::Console) => "Ask on PC",
             None => "Unknown",
         };
-        ui.label(
-            RichText::new(format!("Legacy approval: {approval_label}")).color(theme::MUTED),
-        );
+        ui.label(RichText::new(format!("Legacy approval: {approval_label}")).color(theme::MUTED));
         if let Some(legacy_pin) = &pin.pin {
             ui.add_space(4.0);
             ui.horizontal(|ui| {

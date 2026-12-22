@@ -1109,7 +1109,9 @@ impl SessionRun {
         let route = self.resolve_route(attempt).await?;
         let conn = self.connect_peer(&route, attempt).await?;
         let (mut send, mut recv) = self.open_control(&conn, &route, attempt).await?;
-        let session = self.authenticate(&mut send, &mut recv, cmd_rx, &route).await?;
+        let session = self
+            .authenticate(&mut send, &mut recv, cmd_rx, &route)
+            .await?;
 
         if let Err(error) = validate_catalog(&session.catalog) {
             set_connection(
@@ -1242,11 +1244,7 @@ impl SessionRun {
     }
 
     /// Try every resolved address; on failure show reconnecting and back off.
-    async fn connect_peer(
-        &self,
-        route: &ServerRoute,
-        attempt: &mut u32,
-    ) -> StepResult<Connection> {
+    async fn connect_peer(&self, route: &ServerRoute, attempt: &mut u32) -> StepResult<Connection> {
         let server_name = route.txt.name.to_string();
         set_connection(
             &self.ctx,
@@ -1351,11 +1349,7 @@ impl SessionRun {
     }
 
     /// Send `Hello`; a rejected stored token is cleared and retried once.
-    async fn perform_hello(
-        &self,
-        send: &mut SendStream,
-        recv: &mut RecvStream,
-    ) -> HelloOutcome {
+    async fn perform_hello(&self, send: &mut SendStream, recv: &mut RecvStream) -> HelloOutcome {
         loop {
             let token = self
                 .ctx
@@ -1490,10 +1484,7 @@ impl SessionRun {
             ServerReply::PairAccepted {
                 client_id: _,
                 token,
-            } => {
-                self.finish_pairing(send, recv, route, server, token)
-                    .await
-            }
+            } => self.finish_pairing(send, recv, route, server, token).await,
             ServerReply::Error { error } => {
                 let message = format!("{}: {}", error.code, error.message);
                 self.fail_pairing(message.clone());
@@ -1594,7 +1585,10 @@ impl SessionRun {
         shared.view.attempt = 0;
         shared.view.reconnect_in_ms = None;
         shared.view.applications.clone_from(&session.applications);
-        shared.view.system_actions.clone_from(&session.system_actions);
+        shared
+            .view
+            .system_actions
+            .clone_from(&session.system_actions);
         shared.view.user_accounts.clone_from(&session.user_accounts);
         shared.view.projection.reset();
         shared.view.projection.set_catalog(session.catalog.clone());
@@ -1619,10 +1613,8 @@ impl SessionRun {
                 return Err(SessionStep::Reconnect(delay));
             }
             Err(_) => {
-                let delay = self.retry_delay(
-                    attempt,
-                    "Timed out waiting for the state stream; retrying…",
-                )?;
+                let delay =
+                    self.retry_delay(attempt, "Timed out waiting for the state stream; retrying…")?;
                 return Err(SessionStep::Reconnect(delay));
             }
         };
@@ -1635,12 +1627,14 @@ impl SessionRun {
         {
             Ok(Ok(Some(event))) => event,
             Ok(Ok(None)) => {
-                let delay = self.retry_delay(attempt, "The PC closed the state stream; retrying…")?;
+                let delay =
+                    self.retry_delay(attempt, "The PC closed the state stream; retrying…")?;
                 return Err(SessionStep::Reconnect(delay));
             }
             Ok(Err(error)) => {
                 warn!(server_id = %self.server_id, %error, "failed to read initial snapshot");
-                let delay = self.retry_delay(attempt, "Could not read the deck snapshot; retrying…")?;
+                let delay =
+                    self.retry_delay(attempt, "Could not read the deck snapshot; retrying…")?;
                 return Err(SessionStep::Reconnect(delay));
             }
             Err(_) => {
@@ -1667,10 +1661,7 @@ impl SessionRun {
         if shared.generation != self.generation {
             return false;
         }
-        shared
-            .view
-            .projection
-            .apply_snapshot_at(snapshot, now_ms());
+        shared.view.projection.apply_snapshot_at(snapshot, now_ms());
         shared.view.message = Some("Syncing shared profiles…".to_owned());
         true
     }
@@ -1733,7 +1724,8 @@ impl SessionRun {
             Ok(reply) => reply,
             Err(failure) => {
                 warn!(server_id = %self.server_id, %failure, "shared profile bootstrap failed");
-                let delay = self.retry_delay(attempt, "Could not sync shared profiles; retrying…")?;
+                let delay =
+                    self.retry_delay(attempt, "Could not sync shared profiles; retrying…")?;
                 return Err(SessionStep::Reconnect(delay));
             }
         };
@@ -1899,10 +1891,7 @@ impl SessionRun {
             SessionCommand::Execute {
                 request_id,
                 action_id,
-            } => {
-                self.handle_execute(request_id, action_id, send, recv)
-                    .await
-            }
+            } => self.handle_execute(request_id, action_id, send, recv).await,
             SessionCommand::Profile { request, reply } => {
                 self.handle_profile(request, reply, send, recv).await
             }
@@ -2100,9 +2089,7 @@ impl SessionRun {
         };
         match rpc_frame(send, recv, &frame, RPC_TIMEOUT).await {
             Ok(reply_frame) => match reply_frame.reply {
-                ServerReply::Pong {
-                    nonce: echoed, ..
-                } if echoed == nonce => {
+                ServerReply::Pong { nonce: echoed, .. } if echoed == nonce => {
                     let rtt = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
                     {
                         let mut shared = lock_shared(&self.ctx.shared);
@@ -2115,9 +2102,8 @@ impl SessionRun {
                     let _ = reply.send(Ok(rtt));
                 }
                 _ => {
-                    let _ = reply.send(Err(CoreError::Internal(
-                        "unexpected Pong reply".to_owned(),
-                    )));
+                    let _ =
+                        reply.send(Err(CoreError::Internal("unexpected Pong reply".to_owned())));
                 }
             },
             Err(failure) => {
@@ -2140,10 +2126,7 @@ impl SessionRun {
                 if shared.generation != self.generation {
                     return LoopControl::Stopped;
                 }
-                shared
-                    .view
-                    .projection
-                    .apply_server_event(other, now_ms())
+                shared.view.projection.apply_server_event(other, now_ms())
             }
         };
         match effect {
@@ -2391,11 +2374,7 @@ mod tests {
             stale.retry_delay(&mut attempt, "retrying"),
             Err(SessionStep::Stopped)
         ));
-        assert!(!stale.show_reconnect_attempt(
-            2,
-            Duration::from_millis(250),
-            "waiting".to_owned()
-        ));
+        assert!(!stale.show_reconnect_attempt(2, Duration::from_millis(250), "waiting".to_owned()));
         let view = lock_shared(&run.ctx.shared).view.clone();
         assert_eq!(view.phase, ConnectionPhase::Disconnected);
         assert_eq!(view.attempt, 0);

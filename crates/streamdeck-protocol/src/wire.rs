@@ -764,7 +764,12 @@ pub fn validate_catalog(catalog: &ActionCatalog) -> Result<(), RpcError> {
 
 #[cfg(test)]
 mod tests {
-    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::too_many_lines)]
+    #![allow(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::too_many_lines
+    )]
 
     use super::*;
     use crate::{

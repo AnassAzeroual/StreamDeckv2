@@ -152,6 +152,9 @@ mod tests {
         assert!(streamdeck_update::at_least("0.4.0", MIN_CLIENT_VERSION));
         assert!(streamdeck_update::at_least("1.0.0", MIN_CLIENT_VERSION));
         assert!(!streamdeck_update::at_least("0.2.9", MIN_CLIENT_VERSION));
-        assert!(!streamdeck_update::at_least("not-a-version", MIN_CLIENT_VERSION));
+        assert!(!streamdeck_update::at_least(
+            "not-a-version",
+            MIN_CLIENT_VERSION
+        ));
     }
 }

@@ -25,7 +25,7 @@ Prebuilt downloads are attached to the latest GitHub Release:
 
 | Platform | Asset | Notes |
 |---|---|---|
-| **Windows x64** | `StreamDeck-<version>-windows-x64-client.exe`, `StreamDeck-Server-<version>-windows-x64.exe` and `StreamDeck-Server-App-<version>-windows-x64.exe` | Unsigned builds: SmartScreen may ask for **More info → Run anyway**. For v0.4 and later put both server executables next to `Install-StreamDeck-Server.cmd`, then double-click it (or run the headless exe with `--install`): it installs the GUI to `%LOCALAPPDATA%\StreamDeck`, adds Start Menu/Desktop/Startup shortcuts, and starts minimized. Then launch the client. See [Windows server install & auto-start](#windows-server-install--auto-start). |
+| **Windows x64** | `StreamDeck-<version>-windows-x64-client.exe` and `StreamDeck-Server-App-<version>-windows-x64.exe` | Unsigned builds: SmartScreen may ask for **More info → Run anyway**. For the server, **double-click `StreamDeck-Server-App-…exe`** (v0.4.7+): it installs itself to `%LOCALAPPDATA%\StreamDeck`, creates a default config/data if needed, adds Start Menu/Desktop/Startup shortcuts and starts. No CMD/PowerShell command is needed. The separate `StreamDeck-Server-…exe` / helper are optional advanced/CLI tools. Then launch the client. |
 | **Windows installer helper** | `Install-StreamDeck-Server.cmd` | Double-click helper that finds the server exe next to it, runs `--install`, and starts the server. |
 | **Windows client helper** | `Install-StreamDeck-Client.cmd` + `install-windows-client.ps1` | Put both next to `StreamDeck-<version>-windows-x64-client.exe` and double-click the `.cmd`: installs the UI to `%LOCALAPPDATA%\StreamDeck\Client`, creates **StreamDeck** Desktop + Start Menu shortcuts, and starts it. Re-run to update. |
 | **Windows client installer** | `StreamDeck_<version>_x64-setup.exe` | NSIS installer for the desktop UI (shortcuts + uninstaller); alternative to the helper. The server is installed separately. |
@@ -36,6 +36,16 @@ Prebuilt downloads are attached to the latest GitHub Release:
 Each release also includes `SHA256SUMS.txt` and a macOS `.dmg.sha256`. Server,
 Windows client, Android APK and macOS DMG speak **protocol v6**; download matching
 versions together. The repository and releases are public.
+
+## What's new in v0.4.7
+
+- **Server one-click install:** double-clicking the downloaded
+  `StreamDeck-Server-App-<version>-windows-x64.exe` from Downloads/Desktop now
+  runs the self-installer automatically — no `--install` command needed. It
+  copies itself to `%LOCALAPPDATA%\StreamDeck`, keeps existing config/data,
+  creates shortcuts/Startup and starts the installed app visibly. A separate
+  `StreamDeck-Server-<version>-windows-x64.exe` is optional (headless CLI).
+  See [docs/release-v0.4.7.md](docs/release-v0.4.7.md).
 
 ## What's new in v0.4.6
 
@@ -134,7 +144,7 @@ versions together. The repository and releases are public.
 Build/run: `cargo build --release -p streamdeck-server-app -p streamdeck-server`
 then `target\release\streamdeck-server-app.exe --config <server.toml> --data-dir <data-dir>`.
 Full usage and PIN semantics: [docs/server-app.md](docs/server-app.md).
-Release notes and checksums: [docs/release-v0.4.6.md](docs/release-v0.4.6.md).
+Release notes and checksums: [docs/release-v0.4.7.md](docs/release-v0.4.7.md).
 
 ## What's new in v0.3.0
 

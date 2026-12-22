@@ -1276,9 +1276,7 @@ async fn dispatch_request(
             nonce,
             server_time_ms: TimestampMs::now(),
         },
-        ClientRequest::RenameServer { name } => {
-            rename_server_reply(ctx, client_id, name).await
-        }
+        ClientRequest::RenameServer { name } => rename_server_reply(ctx, client_id, name).await,
     }
 }
 
@@ -1471,10 +1469,8 @@ mod tests {
     use crate::access::{DeviceApproval, ExpectedPlatform};
 
     fn temp_dir(tag: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "streamdeck-session-{tag}-{}",
-            uuid::Uuid::new_v4()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("streamdeck-session-{tag}-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).expect("temp dir");
         dir
     }
@@ -1539,8 +1535,7 @@ mod tests {
                 "custom unavailable guidance",
             ),
         ];
-        for (outcome, expected_bump, expected_code, expected_retryable, expected_message) in cases
-        {
+        for (outcome, expected_bump, expected_code, expected_retryable, expected_message) in cases {
             let (manager, pin) = fresh_legacy().await;
             manager
                 .begin_pairing(&pin, Instant::now())

@@ -46,7 +46,10 @@ fn window_tray_card(ui: &mut egui::Ui, settings: &mut settings::GuiSettings) -> 
             )
             .changed();
         changed |= ui
-            .checkbox(&mut settings.minimize_to_tray, "Minimizing sends it to the tray")
+            .checkbox(
+                &mut settings.minimize_to_tray,
+                "Minimizing sends it to the tray",
+            )
             .changed();
         changed |= ui
             .checkbox(&mut settings.start_minimized, "Start minimized to the tray")
