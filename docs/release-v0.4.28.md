@@ -58,6 +58,8 @@ three registrars above (verified).
   `1:4:void <init>():0:0 -> <init>`.
 - v0.4.28 installed on the phone (`versionName=0.4.28`); the layout fixes from
   v0.4.27 remain present.
+- **Live retest:** on v0.4.28 the phone's QR pairing screen now opens the
+  camera and stays open — no crash (confirmed on the phone after install).
 - No Angular source changes versus v0.4.27 (the format workaround and its test
   were reverted); Android release build + Windows client/server + NSIS APK
   built.
@@ -71,4 +73,3 @@ eab9e0b0dc1fd3ef44dd9899229b6b1f32740734e9ded1555b4f0d18aeed40ec  StreamDeck-0.4
 914a1de539623d0810ae63289e852a285367121703050d75146c321653409b6d  StreamDeck-Server-0.4.28-windows-x64.exe
 e07129d0fc0ede7e06f7ffe35cb328d1401c53c980b4d4c621bb2d56ced3192a  StreamDeck-Server-App-0.4.28-windows-x64.exe
 ```
-
