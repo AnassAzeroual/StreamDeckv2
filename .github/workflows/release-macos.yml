@@ -27,8 +27,37 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  preflight:
+    name: Check existing macOS release assets
+    runs-on: ubuntu-latest
+    outputs:
+      client_exists: ${{ steps.assets.outputs.client_exists }}
+      server_exists: ${{ steps.assets.outputs.server_exists }}
+    steps:
+      - name: Check release assets
+        id: assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          VERSION="${TAG#v}"
+          names=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
+          if printf '%s\n' "$names" | grep -Fxq "StreamDeck-${VERSION}-macos-universal.dmg"; then
+            echo "client_exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "client_exists=false" >> "$GITHUB_OUTPUT"
+          fi
+          if printf '%s\n' "$names" | grep -Fxq "StreamDeck-Server-App-${VERSION}-macos-universal.dmg"; then
+            echo "server_exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "server_exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
   client:
     name: macOS universal client
+    needs: preflight
+    if: needs.preflight.outputs.client_exists != 'true'
     # The arm64 macos-latest/macos-15 pools left this job queued; the Intel
     # macOS 15 image is a separately provisioned pool and can cross-build the
     # arm64 slice for the universal binary as well.
@@ -128,6 +157,8 @@ jobs:
 
   server:
     name: macOS universal server
+    needs: preflight
+    if: needs.preflight.outputs.server_exists != 'true'
     runs-on: macos-15-intel
     timeout-minutes: 90
     steps:

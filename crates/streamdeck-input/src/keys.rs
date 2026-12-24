@@ -291,6 +291,11 @@ impl NamedKey {
             Self::MediaNext => Key::MediaNextTrack,
             Self::MediaPrev => Key::MediaPrevTrack,
             Self::MediaPlayPause => Key::MediaPlayPause,
+            // Enigo's macOS backend has no MediaStop key (NX_KEYTYPE has no
+            // stop code); Play/Pause is the closest available media control.
+            #[cfg(target_os = "macos")]
+            Self::MediaStop => Key::MediaPlayPause,
+            #[cfg(not(target_os = "macos"))]
             Self::MediaStop => Key::MediaStop,
             Self::Numpad0 => Key::Numpad0,
             Self::Numpad1 => Key::Numpad1,
@@ -936,7 +941,10 @@ mod tests {
         assert_eq!(NamedKey::MediaNext.enigo_key(), Key::MediaNextTrack);
         assert_eq!(NamedKey::MediaPrev.enigo_key(), Key::MediaPrevTrack);
         assert_eq!(NamedKey::MediaPlayPause.enigo_key(), Key::MediaPlayPause);
+        #[cfg(not(target_os = "macos"))]
         assert_eq!(NamedKey::MediaStop.enigo_key(), Key::MediaStop);
+        #[cfg(target_os = "macos")]
+        assert_eq!(NamedKey::MediaStop.enigo_key(), Key::MediaPlayPause);
         assert_eq!(NamedKey::NumpadAdd.enigo_key(), Key::Add);
         assert_eq!(NamedKey::NumpadSubtract.enigo_key(), Key::Subtract);
         assert_eq!(NamedKey::NumpadMultiply.enigo_key(), Key::Multiply);
