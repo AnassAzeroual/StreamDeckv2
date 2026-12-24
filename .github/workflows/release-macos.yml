@@ -85,6 +85,7 @@ jobs:
         with:
           workspaces: ". -> target"
           key: macos-universal-client
+          cache-on-failure: true
 
       - name: Install frontend dependencies
         working-directory: apps/client
@@ -94,7 +95,9 @@ jobs:
         working-directory: apps/client
         env:
           CI: "true"
-        run: npm run tauri build -- --target universal-apple-darwin --bundles dmg
+        # Produce both bundles: Tauri keeps bundle/macos/StreamDeck.app when
+        # the app bundle is requested explicitly (a DMG-only build cleans it).
+        run: npm run tauri build -- --target universal-apple-darwin --bundles app,dmg
 
       - name: Verify universal client DMG and binary
         run: |
@@ -105,14 +108,10 @@ jobs:
             find target -name '*.dmg' -o -name '*.app' | head -n 20
             exit 1
           fi
-          MOUNT="$RUNNER_TEMP/streamdeck-client-mount"
-          mkdir -p "$MOUNT"
-          hdiutil attach -nobrowse -readonly -mountpoint "$MOUNT" "$DMG" >/dev/null
-          trap 'hdiutil detach "$MOUNT" >/dev/null 2>&1 || true' EXIT
-          CLIENT_APP=$(find "$MOUNT" -maxdepth 2 -name 'StreamDeck.app' -type d | head -n 1)
-          if [ -z "$CLIENT_APP" ]; then
-            echo "No StreamDeck.app inside $DMG"
-            find "$MOUNT" -maxdepth 3 | head -n 30
+          CLIENT_APP="target/universal-apple-darwin/release/bundle/macos/StreamDeck.app"
+          if [ ! -d "$CLIENT_APP" ]; then
+            echo "No StreamDeck.app produced alongside $DMG"
+            find target/universal-apple-darwin/release/bundle -maxdepth 3 | head -n 30
             exit 1
           fi
           CLIENT_BIN="$CLIENT_APP/Contents/MacOS/StreamDeck"
@@ -120,8 +119,6 @@ jobs:
           echo "Client architectures: $(lipo -archs "$CLIENT_BIN")"
           lipo -archs "$CLIENT_BIN" | grep -q 'arm64'
           lipo -archs "$CLIENT_BIN" | grep -q 'x86_64'
-          hdiutil detach "$MOUNT" >/dev/null
-          trap - EXIT
 
       - name: Collect client DMG and checksum
         env:
@@ -176,6 +173,7 @@ jobs:
         with:
           workspaces: ". -> target"
           key: macos-universal-server
+          cache-on-failure: true
 
       - name: Build universal server app and CLI
         env:
