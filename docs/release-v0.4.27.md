@@ -1,5 +1,10 @@
 # StreamDeck v0.4.27
 
+> **QR correction:** the scanner-format workaround in this release did **not**
+> fix the QR crash. The actual cause was R8 removing ML Kit's component
+> registrar constructors; see [release-v0.4.28.md](release-v0.4.28.md). The
+> mobile layout/import-prompt fixes in this release remain valid.
+
 Mobile fixes: QR-code pairing scanner crash, oversized clean-Home keys in
 portrait, and the one-time import offer text being squeezed into one-word
 lines.

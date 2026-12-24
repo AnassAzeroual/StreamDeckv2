@@ -36,16 +36,23 @@ Each release also includes `SHA256SUMS.txt` and a macOS `.dmg.sha256`. Server,
 Windows client, Android APK and macOS DMG speak **protocol v6**; download matching
 versions together. The repository and releases are public.
 
+## What's new in v0.4.28
+
+- **Actually fix the Android QR scan crash:** R8 was dropping the no-argument
+  constructors of ML Kit's manifest-discovered component registrars, leaving
+  `SharedPrefManager` absent. `InputImage.fromMediaImage()` then threw a
+  `NullPointerException` on the first camera frame. A ProGuard keep rule now
+  retains every `ComponentRegistrar` constructor. See
+  [docs/release-v0.4.28.md](docs/release-v0.4.28.md).
+
 ## What's new in v0.4.27
 
-- **Fix Android QR scan crash:** the barcode-scanner plugin 2.5.3 turns an
-  explicit QR-only format list into an invalid zero format, crashing ML Kit.
-  The scan call now omits the format list and validates the decoded pairing
-  payload itself. See [docs/release-v0.4.27.md](docs/release-v0.4.27.md).
 - **Mobile layout:** portrait no longer stretches a 5 × 3 clean Home into huge
   tall keys; the grid preserves its aspect ratio and centres. The import
   offer text now wraps properly with buttons below on phones. Header spacing
   accounts for the fullscreen and update buttons.
+- The QR scanner workaround previously listed here did not fix the crash; it
+  is superseded by the v0.4.28 R8 keep-rule fix.
 
 ## What's new in v0.4.26
 
