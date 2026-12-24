@@ -36,6 +36,15 @@ Each release also includes `SHA256SUMS.txt` and a macOS `.dmg.sha256`. Server,
 Windows client, Android APK and macOS DMG speak **protocol v6**; download matching
 versions together. The repository and releases are public.
 
+## What's new in v0.4.26
+
+- **Fix first-time server installs for a fresh Windows profile:** the installer
+  validated the generated config before creating its `scripts` directory,
+  failing before shortcuts or launch. The install layout now exists before
+  validation, and configured scripts copy into the pre-created empty root.
+  This is the fix for the KOCO-session installation failure. See
+  [docs/release-v0.4.26.md](docs/release-v0.4.26.md).
+
 ## What's new in v0.4.25
 
 - **Full-screen deck mode:** a new window button in the deck header enters
@@ -301,7 +310,7 @@ versions together. The repository and releases are public.
 Build/run: `cargo build --release -p streamdeck-server-app -p streamdeck-server`
 then `target\release\streamdeck-server-app.exe --config <server.toml> --data-dir <data-dir>`.
 Full usage and PIN semantics: [docs/server-app.md](docs/server-app.md).
-Release notes and checksums: [docs/release-v0.4.25.md](docs/release-v0.4.25.md).
+Release notes and checksums: [docs/release-v0.4.26.md](docs/release-v0.4.26.md).
 
 ## What's new in v0.3.0
 

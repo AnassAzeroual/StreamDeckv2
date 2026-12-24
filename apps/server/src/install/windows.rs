@@ -189,15 +189,10 @@ pub(super) fn install_impl(
     let installed_self =
         same_path(&current_exe, &paths.app_exe) || same_path(&current_exe, &paths.cli_exe);
 
-    fs::create_dir_all(&paths.base)
-        .map_err(|error| format!("could not create {}: {error}", paths.base.display()))?;
-    fs::create_dir_all(&paths.app_dir)
-        .map_err(|error| format!("could not create {}: {error}", paths.app_dir.display()))?;
+    create_install_dirs(&paths)?;
 
     let config_prep = prepare_config(&paths, config, installed_self)?;
     copy_configured_scripts(&paths, &config_prep)?;
-    fs::create_dir_all(&paths.scripts_dir)
-        .map_err(|error| format!("could not create {}: {error}", paths.scripts_dir.display()))?;
 
     prepare_data(&paths, data_dir, installed_self)?;
     if !installed_self {
@@ -214,6 +209,24 @@ pub(super) fn install_impl(
     create_shortcuts(&paths)?;
     print_install_summary(&paths);
     start_installed(&paths, start, installed_self);
+    Ok(())
+}
+
+/// Create the install layout before validating/generating the config.
+///
+/// The embedded default config points at `../scripts`. Config validation
+/// canonicalizes that directory, so it must already exist on a fresh per-user
+/// install (an existing install happened to have it from an earlier version).
+fn create_install_dirs(paths: &InstallPaths) -> Result<(), String> {
+    for (label, directory) in [
+        ("install base", &paths.base),
+        ("app directory", &paths.app_dir),
+        ("scripts directory", &paths.scripts_dir),
+    ] {
+        fs::create_dir_all(directory).map_err(|error| {
+            format!("could not create {label} {}: {error}", directory.display())
+        })?;
+    }
     Ok(())
 }
 
@@ -295,7 +308,7 @@ fn copy_configured_scripts(paths: &InstallPaths, prep: &ConfigPrep) -> Result<()
     if dest_root.starts_with(normalize(&paths.base))
         && src_root.is_dir()
         && !same_path(&src_root, &dest_root)
-        && !dest_root.exists()
+        && (!dest_root.exists() || !dir_has_files(&dest_root))
     {
         copy_dir(&src_root, &dest_root)?;
         outln!(
@@ -640,6 +653,64 @@ mod tests {
         assert!(error.contains("data"));
         assert!(error.contains(&data_path.display().to_string()));
         fs::remove_dir_all(&base).ok();
+    }
+
+    fn fresh_paths(name: &str) -> InstallPaths {
+        let base = temp_base(name);
+        let app_dir = base.join("Server");
+        let app_exe = app_dir.join("streamdeck-server.exe");
+        InstallPaths {
+            exe: app_exe.clone(),
+            app_exe,
+            cli_exe: app_dir.join("streamdeck-server-cli.exe"),
+            icon: app_dir.join("server.ico"),
+            config: app_dir.join("server.toml"),
+            data_dir: base.join("data"),
+            scripts_dir: base.join("scripts"),
+            app_dir,
+            base,
+        }
+    }
+
+    #[test]
+    fn fresh_install_creates_script_root_before_validating_default_config() {
+        let paths = fresh_paths("fresh-root");
+        create_install_dirs(&paths).expect("create fresh install dirs");
+        assert!(paths.scripts_dir.is_dir());
+
+        let prep = prepare_config(&paths, &paths.app_dir.join("missing-source.toml"), false)
+            .expect("fresh default config must validate");
+        assert!(!prep.existing_install);
+        assert!(paths.config.is_file());
+        crate::config::load_config(&paths.config).expect("generated installed config is valid");
+        fs::remove_dir_all(&paths.base).ok();
+    }
+
+    #[test]
+    fn fresh_install_copies_configured_scripts_into_precreated_empty_root() {
+        let paths = fresh_paths("fresh-scripts");
+        create_install_dirs(&paths).expect("create fresh install dirs");
+        assert!(paths.scripts_dir.is_dir());
+
+        let source = temp_base("source-scripts");
+        let source_config_dir = source.join("config");
+        let source_scripts = source.join("scripts");
+        fs::create_dir_all(&source_config_dir).unwrap();
+        fs::create_dir_all(&source_scripts).unwrap();
+        fs::write(&source_scripts.join("hello.ps1"), b"Write-Output hi").unwrap();
+        let source_config = source_config_dir.join("server.toml");
+        fs::write(&source_config, EMBEDDED_CONFIG).unwrap();
+        crate::config::load_config(&source_config).expect("source config valid");
+
+        let prep = prepare_config(&paths, &source_config, false).expect("copy source config");
+        assert!(prep.loaded_from_source.is_some());
+        copy_configured_scripts(&paths, &prep).expect("copy source scripts");
+        assert!(
+            paths.scripts_dir.join("hello.ps1").is_file(),
+            "scripts must copy into the pre-created empty destination"
+        );
+        fs::remove_dir_all(&paths.base).ok();
+        fs::remove_dir_all(&source).ok();
     }
 }
 
