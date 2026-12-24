@@ -168,18 +168,18 @@ jobs:
           chmod +x "$DMG_ROOT/StreamDeck Server CLI"
           ln -s /Applications "$DMG_ROOT/Applications"
           cat > "$DMG_ROOT/README.txt" <<'EOF'
-StreamDeck Server for macOS (universal: Apple Silicon arm64 + Intel x86_64)
+          StreamDeck Server for macOS (universal: Apple Silicon arm64 + Intel x86_64)
 
-1. Drag "StreamDeck Server.app" to Applications.
-2. First launch: right-click the app and choose Open (the build is unsigned/ad-hoc).
-3. Allow Accessibility when macOS asks (needed for keyboard/mouse actions).
-   Allow Local Network when asked (needed for discovery and phone connections).
-4. The server starts its control center. Use "StreamDeck Server CLI" from Terminal for headless use.
+          1. Drag "StreamDeck Server.app" to Applications.
+          2. First launch: right-click the app and choose Open (the build is unsigned/ad-hoc).
+          3. Allow Accessibility when macOS asks (needed for keyboard/mouse actions).
+             Allow Local Network when asked (needed for discovery and phone connections).
+          4. The server starts its control center. Use "StreamDeck Server CLI" from Terminal for headless use.
 
-The app bundle contains a macOS default server.toml in Contents/MacOS and an
-empty scripts folder in Contents/scripts. Runtime data (identity, pairings,
-profiles, logs) goes to ~/Library/Application Support/StreamDeck.
-EOF
+          The app bundle contains a macOS default server.toml in Contents/MacOS and an
+          empty scripts folder in Contents/scripts. Runtime data (identity, pairings,
+          profiles, logs) goes to ~/Library/Application Support/StreamDeck.
+          EOF
           OUT="release-artifacts/StreamDeck-Server-App-${VERSION}-macos-universal.dmg"
           rm -f "$OUT" "$OUT.sha256"
           hdiutil create -volname "StreamDeck Server" -srcfolder "$DMG_ROOT" -ov -format UDZO "$OUT"
