@@ -74,6 +74,11 @@ phones.
 
 - Angular tests: **28 files / 138 tests passed**, including the new QR
   scanner-options regression test.
+- Live Android check: v0.4.27 installed on the phone (versionCode 4027) and
+  opened on the portrait deck. The previously stretched grid now renders as
+  square, centred keys, and the version chip no longer overlaps the update
+  icon. (The on-phone profile checked was 5 × 8; the same aspect-ratio rule
+  applies to the 5 × 3 clean Home.)
 - Windows server/client + NSIS and Android APK built and published.
 
 ## Assets
@@ -85,4 +90,3 @@ c897524ebca59350c3d3ab185480d5c307c8efb373514acf80387f7b7da5f5fa  StreamDeck-0.4
 2b6db09d8178ff06603a6e09bbf99265449a2e79bb74316234de090495ce7eb3  StreamDeck-Server-0.4.27-windows-x64.exe
 03982362365dbea1b0df0d398b11dc82f68b0e0e8cfb18ca00144f85637a6e1e  StreamDeck-Server-App-0.4.27-windows-x64.exe
 ```
-
