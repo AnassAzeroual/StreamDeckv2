@@ -31,6 +31,7 @@ export type BannerKind = 'info' | 'warning' | 'error' | 'success';
     .banner {
       display: flex;
       align-items: flex-start;
+      flex-wrap: wrap;
       gap: 10px;
       padding: 11px 13px;
       border-radius: 12px;
@@ -71,16 +72,23 @@ export type BannerKind = 'info' | 'warning' | 'error' | 'success';
     }
 
     .banner-text {
-      flex: 1 1 auto;
+      flex: 1 1 180px;
       min-width: 0;
     }
 
     .banner-action {
       flex: 0 0 auto;
+      max-width: 100%;
     }
 
     .banner-action:empty {
       display: none;
+    }
+
+    @media (max-width: 560px) {
+      .banner-action {
+        flex: 1 1 100%;
+      }
     }
   `,
 })

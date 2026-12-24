@@ -349,10 +349,15 @@ export class PairingPage {
         );
         return;
       }
+      // Do not pass `formats: [Format.QRCode]` here. In barcode-scanner 2.5.3,
+      // mapFormats() keeps a zero entry for QR_CODE (the one format it omits
+      // from the extra list), so ML Kit receives FORMAT_UNKNOWN and its
+      // success callback throws a NullPointerException. Passing no format
+      // list uses the plugin's safe FORMAT_ALL_FORMATS path; we still verify
+      // the decoded pairing payload below.
       const result = await scanner.scan({
         windowed: false,
         cameraDirection: 'back',
-        formats: [scanner.Format.QRCode],
       });
       const scanned = parsePairingQr(result.content);
       if (scanned === null) {

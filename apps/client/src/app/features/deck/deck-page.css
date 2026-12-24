@@ -657,7 +657,7 @@ button.key-tile[aria-disabled='true']:active {
 
   .deck-server-row {
     min-height: 42px;
-    padding-right: 150px;
+    padding-right: 238px;
   }
 
   .deck-server-name {
@@ -689,7 +689,7 @@ button.key-tile[aria-disabled='true']:active {
 
   .deck-server-row {
     min-height: 40px;
-    padding-right: 130px;
+    padding-right: 206px;
   }
 
   .deck-actions {
@@ -747,7 +747,7 @@ button.key-tile[aria-disabled='true']:active {
 
   .deck-server-row {
     min-height: 40px;
-    padding-right: 130px;
+    padding-right: 238px;
   }
 
   .deck-server-name {
@@ -776,5 +776,23 @@ button.key-tile[aria-disabled='true']:active {
     grid-template-rows: repeat(var(--cols), minmax(0, 1fr));
     max-width: 100%;
     gap: 4px;
+  }
+}
+
+/* Phone portrait: keep keys close to square instead of stretching a short
+   5x3 clean Home over the full height of the screen. */
+@media (orientation: portrait) and (pointer: coarse) {
+  .deck-main {
+    align-items: center;
+  }
+
+  .deck-grid {
+    flex: 0 0 auto;
+    align-self: center;
+    width: 100%;
+    height: auto;
+    aspect-ratio: var(--cols) / var(--rows);
+    max-height: 100%;
+    margin: auto;
   }
 }

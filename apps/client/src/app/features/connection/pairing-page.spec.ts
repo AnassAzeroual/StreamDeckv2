@@ -6,6 +6,13 @@ import { ClientApi } from '../../core/api/client-api';
 import { ClientStore } from '../../core/state/client-store';
 import { PairingPage } from './pairing-page';
 
+const scanMock = vi.hoisted(() => vi.fn());
+vi.mock('@tauri-apps/plugin-barcode-scanner', () => ({
+  checkPermissions: vi.fn().mockResolvedValue('granted'),
+  requestPermissions: vi.fn().mockResolvedValue('granted'),
+  scan: scanMock,
+}));
+
 describe('PairingPage', () => {
   let api: {
     submitPairingPin: ReturnType<typeof vi.fn>;
@@ -16,6 +23,8 @@ describe('PairingPage', () => {
   let refresh: ReturnType<typeof vi.fn>;
 
   beforeEach(async () => {
+    scanMock.mockReset();
+    scanMock.mockResolvedValue({ content: 'not a pairing code' });
     api = {
       submitPairingPin: vi.fn().mockResolvedValue(undefined),
       cancelPairing: vi.fn().mockResolvedValue(undefined),
@@ -90,5 +99,25 @@ describe('PairingPage', () => {
     root.querySelector<HTMLButtonElement>('.ghost-button')!.click();
     await fixture.whenStable();
     expect(api.cancelPairing).toHaveBeenCalled();
+  });
+
+  it('opens the QR scanner without an explicit format list to avoid the plugin crash', async () => {
+    const ua = vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue('Android');
+    try {
+      const fixture = TestBed.createComponent(PairingPage);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      const root = fixture.nativeElement as HTMLElement;
+      const button = root.querySelector<HTMLButtonElement>('.qr-scan-button');
+      expect(button).not.toBeNull();
+
+      button!.click();
+      await vi.waitFor(() => expect(scanMock).toHaveBeenCalledTimes(1));
+      expect(scanMock).toHaveBeenCalledWith({ windowed: false, cameraDirection: 'back' });
+      expect(scanMock.mock.calls[0]?.[0]).not.toHaveProperty('formats');
+    } finally {
+      ua.mockRestore();
+    }
   });
 });

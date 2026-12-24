@@ -36,6 +36,17 @@ Each release also includes `SHA256SUMS.txt` and a macOS `.dmg.sha256`. Server,
 Windows client, Android APK and macOS DMG speak **protocol v6**; download matching
 versions together. The repository and releases are public.
 
+## What's new in v0.4.27
+
+- **Fix Android QR scan crash:** the barcode-scanner plugin 2.5.3 turns an
+  explicit QR-only format list into an invalid zero format, crashing ML Kit.
+  The scan call now omits the format list and validates the decoded pairing
+  payload itself. See [docs/release-v0.4.27.md](docs/release-v0.4.27.md).
+- **Mobile layout:** portrait no longer stretches a 5 × 3 clean Home into huge
+  tall keys; the grid preserves its aspect ratio and centres. The import
+  offer text now wraps properly with buttons below on phones. Header spacing
+  accounts for the fullscreen and update buttons.
+
 ## What's new in v0.4.26
 
 - **Fix first-time server installs for a fresh Windows profile:** the installer
@@ -310,7 +321,7 @@ versions together. The repository and releases are public.
 Build/run: `cargo build --release -p streamdeck-server-app -p streamdeck-server`
 then `target\release\streamdeck-server-app.exe --config <server.toml> --data-dir <data-dir>`.
 Full usage and PIN semantics: [docs/server-app.md](docs/server-app.md).
-Release notes and checksums: [docs/release-v0.4.26.md](docs/release-v0.4.26.md).
+Release notes and checksums: [docs/release-v0.4.27.md](docs/release-v0.4.27.md).
 
 ## What's new in v0.3.0
 
