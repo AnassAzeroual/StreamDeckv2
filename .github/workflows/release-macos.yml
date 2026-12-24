@@ -91,26 +91,20 @@ jobs:
         working-directory: apps/client
         run: npm ci
 
-      - name: Build universal client DMG
+      - name: Build universal client app
         working-directory: apps/client
         env:
           CI: "true"
-        # Produce both bundles: Tauri keeps bundle/macos/StreamDeck.app when
-        # the app bundle is requested explicitly (a DMG-only build cleans it).
-        run: npm run tauri build -- --target universal-apple-darwin --bundles app,dmg
+        # Build the .app only. Tauri's Finder-styled bundle_dmg.sh is flaky on
+        # hosted runners; we create a plain UDZO DMG below with hdiutil.
+        run: npm run tauri build -- --target universal-apple-darwin --bundles app
 
-      - name: Verify universal client DMG and binary
+      - name: Verify universal client app binary
         run: |
           set -euo pipefail
-          DMG=$(find target/universal-apple-darwin/release/bundle/dmg -maxdepth 1 -name '*.dmg' | head -n 1)
-          if [ -z "$DMG" ]; then
-            echo "No client DMG produced"
-            find target -name '*.dmg' -o -name '*.app' | head -n 20
-            exit 1
-          fi
           CLIENT_APP="target/universal-apple-darwin/release/bundle/macos/StreamDeck.app"
           if [ ! -d "$CLIENT_APP" ]; then
-            echo "No StreamDeck.app produced alongside $DMG"
+            echo "No StreamDeck.app produced"
             find target/universal-apple-darwin/release/bundle -maxdepth 3 | head -n 30
             exit 1
           fi
@@ -120,16 +114,23 @@ jobs:
           lipo -archs "$CLIENT_BIN" | grep -q 'arm64'
           lipo -archs "$CLIENT_BIN" | grep -q 'x86_64'
 
-      - name: Collect client DMG and checksum
+      - name: Package client DMG and checksum
         env:
           TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
           VERSION="${TAG#v}"
-          mkdir -p release-artifacts
-          DMG=$(find target/universal-apple-darwin/release/bundle/dmg -maxdepth 1 -name '*.dmg' | head -n 1)
+          CLIENT_APP="target/universal-apple-darwin/release/bundle/macos/StreamDeck.app"
+          DMG_ROOT="$RUNNER_TEMP/streamdeck-client-dmg"
+          rm -rf "$DMG_ROOT"
+          mkdir -p "$DMG_ROOT"
+          cp -R "$CLIENT_APP" "$DMG_ROOT/"
+          ln -s /Applications "$DMG_ROOT/Applications"
           OUT="release-artifacts/StreamDeck-${VERSION}-macos-universal.dmg"
-          cp "$DMG" "$OUT"
+          mkdir -p release-artifacts
+          rm -f "$OUT" "$OUT.sha256"
+          hdiutil create -volname "StreamDeck" -srcfolder "$DMG_ROOT" -ov -format UDZO "$OUT"
+          hdiutil verify "$OUT"
           shasum -a 256 "$OUT" | awk -v f="$(basename "$OUT")" '{print $1"  "f}' > "$OUT.sha256"
           echo "Built $OUT"
           ls -lh release-artifacts

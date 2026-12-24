@@ -55,3 +55,10 @@ requires the first-launch **Open** confirmation. CI validates both slices,
 the Info.plist, the bundle's default config, and the CLI `--check`; physical
 Mac runtime validation is still recommended for Accessibility/input actions.
 
+### Key mapping note
+
+macOS has no distinct hardware **Media Stop** key code in Enigo's macOS
+backend. On macOS the `MediaStop` binding is therefore sent as the closest
+available media control, **Play/Pause**. All other mapped named keys (including
+media next/previous, volume, function keys and numpad keys) use their native
+macOS Enigo equivalents.
