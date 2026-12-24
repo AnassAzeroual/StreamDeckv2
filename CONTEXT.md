@@ -340,6 +340,21 @@ b20f7ccad318c95c1bcbdcfe428bf78c7fc55ea5b29c76928a3e9ce62bacede2  StreamDeck-0.4
 The final v0.4.29 tag points at `931664a` (docs/CI verification included);
 the release body is generated from `docs/release-v0.4.29.md`.
 
+### Release assets at v0.4.30
+
+The same ten-asset layout. Release checksum file contains the Android APK and
+four Windows assets; each macOS DMG has its own `.sha256` sidecar. Successful
+builds: CI `51670326088`, macOS `51668792319`, Windows `51668796553`.
+
+- Android APK is arm64, versionName 0.4.30, versionCode 4030, signed with a
+  new debug certificate
+  `c8b3c8609805e558bc998a0572da0bc5bc45e792a21b14e0135dc49bd159d7aa`.
+  The previous key (`d3485597…`) was unavailable, so Android installs require
+  uninstall/reinstall once. Keep `~/.android/debug.keystore` for future updates.
+
+The final v0.4.30 tag points at the final docs commit; the release body is
+generated from `docs/release-v0.4.30.md`.
+
 ## Recent fixes and invariants (do not regress)
 
 - **v0.4.24 — Android long-idle reconnect.** After a long freeze, a Hello RPC
@@ -463,6 +478,8 @@ the release body is generated from `docs/release-v0.4.29.md`.
 
 - Not notarized/Developer ID signed on macOS; no Apple credentials configured.
 - No prebuilt Linux artifact; Linux source support is not device-validated.
+- Android v0.4.30 uses a new debug signing key; it cannot install in place over
+  v0.4.27–v0.4.29. Uninstall the old app once before installing v0.4.30.
 - Two-PC / DHCP change / Wi-Fi roam soak and long Android Doze behavior are not
   fully device-validated; the long-idle reconnect retry fix is unit-tested.
 - Barcode/QR pairing uses the rotating six-digit PIN flow; QR/PAKE hardening,
