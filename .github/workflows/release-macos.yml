@@ -1,19 +1,23 @@
-name: Build macOS app
+name: Build macOS apps
 
-# Builds a universal (Apple Silicon + Intel) macOS DMG on a macOS runner and
-# attaches it to an existing GitHub Release. Tauri cannot cross-build a macOS
-# .app/.dmg from Windows/Linux, so this workflow is the supported macOS path.
+# Builds universal (Apple Silicon arm64 + Intel x86_64) macOS artifacts on a
+# macOS runner and attaches them to an existing GitHub Release:
+#   * StreamDeck client .dmg (Tauri bundle)
+#   * StreamDeck Server .dmg (GUI .app + headless CLI)
+# The arm64 slice runs natively on every Apple Silicon M-series chip; the
+# x86_64 slice covers Intel Macs. Tauri and Rust macOS bundles cannot be
+# cross-built from Windows/Linux, so this workflow is the supported macOS path.
 #
-# Trigger it manually (Actions â†’ Build macOS app â†’ Run workflow) with the tag of
-# an existing release, or from the API/CLI:
-#   gh workflow run release-macos.yml -f tag=v0.4.28
+# Trigger it manually (Actions -> Build macOS apps -> Run workflow) with the
+# tag of an existing release, or from the API/CLI:
+#   gh workflow run release-macos.yml -f tag=v0.4.29
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing release tag to attach the DMG to (e.g. v0.4.28)
+        description: Existing release tag to attach the macOS artifacts to (e.g. v0.4.29)
         required: true
-        default: v0.4.28
+        default: v0.4.29
 
 permissions:
   contents: write
@@ -24,9 +28,9 @@ concurrency:
 
 jobs:
   macos:
-    name: macOS universal DMG
+    name: macOS universal client + server
     runs-on: macos-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -37,7 +41,6 @@ jobs:
           node-version-file: apps/client/.nvmrc
           cache: npm
           cache-dependency-path: apps/client/package-lock.json
-
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
@@ -55,13 +58,28 @@ jobs:
         working-directory: apps/client
         run: npm ci
 
-      - name: Build universal DMG
+      - name: Build universal client DMG
         working-directory: apps/client
         env:
           CI: "true"
         run: npm run tauri build -- --target universal-apple-darwin --bundles dmg
 
-      - name: Collect DMG and checksum
+      - name: Verify universal client binary
+        run: |
+          set -euo pipefail
+          CLIENT_APP=$(find target/universal-apple-darwin/release/bundle -maxdepth 3 -name 'StreamDeck.app' -type d | head -n 1)
+          if [ -z "$CLIENT_APP" ]; then
+            echo "No StreamDeck.app produced"
+            find target -name '*.app' | head -n 20
+            exit 1
+          fi
+          CLIENT_BIN="$CLIENT_APP/Contents/MacOS/StreamDeck"
+          test -f "$CLIENT_BIN"
+          echo "Client architectures: $(lipo -archs "$CLIENT_BIN")"
+          lipo -archs "$CLIENT_BIN" | grep -q 'arm64'
+          lipo -archs "$CLIENT_BIN" | grep -q 'x86_64'
+
+      - name: Collect client DMG and checksum
         env:
           TAG: ${{ inputs.tag }}
         run: |
@@ -76,7 +94,97 @@ jobs:
           fi
           OUT="release-artifacts/StreamDeck-${VERSION}-macos-universal.dmg"
           cp "$DMG" "$OUT"
-          shasum -a 256 "$OUT" | awk '{print $1"  "FILENAME}' FILENAME="$(basename "$OUT")" > "$OUT.sha256"
+          shasum -a 256 "$OUT" | awk -v f="$(basename "$OUT")" '{print $1"  "f}' > "$OUT.sha256"
+          echo "Built $OUT"
+          ls -lh release-artifacts
+
+      - name: Build universal server app and CLI
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          VERSION="${TAG#v}"
+          cargo build --release --target aarch64-apple-darwin -p streamdeck-server-app -p streamdeck-server
+          cargo build --release --target x86_64-apple-darwin -p streamdeck-server-app -p streamdeck-server
+
+          SERVER_ROOT="$PWD/target/macos-server"
+          rm -rf "$SERVER_ROOT"
+          APP="$SERVER_ROOT/StreamDeck Server.app"
+          mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/scripts"
+
+          lipo -create \
+            -output "$APP/Contents/MacOS/streamdeck-server-app" \
+            target/aarch64-apple-darwin/release/streamdeck-server-app \
+            target/x86_64-apple-darwin/release/streamdeck-server-app
+          lipo -create \
+            -output "$SERVER_ROOT/streamdeck-server" \
+            target/aarch64-apple-darwin/release/streamdeck-server \
+            target/x86_64-apple-darwin/release/streamdeck-server
+
+          echo "Server GUI architectures: $(lipo -archs "$APP/Contents/MacOS/streamdeck-server-app")"
+          echo "Server CLI architectures: $(lipo -archs "$SERVER_ROOT/streamdeck-server")"
+          lipo -archs "$APP/Contents/MacOS/streamdeck-server-app" | grep -q 'arm64'
+          lipo -archs "$APP/Contents/MacOS/streamdeck-server-app" | grep -q 'x86_64'
+          lipo -archs "$SERVER_ROOT/streamdeck-server" | grep -q 'arm64'
+          lipo -archs "$SERVER_ROOT/streamdeck-server" | grep -q 'x86_64'
+
+          cp apps/server/assets/server-icon.icns "$APP/Contents/Resources/server.icns"
+          sed "s/__VERSION__/${VERSION}/g" apps/server-app/macos/Info.plist > "$APP/Contents/Info.plist"
+          plutil -lint "$APP/Contents/Info.plist"
+          # Launched from Finder, the server resolves this sibling config and
+          # ../scripts from the executable directory before touching any data.
+          cp config/server.example.toml "$APP/Contents/MacOS/server.toml"
+          cp scripts/README.md "$APP/Contents/scripts/README.md"
+          chmod +x "$APP/Contents/MacOS/streamdeck-server-app" "$SERVER_ROOT/streamdeck-server"
+
+          codesign --force --deep --sign - "$APP"
+          codesign --force --sign - "$SERVER_ROOT/streamdeck-server"
+          codesign --verify --deep --strict "$APP"
+          codesign --verify --strict "$SERVER_ROOT/streamdeck-server"
+
+      - name: Smoke-check the universal server CLI and bundle config
+        run: |
+          set -euo pipefail
+          SERVER_ROOT="$PWD/target/macos-server"
+          APP="$SERVER_ROOT/StreamDeck Server.app"
+          "$SERVER_ROOT/streamdeck-server" --version
+          "$SERVER_ROOT/streamdeck-server" --check --config "$APP/Contents/MacOS/server.toml"
+          file "$APP/Contents/MacOS/streamdeck-server-app"
+          file "$SERVER_ROOT/streamdeck-server"
+
+      - name: Package universal server DMG and checksum
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          VERSION="${TAG#v}"
+          SERVER_ROOT="$PWD/target/macos-server"
+          APP="$SERVER_ROOT/StreamDeck Server.app"
+          DMG_ROOT="$SERVER_ROOT/dmg"
+          rm -rf "$DMG_ROOT"
+          mkdir -p "$DMG_ROOT"
+          cp -R "$APP" "$DMG_ROOT/"
+          cp "$SERVER_ROOT/streamdeck-server" "$DMG_ROOT/StreamDeck Server CLI"
+          chmod +x "$DMG_ROOT/StreamDeck Server CLI"
+          ln -s /Applications "$DMG_ROOT/Applications"
+          cat > "$DMG_ROOT/README.txt" <<'EOF'
+StreamDeck Server for macOS (universal: Apple Silicon arm64 + Intel x86_64)
+
+1. Drag "StreamDeck Server.app" to Applications.
+2. First launch: right-click the app and choose Open (the build is unsigned/ad-hoc).
+3. Allow Accessibility when macOS asks (needed for keyboard/mouse actions).
+   Allow Local Network when asked (needed for discovery and phone connections).
+4. The server starts its control center. Use "StreamDeck Server CLI" from Terminal for headless use.
+
+The app bundle contains a macOS default server.toml in Contents/MacOS and an
+empty scripts folder in Contents/scripts. Runtime data (identity, pairings,
+profiles, logs) goes to ~/Library/Application Support/StreamDeck.
+EOF
+          OUT="release-artifacts/StreamDeck-Server-App-${VERSION}-macos-universal.dmg"
+          rm -f "$OUT" "$OUT.sha256"
+          hdiutil create -volname "StreamDeck Server" -srcfolder "$DMG_ROOT" -ov -format UDZO "$OUT"
+          hdiutil verify "$OUT"
+          shasum -a 256 "$OUT" | awk -v f="$(basename "$OUT")" '{print $1"  "f}' > "$OUT.sha256"
           echo "Built $OUT"
           ls -lh release-artifacts
 
@@ -96,5 +204,4 @@ jobs:
           gh release view "$TAG" >/dev/null
           gh release upload "$TAG" release-artifacts/*.dmg --clobber
           gh release upload "$TAG" release-artifacts/*.sha256 --clobber
-          echo "Attached macOS DMG to $TAG"
-
+          echo "Attached macOS client and server DMGs to $TAG"

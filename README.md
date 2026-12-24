@@ -29,12 +29,23 @@ Prebuilt downloads are attached to the latest GitHub Release:
 | **Windows server** | `StreamDeck-Server-App-<version>-windows-x64.exe` | **Double-click it** (v0.4.7+): it installs itself to `%LOCALAPPDATA%\StreamDeck\Server`, keeps config/data, creates Start Menu/Desktop/Startup shortcuts and starts. No CMD/PowerShell command or separate CLI is needed. |
 | **Windows headless CLI (optional)** | `StreamDeck-Server-<version>-windows-x64.exe` | Advanced/CLI use only; also kept while v0.4.5–0.4.7 server updaters still resolve that asset name. |
 | **Android** | `StreamDeck-<version>-android.apk` | arm64-v8a release-optimized APK (~12 MB), signed with the Android debug key for sideloading; allow install from unknown sources. On Android 17+ allow **Nearby devices** for discovery. v0.4.10+ supports **Scan QR code instead** on the pairing page (camera permission is requested on first use). Keeps the screen on while the deck is in the foreground; rotating the phone reflows only the keys while the header stays unchanged. |
-| **macOS** | `StreamDeck-<version>-macos-universal.dmg` | Universal (Apple Silicon + Intel), attached by the `release-macos.yml` GitHub Actions workflow and checksummed by a matching `.dmg.sha256`. Unsigned/ad-hoc ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â right-click ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ **Open** (or `xattr -dr com.apple.quarantine /Applications/StreamDeck.app`) and grant **Accessibility** to the app. Runtime not device-validated on macOS. |
+| **macOS client** | `StreamDeck-<version>-macos-universal.dmg` | Universal **Apple Silicon (M1–M6) + Intel** DMG, built by `release-macos.yml` and checksummed by a matching `.dmg.sha256`. Ad-hoc signed: right-click → **Open** on first launch. See [docs/macos.md](docs/macos.md). |
+| **macOS server app** | `StreamDeck-Server-App-<version>-macos-universal.dmg` | Universal **Apple Silicon (M1–M6) + Intel** server control center + CLI in the DMG. Ad-hoc signed: right-click → **Open**, then grant **Accessibility** for input actions and **Local Network**. See [docs/macos.md](docs/macos.md). |
 | **Linux** | build from source | See [docs/configuration.md](docs/configuration.md) and the quickstart below. |
 
 Each release also includes `SHA256SUMS.txt` and a macOS `.dmg.sha256`. Server,
 Windows client, Android APK and macOS DMG speak **protocol v6**; download matching
 versions together. The repository and releases are public.
+
+## What's new in v0.4.29
+
+- **macOS server app release:** a universal `StreamDeck-Server-App` DMG with the
+  native server control center, server CLI, Info.plist, icon and bundled
+  default config.
+- **Universal macOS client and server:** each binary contains native **arm64**
+  (Apple Silicon M1–M6) and **x86_64** (Intel) slices. See
+  [docs/macos.md](docs/macos.md) and
+  [docs/release-v0.4.29.md](docs/release-v0.4.29.md).
 
 ## What's new in v0.4.28
 
