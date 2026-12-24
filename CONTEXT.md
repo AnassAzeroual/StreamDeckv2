@@ -1,7 +1,8 @@
 # StreamDeck v2 — Project Context
 
-> Last updated: 2026-12-24 (v0.4.29). Keep this file in sync when releasing or
-> changing architecture, workflows, or platform requirements.
+> Last updated: 2026-12-24 (v0.4.30). Keep this
+> file in sync when releasing or changing architecture, workflows, or platform
+> requirements.
 
 ## What this project is
 
@@ -17,8 +18,7 @@ StreamDeck v2 is a local-first virtual Stream Deck:
 
 Repository: <https://github.com/AnassAzeroual/StreamDeckv2>  
 License: MIT OR Apache-2.0  
-Current version: **0.4.29** (latest release/tag `v0.4.29`)  
-Protocol: **v6**, ALPN `streamdeck/6`
+Current version: **0.4.30** (release/tag `v0.4.30`). Protocol: **v6**, ALPN `streamdeck/6`.
 
 Primary platforms:
 
@@ -111,7 +111,9 @@ Android / Windows / macOS client
 | `config/profiles/starter.json` | Empty 15/32/40 layout presets. |
 | `scripts/` | Server script root; currently only README (demo scripts live in server test fixtures). |
 | `docs/` | Architecture, protocol, configuration, workspace, server-app, macos, android setup, device validation, roadmap, release notes. |
+| `.github/workflows/ci.yml` | Pull-request/push CI: rustfmt, Rust core tests on Ubuntu/Windows/macOS, Angular tests + production build. |
 | `.github/workflows/release-macos.yml` | Manual macOS universal client + server release build (GitHub Actions). |
+| `.github/workflows/release-windows.yml` | Manual Windows x64 client (portable + NSIS) and server (CLI + GUI) build/upload (GitHub Actions). |
 | `tools/` | Icon generation, Windows client install helpers. |
 | `target/` (ignored) | Build output, local release staging (`target/release-assets/vX`), logs/evidence. Not source. |
 
@@ -126,6 +128,16 @@ Android / Windows / macOS client
   drag/drop profile editor, key editor, in-app action builder, inline scripts,
   hotkey recorder, installed-app picker with icons, OS actions, per-key
   feedback/countdowns, shared profile sync.
+- Editor defaults follow the connected server's platform via
+  `ClientStore.serverPlatform` (script language, launch target, shortcuts and
+  Cmd/Meta labels). **Both `ActionBuilder` instances in the profile editor must
+  receive `[platform]="serverPlatform()"`**; the component's default `null`
+  intentionally keeps Windows-compatible defaults, so a missing binding is
+  silent. The page-level regression test is in `profile-editor-page.spec.ts`.
+- macOS installed-app entries use the direct `.app` path with no args. The
+  server scans the three standard roots to three directory levels, follows no
+  symlinks, skips hidden folders and never descends into bundles. The picker
+  also recognises v0.4.29's saved `/usr/bin/open -a <bundle>` form as current.
 - Startup single-PC auto-connect is one-shot per app session. **Refresh on the
   PC picker only reloads discovery; it does not select/reconnect.** After an
   explicit disconnect or Back to PCs, the user must tap the PC card.
@@ -235,6 +247,13 @@ npm run android:apk          # signed release APK build (output under gen/androi
 cargo build --release -p streamdeck-server -p streamdeck-server-app
 ```
 
+`.github/workflows/ci.yml` runs on pull requests and pushes to `main`. On Linux
+it tests the workspace excluding the Tauri shell and `streamdeck-server-app`
+(avoids installing the full X11/GL stack for egui); Windows and macOS test every
+default member except the Tauri shell. The Angular job runs `test:ci` and the
+production build. The macOS loopback launch regression test uses `cmd /C` on
+Windows and `/bin/sh -c` elsewhere so the suite is portable.
+
 Android signing after `npm run android:apk`:
 
 ```powershell
@@ -255,7 +274,7 @@ It is manually dispatched with an existing release tag:
 
 ```text
 POST /repos/AnassAzeroual/StreamDeckv2/actions/workflows/release-macos.yml/dispatches
-{"ref":"main","inputs":{"tag":"v0.4.29"}}
+{"ref":"main","inputs":{"tag":"v0.4.30"}}
 ```
 
 It runs on `macos-15-intel` (the arm64 `macos-latest`/`macos-15` pools were
@@ -280,7 +299,7 @@ Both jobs upload their DMG + `.sha256` (plus workflow artifacts) and attach
 them to the release. `actions/upload-artifact` names are
 `streamdeck-macos-client-<tag>` / `streamdeck-macos-server-<tag>`.
 
-### Version/release procedure (used through v0.4.29)
+### Version/release procedure (used through v0.4.30)
 
 1. Bump `0.4.x` consistently in:
    `Cargo.toml` (`[workspace.package] version`), `Cargo.lock` (via cargo),
@@ -291,6 +310,8 @@ them to the release. `actions/upload-artifact` names are
    with the debug keystore. Stage release copies under
    `target/release-assets/vX/` with `SHA256SUMS.txt` (Windows assets only;
    macOS has per-DMG `.sha256`).
+   `release-windows.yml` now builds and uploads the four Windows assets from
+   the tag on a native `windows-latest` runner.
 3. Commit, push `main`, create annotated tag `vX`, push tag.
 4. Create GitHub release for the tag using the release script (ad-hoc Node
    scripts live in ignored `target/create-release-*.mjs`, using a GitHub token
@@ -363,6 +384,25 @@ the release body is generated from `docs/release-v0.4.29.md`.
   macOS `Key` enum has no `MediaStop`; test assertions are cfg-gated for macOS.
   macOS client `.app` binary is `Contents/MacOS/streamdeck-client` (read
   `CFBundleExecutable` rather than assuming `StreamDeck`).
+- **v0.4.30 — macOS parity follow-up.**
+  Pass `serverPlatform()` into both profile-editor `ActionBuilder` instances.
+  macOS app entries now use direct `.app` paths, discovery recurses into nested
+  standard app folders (depth 3), and legacy app-picker targets stay marked
+  current. macOS `osascript` system steps are awaited up to 15 seconds and
+  cancelled with the run token; an unfinished permission prompt is a retryable
+  failure, **not** an early success. Generic AppleScript errors must not claim
+  a permission problem. Manual TCC checks are listed in `docs/macos.md`;
+  automated tests cannot grant/revoke privacy permissions.
+- **Per-platform updates.** Windows keeps the PowerShell installer. macOS uses
+  `/usr/bin/curl` for the GitHub latest-release redirect and DMG download,
+  `/usr/bin/shasum` for the `.dmg.sha256` sidecar, `/usr/bin/hdiutil` to verify
+  and mount, `/usr/bin/ditto` to stage, and `/usr/bin/open` to relaunch after a
+  detached helper waits for the old process to exit. The server update
+  preserves bundled `Contents/MacOS/server.toml` and `Contents/scripts` and
+  relaunches with the current config/data paths. Builder/installed-app
+  copies are checked for the expected bundle ID and version before replacement.
+  Ad-hoc signature updates can leave a stale Accessibility record, so remove
+  and re-add the app or reset its Accessibility grant before enabling it again.
 
 ## Known gotchas / operational cautions
 
@@ -412,13 +452,14 @@ the release body is generated from `docs/release-v0.4.29.md`.
 | [docs/macos.md](docs/macos.md) | Mac support matrix, install, permissions, key mapping note. |
 | [docs/android-setup.md](docs/android-setup.md) | Android toolchain, build and verification. |
 | [docs/device-validation.md](docs/device-validation.md) | Validation evidence/logs for phone+Windows, latest device checks. |
-| [docs/release-v0.4.29.md](docs/release-v0.4.29.md) | Latest release notes, macOS CI links/checksums. |
+| [docs/release-v0.4.30.md](docs/release-v0.4.30.md) | Latest release notes: macOS parity, permissions, native updater, CI. |
+| [docs/release-v0.4.29.md](docs/release-v0.4.29.md) | Prior macOS universal client/server release notes. |
 | [docs/release-v0.4.28.md](docs/release-v0.4.28.md) | QR crash root cause/fix (ML Kit/R8). |
 | [docs/release-v0.4.27.md](docs/release-v0.4.27.md) | Mobile layout fixes + QR correction. |
 | [docs/release-v0.4.26.md](docs/release-v0.4.26.md) | Fresh-profile server installer fix. |
 | [docs/roadmap.md](docs/roadmap.md) | Remaining work/acceptance criteria. |
 
-## Current known limitations (as of v0.4.29)
+## Current known limitations (as of v0.4.30)
 
 - Not notarized/Developer ID signed on macOS; no Apple credentials configured.
 - No prebuilt Linux artifact; Linux source support is not device-validated.
@@ -427,4 +468,14 @@ the release body is generated from `docs/release-v0.4.29.md`.
 - Barcode/QR pairing uses the rotating six-digit PIN flow; QR/PAKE hardening,
   token encryption at rest and other roadmap Phase 5 hardening remain planned.
 - macOS input/accessibility and Apple Events behavior needs physical Mac
-  validation; CI only verifies universal build/package/sign structure.
+  validation. The manual checklist is in `docs/macos.md`; CI verifies tests plus
+  universal build/package/sign structure, not TCC consent or real input.
+- The native server app uses the startup input-health snapshot: when macOS
+  reports Accessibility-permission denial, it opens System Settings directly
+  on the Accessibility permission page once per launch (never in UI-capture
+  mode), brings System Settings to the foreground, and shows a toast. On
+  macOS 27+ that page is labelled **Device Control and Data Access** and lists
+  each app with a switch. A newly logged engine `run failed` message naming the
+  Accessibility/input-permission failure also reopens the page automatically,
+  so a failed Lock/hotkey action triggers the same guidance. It does not
+  change the permission itself.

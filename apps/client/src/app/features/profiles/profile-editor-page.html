@@ -57,7 +57,10 @@
                 <div class="action-chooser-section-body" id="chooser-users">
                   <div class="user-account-list">
                     @if (userAccounts().length >= 2) {
-                      <div class="user-account-row user-account-row-toggle" data-testid="user-account-toggle">
+                      <div
+                        class="user-account-row user-account-row-toggle"
+                        data-testid="user-account-toggle"
+                      >
                         <div class="user-account-info">
                           <span class="user-account-name wrap-anywhere">Switch user</span>
                           <span class="user-account-status user-account-status-in">
@@ -76,7 +79,10 @@
                       </div>
                     }
                     @for (account of userAccounts(); track account.name) {
-                      <div class="user-account-row" [attr.data-testid]="'user-account-' + account.name">
+                      <div
+                        class="user-account-row"
+                        [attr.data-testid]="'user-account-' + account.name"
+                      >
                         <div class="user-account-info">
                           <span class="user-account-name wrap-anywhere">{{ account.name }}</span>
                           <span class="user-account-status user-account-status-in">
@@ -235,8 +241,8 @@
                     }
                   </div>
                   <p class="action-chooser-note os-actions-note">
-                    Creates a Launch key for the connected PC's OS. Nothing runs until you press
-                    the key.
+                    Creates a Launch key for the connected PC's OS. Nothing runs until you press the
+                    key.
                   </p>
                 </div>
               }
@@ -264,7 +270,7 @@
                 @if (applications().length === 0) {
                   <p class="action-chooser-empty">
                     The PC did not report installed applications. Reconnect to refresh the scan, or
-                    use <strong>Web &amp; apps → Open application</strong> and type the executable
+                    use <strong>Web &amp; apps → Open application</strong> and type the application
                     path manually.
                   </p>
                 } @else {
@@ -336,7 +342,9 @@
                               {{ entry.initials }}
                             </span>
                           }
-                          <span class="app-choice-name wrap-anywhere">{{ entry.application.name }}</span>
+                          <span class="app-choice-name wrap-anywhere">{{
+                            entry.application.name
+                          }}</span>
                         </button>
                       }
                     </div>
@@ -496,6 +504,7 @@
               [action]="custom"
               [profiles]="profiles()"
               [applications]="applications()"
+              [platform]="serverPlatform()"
               (changed)="updateDraftAction($event)"
               (applicationPicked)="applyPickedApplication($event)"
             />
@@ -573,7 +582,12 @@
       }
 
       <div class="dialog-actions editor-footer">
-        <button type="button" class="ghost-button" [disabled]="busy()" (click)="requestCloseKeyEditor()">
+        <button
+          type="button"
+          class="ghost-button"
+          [disabled]="busy()"
+          (click)="requestCloseKeyEditor()"
+        >
           Cancel
         </button>
         @if (effectiveKeyMode() === 'edit') {
@@ -728,7 +742,10 @@
           </div>
         </div>
 
-        <aside class="editor-inspector" [attr.aria-label]="'Slot ' + (selectedSlot() + 1) + ' settings'">
+        <aside
+          class="editor-inspector"
+          [attr.aria-label]="'Slot ' + (selectedSlot() + 1) + ' settings'"
+        >
           <h3 class="section-title">
             Slot {{ selectedSlot() + 1 }} · row {{ selectedInvariant().row }}, col
             {{ selectedInvariant().col }}
@@ -741,10 +758,7 @@
               @if (customList().length > 0) {
                 <optgroup label="Custom actions (saved with the deck)">
                   @for (action of customList(); track action.id) {
-                    <option
-                      [value]="action.id"
-                      [selected]="selectedKey()?.actionId === action.id"
-                    >
+                    <option [value]="action.id" [selected]="selectedKey()?.actionId === action.id">
                       {{ action.name }} — {{ action.id }}
                     </option>
                   }
@@ -753,10 +767,7 @@
               @if (serverActions().length > 0) {
                 <optgroup label="Server actions (configured on the PC)">
                   @for (action of serverActions(); track action.id) {
-                    <option
-                      [value]="action.id"
-                      [selected]="selectedKey()?.actionId === action.id"
-                    >
+                    <option [value]="action.id" [selected]="selectedKey()?.actionId === action.id">
                       {{ action.name }}{{ action.enabled ? '' : ' (disabled)' }} — {{ action.id }}
                     </option>
                   }
@@ -796,6 +807,7 @@
               [action]="custom"
               [profiles]="profiles()"
               [applications]="applications()"
+              [platform]="serverPlatform()"
               [showDelete]="true"
               (changed)="updateDraftAction($event)"
               (applicationPicked)="applyPickedApplication($event)"

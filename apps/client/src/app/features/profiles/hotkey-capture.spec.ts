@@ -19,6 +19,8 @@ describe('hotkey capture helpers', () => {
     expect(prettyChord('numpad7')).toBe('Num 7');
     expect(prettyChord('')).toBe('');
     expect(keyLabel('volumeup')).toBe('Volume Up');
+    expect(prettyChord('meta+w', 'macos')).toBe('Cmd + W');
+    expect(prettyChord('meta+w', 'windows')).toBe('Win + W');
   });
 
   it('maps letters, digits, function keys and arrows with modifiers', () => {
@@ -38,6 +40,12 @@ describe('hotkey capture helpers', () => {
       chord: 'meta+up',
       label: 'Win + Up',
     });
+    expect(
+      chordFromEvent(keyEvent({ code: 'KeyW', key: 'w', metaKey: true }), 'macos'),
+    ).toEqual({
+      chord: 'meta+w',
+      label: 'Cmd + W',
+    });
     expect(chordFromEvent(keyEvent({ code: 'NumpadAdd', key: '+' }))).toEqual({
       chord: 'numpadadd',
       label: 'Num +',
@@ -55,5 +63,6 @@ describe('hotkey capture helpers', () => {
     expect(isModifierEvent(keyEvent({ key: 'a', code: 'KeyA' }))).toBe(false);
     expect(heldLabel(['ctrl', 'shift'], false)).toBe('Ctrl + Shift + …');
     expect(heldLabel(['ctrl'], true)).toBe('Ctrl');
+    expect(heldLabel(['meta'], false, 'macos')).toBe('Cmd + …');
   });
 });

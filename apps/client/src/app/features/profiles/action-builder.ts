@@ -11,6 +11,7 @@ import type {
   FeedbackModeDto,
   ProfileSummaryDto,
   ScriptLanguageDto,
+  ServerPlatformDto,
   WaitStyleDto,
 } from '../../core/api/bindings';
 import { ApplicationPicker } from './application-picker';
@@ -47,6 +48,7 @@ export class ActionBuilder {
   readonly action = input.required<CustomAction>();
   readonly profiles = input.required<readonly ProfileSummaryDto[]>();
   readonly applications = input.required<readonly ApplicationDto[]>();
+  readonly platform = input<ServerPlatformDto | null>(null);
   readonly showDelete = input(false);
 
   readonly changed = output<CustomAction>();
@@ -59,6 +61,13 @@ export class ActionBuilder {
   protected readonly addType = signal<StepType>('hotkey');
   protected readonly recorderStep = signal<number | null>(null);
   protected readonly pickerStep = signal<number | null>(null);
+
+  protected readonly isMacos = computed(() => this.platform() === 'macos');
+  protected readonly launchTargetPlaceholder = computed(() =>
+    this.isMacos()
+      ? '/System/Applications/Calculator.app or /Applications/MyApp.app'
+      : 'notepad.exe or C:\\Tools\\app.exe',
+  );
 
   protected readonly isFolderAction = computed(
     () => this.action().steps.length === 1 && this.action().steps[0]?.type === 'folder',
@@ -76,6 +85,13 @@ export class ActionBuilder {
     if (index === null) return null;
     const step = this.action().steps[index];
     return step?.type === 'launch' ? step.target : null;
+  });
+
+  protected readonly pickerArgs = computed<readonly string[]>(() => {
+    const index = this.pickerStep();
+    if (index === null) return [];
+    const step = this.action().steps[index];
+    return step?.type === 'launch' ? step.args : [];
   });
 
   protected readonly waitPresets = [
@@ -112,7 +128,15 @@ export class ActionBuilder {
     return step as FolderStep;
   }
 
-  protected prettyChord = prettyChord;
+  protected prettyChord(chord: string): string {
+    return prettyChord(chord, this.platform());
+  }
+
+  protected scriptPlaceholder(language: ScriptLanguageDto): string {
+    return language === 'sh' || language === 'bash'
+      ? 'echo "Hello from StreamDeck"'
+      : 'print("Hello from StreamDeck")';
+  }
 
   protected profileKnown(profileId: string): boolean {
     return this.profiles().some((profile) => profile.id === profileId);
@@ -154,7 +178,7 @@ export class ActionBuilder {
   }
 
   protected changeStepType(index: number, event: Event): void {
-    this.updateStep(index, defaultStep(valueOf(event) as StepType, this.profiles()));
+    this.updateStep(index, defaultStep(valueOf(event) as StepType, this.profiles(), this.platform()));
   }
 
   protected removeStep(index: number): void {
@@ -164,7 +188,10 @@ export class ActionBuilder {
   protected addStep(): void {
     this.emit({
       ...this.action(),
-      steps: [...this.action().steps, defaultStep(this.addType(), this.profiles())],
+      steps: [
+        ...this.action().steps,
+        defaultStep(this.addType(), this.profiles(), this.platform()),
+      ],
     });
   }
 

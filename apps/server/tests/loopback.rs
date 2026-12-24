@@ -1765,6 +1765,17 @@ async fn custom_action_launch_step_executes_without_shell() {
         ProfileName::new("Streaming 15").expect("name"),
         GridLayout::KEYS_15,
     );
+    let (launch_target, launch_args) = if cfg!(windows) {
+        (
+            "cmd".to_owned(),
+            vec!["/C".to_owned(), "exit".to_owned(), "0".to_owned()],
+        )
+    } else {
+        (
+            "/bin/sh".to_owned(),
+            vec!["-c".to_owned(), "exit 0".to_owned()],
+        )
+    };
     let action = CustomAction {
         id: ActionId::new("custom.launch").expect("id"),
         name: DisplayName::new("Launch no-op").expect("name"),
@@ -1775,8 +1786,8 @@ async fn custom_action_launch_step_executes_without_shell() {
         initial_active: false,
         concurrency: ConcurrencyPolicy::Drop,
         steps: vec![CustomActionStep::Launch {
-            target: "cmd".to_owned(),
-            args: vec!["/C".to_owned(), "exit".to_owned(), "0".to_owned()],
+            target: launch_target,
+            args: launch_args,
             delay_ms: 50,
         }],
     };

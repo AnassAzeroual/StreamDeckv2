@@ -98,9 +98,11 @@ describe('ProfileEditorPage', () => {
   };
   let refresh: ReturnType<typeof vi.fn>;
   let applicationIcons: ReturnType<typeof signal<ReadonlyMap<string, string>>>;
+  let serverPlatform: ReturnType<typeof signal<'windows' | 'macos'>>;
 
   beforeEach(async () => {
     localStorage.clear();
+    serverPlatform = signal<'windows' | 'macos'>('windows');
     api = {
       getProfile: vi.fn().mockResolvedValue(structuredClone(profile)),
       saveProfile: vi.fn().mockImplementation(async (next: ProfileDto) => next),
@@ -135,6 +137,7 @@ describe('ProfileEditorPage', () => {
             applications: signal(installedApps),
             applicationIcons,
             systemActions: signal(systemActions),
+            serverPlatform,
             userAccounts: signal(userAccounts),
             customActions: signal([action]),
             refresh,
@@ -178,6 +181,23 @@ describe('ProfileEditorPage', () => {
     expect(root.querySelector<HTMLInputElement>('[data-testid="profile-name"]')?.value).toBe(
       'Main',
     );
+  });
+
+  it('passes the connected Mac platform to the profile inspector action builder', async () => {
+    serverPlatform.set('macos');
+    const fixture = await create();
+    const root = fixture.nativeElement as HTMLElement;
+
+    const addType = root.querySelector<HTMLSelectElement>('[data-testid="add-step-type"]')!;
+    addType.value = 'launch';
+    addType.dispatchEvent(new Event('change', { bubbles: true }));
+    fixture.detectChanges();
+    root.querySelector<HTMLButtonElement>('[data-testid="add-step"]')!.click();
+    fixture.detectChanges();
+
+    const target = root.querySelector<HTMLInputElement>('[data-testid="step-1-target"]')!;
+    expect(target.value).toBe('/System/Applications/Calculator.app');
+    expect(target.placeholder).toContain('.app');
   });
 
   it('applies shared grid presets and rejects out-of-range dimensions with the shared message', async () => {
@@ -414,7 +434,9 @@ describe('ProfileEditorPage', () => {
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(root.querySelector<HTMLInputElement>('[data-testid="action-name"]')?.value).toBe('Timer');
+    expect(root.querySelector<HTMLInputElement>('[data-testid="action-name"]')?.value).toBe(
+      'Timer',
+    );
     expect(root.querySelector<HTMLInputElement>('[data-testid="step-0-ms"]')?.value).toBe('300000');
   });
 

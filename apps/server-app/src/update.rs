@@ -1,12 +1,8 @@
-//! In-app GitHub release update check / installer for the Windows server app.
+//! In-app GitHub release update check / installer for the native server app.
 //!
-//! The native GUI runs on Windows. Release lookup, version comparison, asset
-//! URL validation, and PowerShell execution live in the shared
-//! `streamdeck-update` crate. Installation uses the built-in Windows
-//! PowerShell for HTTPS + SHA-256 verification: download the release's
-//! headless installer and server-app sibling, verify both against the release
-//! SHA256SUMS.txt, then run the installer which replaces the installed
-//! executables and relaunches the GUI.
+//! Windows uses the built-in PowerShell installer. macOS downloads and verifies
+//! the universal DMG through `streamdeck-update` and stages the bundle with
+//! `ditto`/`hdiutil`, preserving the installed config and scripts.
 
 use std::{
     path::PathBuf,
@@ -34,10 +30,23 @@ pub enum UpdateState {
 pub struct UpdateCandidate {
     pub version: String,
     pub release_url: String,
-    pub installer_url: String,
-    pub app_url: String,
-    pub installer_name: String,
-    pub app_name: String,
+    pub package: UpdatePackage,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[allow(dead_code)] // The package variant is selected by target_os; both are declared on every target.
+pub enum UpdatePackage {
+    Windows {
+        installer_url: String,
+        app_url: String,
+        installer_name: String,
+        app_name: String,
+    },
+    Macos {
+        dmg_url: String,
+        dmg_name: String,
+        checksum_url: String,
+    },
 }
 
 #[derive(Clone)]
@@ -54,6 +63,11 @@ impl UpdateHandle {
     /// never touch the network.
     #[must_use]
     pub fn new(config_path: PathBuf, data_dir: PathBuf) -> Self {
+        // Release lookup and installation use the Windows PowerShell helper.
+        // Do not start a guaranteed-to-fail polling loop on other platforms.
+        if !cfg!(any(target_os = "windows", target_os = "macos")) {
+            return Self::disabled();
+        }
         let handle = Self {
             state: Arc::new(Mutex::new(UpdateState::Checking)),
             config_path,
@@ -149,6 +163,13 @@ impl UpdateHandle {
                     version = %candidate.version,
                     "server app update installer started"
                 );
+                #[cfg(target_os = "macos")]
+                {
+                    // The detached macOS helper waits for this process to exit,
+                    // replaces the bundle and reopens it through LaunchServices.
+                    std::thread::sleep(Duration::from_millis(900));
+                    std::process::exit(0);
+                }
             }
             Err(error) => {
                 tracing::warn!(%error, "server app update failed");
@@ -158,34 +179,65 @@ impl UpdateHandle {
     }
 
     fn install(&self, candidate: &UpdateCandidate) -> Result<(), String> {
-        let sums_url = streamdeck_update::checksums_url(&candidate.version);
-        let script = INSTALL_SCRIPT
-            .replace("__SUMS_URL__", &streamdeck_update::ps_quote(&sums_url))
-            .replace(
-                "__INSTALLER_NAME__",
-                &streamdeck_update::ps_quote(&candidate.installer_name),
-            )
-            .replace(
-                "__INSTALLER_URL__",
-                &streamdeck_update::ps_quote(&candidate.installer_url),
-            )
-            .replace(
-                "__APP_NAME__",
-                &streamdeck_update::ps_quote(&candidate.app_name),
-            )
-            .replace(
-                "__APP_URL__",
-                &streamdeck_update::ps_quote(&candidate.app_url),
-            )
-            .replace(
-                "__CONFIG__",
-                &streamdeck_update::ps_quote(&self.config_path.display().to_string()),
-            )
-            .replace(
-                "__DATA__",
-                &streamdeck_update::ps_quote(&self.data_dir.display().to_string()),
-            );
-        run_powershell(&script).map(|_| ())
+        match &candidate.package {
+            #[cfg(target_os = "windows")]
+            UpdatePackage::Windows {
+                installer_url,
+                app_url,
+                installer_name,
+                app_name,
+            } => {
+                let sums_url = streamdeck_update::checksums_url(&candidate.version);
+                let script = INSTALL_SCRIPT
+                    .replace("__SUMS_URL__", &streamdeck_update::ps_quote(&sums_url))
+                    .replace(
+                        "__INSTALLER_NAME__",
+                        &streamdeck_update::ps_quote(installer_name),
+                    )
+                    .replace(
+                        "__INSTALLER_URL__",
+                        &streamdeck_update::ps_quote(installer_url),
+                    )
+                    .replace("__APP_NAME__", &streamdeck_update::ps_quote(app_name))
+                    .replace("__APP_URL__", &streamdeck_update::ps_quote(app_url))
+                    .replace(
+                        "__CONFIG__",
+                        &streamdeck_update::ps_quote(&self.config_path.display().to_string()),
+                    )
+                    .replace(
+                        "__DATA__",
+                        &streamdeck_update::ps_quote(&self.data_dir.display().to_string()),
+                    );
+                run_powershell(&script).map(|_| ())
+            }
+            #[cfg(target_os = "macos")]
+            UpdatePackage::Macos {
+                dmg_url,
+                dmg_name,
+                checksum_url,
+            } => {
+                let relaunch_args = vec![
+                    "--config".to_owned(),
+                    self.config_path.display().to_string(),
+                    "--data-dir".to_owned(),
+                    self.data_dir.display().to_string(),
+                ];
+                streamdeck_update::install_macos_dmg_update(
+                    "com.streamdeck.server",
+                    &candidate.version,
+                    "StreamDeck Server.app",
+                    dmg_name,
+                    dmg_url,
+                    checksum_url,
+                    "StreamDeck-Server-App",
+                    &["Contents/MacOS/server.toml", "Contents/scripts"],
+                    &relaunch_args,
+                )
+            }
+            _ => Err(
+                "Automatic server-app updates are supported on Windows and macOS only".to_owned(),
+            ),
+        }
     }
 }
 
@@ -196,14 +248,24 @@ struct LatestRelease {
 
 fn fetch_latest_release() -> Result<LatestRelease, String> {
     let latest = streamdeck_update::fetch_latest_version_public("StreamDeck-Server-App")?;
-    let version = latest.version;
+    let version = latest.version.clone();
+    let package = update_package(&version, &latest.tag)?;
+    let newer = streamdeck_update::is_newer(&version, env!("CARGO_PKG_VERSION"));
+    Ok(LatestRelease {
+        newer,
+        candidate: UpdateCandidate {
+            version,
+            release_url: latest.release_url,
+            package,
+        },
+    })
+}
+
+#[cfg(target_os = "windows")]
+fn update_package(version: &str, tag: &str) -> Result<UpdatePackage, String> {
     let installer_name = format!("StreamDeck-Server-{version}-windows-x64.exe");
     let app_name = format!("StreamDeck-Server-App-{version}-windows-x64.exe");
-    let asset_base = format!(
-        "{}/{}",
-        streamdeck_update::RELEASES_DOWNLOAD_BASE,
-        latest.tag
-    );
+    let asset_base = format!("{}/{}", streamdeck_update::RELEASES_DOWNLOAD_BASE, tag);
     let installer_url = format!("{asset_base}/{installer_name}");
     let app_url = format!("{asset_base}/{app_name}");
     if !streamdeck_update::allowed_asset_url(&installer_url)
@@ -211,20 +273,38 @@ fn fetch_latest_release() -> Result<LatestRelease, String> {
     {
         return Err("GitHub release has an unexpected download URL".to_owned());
     }
-    let newer = streamdeck_update::is_newer(&version, env!("CARGO_PKG_VERSION"));
-    Ok(LatestRelease {
-        newer,
-        candidate: UpdateCandidate {
-            version,
-            release_url: latest.release_url,
-            installer_url,
-            app_url,
-            installer_name,
-            app_name,
-        },
+    Ok(UpdatePackage::Windows {
+        installer_url,
+        app_url,
+        installer_name,
+        app_name,
     })
 }
 
+#[cfg(target_os = "macos")]
+fn update_package(version: &str, tag: &str) -> Result<UpdatePackage, String> {
+    let dmg_name = format!("StreamDeck-Server-App-{version}-macos-universal.dmg");
+    let asset_base = format!("{}/{}", streamdeck_update::RELEASES_DOWNLOAD_BASE, tag);
+    let dmg_url = format!("{asset_base}/{dmg_name}");
+    let checksum_url = format!("{asset_base}/{dmg_name}.sha256");
+    if !streamdeck_update::allowed_asset_url(&dmg_url)
+        || !streamdeck_update::allowed_asset_url(&checksum_url)
+    {
+        return Err("GitHub release has an unexpected download URL".to_owned());
+    }
+    Ok(UpdatePackage::Macos {
+        dmg_url,
+        dmg_name,
+        checksum_url,
+    })
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "macos")))]
+fn update_package(_version: &str, _tag: &str) -> Result<UpdatePackage, String> {
+    Err("Automatic server-app updates are supported on Windows and macOS only".to_owned())
+}
+
+#[cfg(target_os = "windows")]
 fn run_powershell(script: &str) -> Result<String, String> {
     streamdeck_update::run_powershell(script, &[]).map_err(|error| match error {
         streamdeck_update::PowerShellError::Unsupported => {
@@ -234,6 +314,7 @@ fn run_powershell(script: &str) -> Result<String, String> {
     })
 }
 
+#[cfg(target_os = "windows")]
 const INSTALL_SCRIPT: &str = r#"
 $ErrorActionPreference = 'Stop';
 $ProgressPreference = 'SilentlyContinue';
@@ -272,3 +353,27 @@ try {
   exit 1;
 }
 "#;
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    use super::{UpdatePackage, update_package};
+
+    #[test]
+    fn macos_update_uses_the_native_dmg_and_sidecar_checksum() {
+        let package = update_package("0.4.99", "v0.4.99").expect("package");
+        let UpdatePackage::Macos {
+            dmg_name,
+            dmg_url,
+            checksum_url,
+        } = package
+        else {
+            panic!("expected macOS update package");
+        };
+        assert_eq!(dmg_name, "StreamDeck-Server-App-0.4.99-macos-universal.dmg");
+        assert_eq!(
+            dmg_url,
+            "https://github.com/AnassAzeroual/StreamDeckv2/releases/download/v0.4.99/StreamDeck-Server-App-0.4.99-macos-universal.dmg"
+        );
+        assert_eq!(checksum_url, format!("{dmg_url}.sha256"));
+    }
+}

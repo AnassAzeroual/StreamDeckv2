@@ -1,4 +1,4 @@
-﻿# StreamDeck v2 â€” example server configuration.
+﻿# StreamDeck v2 — example server configuration.
 #
 # Validate without opening sockets or advertising:
 #   cargo run -p streamdeck-server -- --check --config config/server.example.toml
@@ -16,7 +16,7 @@
 # names, icons, colors, and feedback modes (the public catalog).
 
 [identity]
-# Required display name: 1â€“48 characters, trimmed, no control characters.
+# Required display name: 1–48 characters, trimmed, no control characters.
 # Advertised as mDNS TXT `name`; changing it does not invalidate pairings.
 name = "Streaming Rig"
 

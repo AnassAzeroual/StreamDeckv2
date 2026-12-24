@@ -63,6 +63,8 @@ pub struct UiServer {
     pub config_pairing_mode: PairingMode,
     /// Configured approval policy.
     pub config_pairing_approval: PairingApproval,
+    /// macOS input is unavailable because Accessibility permission is missing.
+    pub needs_accessibility_permission: bool,
     /// When the server became ready (UI uptime display).
     pub started_at: Instant,
 }
@@ -264,6 +266,11 @@ async fn start_server(
         pin_rx,
         config_pairing_mode,
         config_pairing_approval,
+        needs_accessibility_permission: cfg!(target_os = "macos")
+            && is_accessibility_permission_failure(
+                server.input_health().is_unavailable(),
+                server.input_health().detail.as_deref(),
+            ),
         started_at: Instant::now(),
     };
     if ready.send(Ok(ui)).is_err() {
@@ -272,4 +279,30 @@ async fn start_server(
         return None;
     }
     Some((server, logging_guard))
+}
+
+fn is_accessibility_permission_failure(input_unavailable: bool, detail: Option<&str>) -> bool {
+    input_unavailable && detail.is_some_and(|detail| detail.contains("Accessibility permission"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_accessibility_permission_failure;
+
+    #[test]
+    fn detects_macos_accessibility_permission_failures_only() {
+        assert!(is_accessibility_permission_failure(
+            true,
+            Some("input permission denied (on macOS, grant Accessibility permission and restart)")
+        ));
+        assert!(!is_accessibility_permission_failure(true, None));
+        assert!(!is_accessibility_permission_failure(
+            true,
+            Some("input backend unavailable")
+        ));
+        assert!(!is_accessibility_permission_failure(
+            false,
+            Some("input permission denied (on macOS, grant Accessibility permission and restart)")
+        ));
+    }
 }

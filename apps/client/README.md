@@ -12,7 +12,7 @@ protocol, Tauri commands/events and Android native bridge are unchanged.
 ## Toolchain
 
 - Angular **22.3.4** / CLI **22.3.2**, TypeScript **6.0.x**, Vitest.
-- Node **26.10.0** (`.nvmrc`; run `nvm use`) or a supported Node ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â°ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¥24.15.
+- Node **26.10.0** (`.nvmrc`; run `nvm use`) or a supported Node ≥24.15.
   Angular 22 does not officially support Node 25; use 24.15+ or 26+.
 - Tauri **2.13.1**, `@tauri-apps/api` 2.13.0, dialog 2.9.0, fs 2.8.0.
 - Icons: static Lucide icon data vendored in `tools/icon-source.json` (ISC);
@@ -72,7 +72,7 @@ Key practices:
 - Full-page routed UI (no popups): connection pages, deck, settings, profiles,
   import/export, delete confirmation, editor, focus key editor via query
   `?slot=N&mode=edit|chooser`; Android hardware back follows WebView history
-  (Settings ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ deck, folder ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ parent, root deck ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ exit). State-driven redirects
+  (Settings → deck, folder → parent, root deck → exit). State-driven redirects
   use `replaceUrl` so transient states never pollute history.
 - Folder navigation is URL query (`/deck?folder=a&folder=b`).
 - **Key chooser (add/edit key)** lists the PC's installed applications
@@ -80,7 +80,7 @@ Key practices:
   Menu/UWP, macOS `/Applications` + `/System/Applications` + `~/Applications`,
   Linux `.desktop`) in an **Installed apps** category: a searchable launcher
   grid (name match, also path/args) with **real app icons extracted by the
-  server's OS** (64Ãƒâ€”64 PNG data URLs), full app names wrapping instead of
+  server's OS** (64×64 PNG data URLs), full app names wrapping instead of
   truncated paths, and a result count. Selecting an app creates a ready-to-save
   Launch action (name/path/args prefilled) and opens the key editor. Every
   chooser category is collapsible; headers pin flush to the top of the page body
@@ -90,7 +90,7 @@ Key practices:
   `icon` data URL per application in `hello_accepted` (bounded and additive;
   protocol stays v6). Icons are **not** in `AppSnapshot`, so event-driven
   refreshes stay small; `get_application_icons` fetches them once per app set,
-  and `ClientStore` caches the `path`/`args` Ã¢â€ â€™ icon map. Missing or malformed
+  and `ClientStore` caches the `path`/`args` → icon map. Missing or malformed
   icons fall back to deterministic coloured monogram tiles. Windows extracts
   shell icons (including packaged apps) via a PowerShell/C# helper; macOS uses
   a best-effort AppKit batch (not locally validated); Linux currently reports no
@@ -133,7 +133,7 @@ Key practices:
   This avoids a WebView quirk where `history.back()` after a canceled popstate
   did nothing.
 - Component-scoped styles plus shared tokens/base controls; responsive mobile
-  header, safe areas, landscape CÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂRÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢RÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂC deck reflow, keep-screen bridge.
+  header, safe areas, landscape C×R→R×C deck reflow, keep-screen bridge.
 
 ## Tauri/WebView gotchas
 

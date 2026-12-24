@@ -10,6 +10,11 @@ mod powershell;
 mod release;
 mod version;
 
+#[cfg(target_os = "macos")]
+mod macos;
+
+#[cfg(target_os = "macos")]
+pub use macos::install_macos_dmg_update;
 pub use powershell::{PowerShellError, ps_quote, run_powershell, spawn_powershell};
 pub use release::{
     LatestRelease, LatestReleaseCheck, LatestVersionInfo, RELEASES_DOWNLOAD_BASE, ReleaseAsset,

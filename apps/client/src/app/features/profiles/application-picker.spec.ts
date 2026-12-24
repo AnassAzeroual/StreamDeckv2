@@ -48,6 +48,50 @@ describe('ApplicationPicker', () => {
     expect(picked[0]?.name).toBe('Calculator');
   });
 
+  it('marks only the matching app as current when paths share a launcher', async () => {
+    const macApps: ApplicationDto[] = [
+      {
+        name: 'Safari',
+        path: '/usr/bin/open',
+        args: ['-a', '/Applications/Safari.app'],
+      },
+      {
+        name: 'Notes',
+        path: '/usr/bin/open',
+        args: ['-a', '/System/Applications/Notes.app'],
+      },
+    ];
+    const fixture = TestBed.createComponent(ApplicationPicker);
+    fixture.componentRef.setInput('applications', macApps);
+    fixture.componentRef.setInput('currentTarget', '/usr/bin/open');
+    fixture.componentRef.setInput('currentArgs', ['-a', '/System/Applications/Notes.app']);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+
+    expect(root.querySelectorAll('.app-picker-current').length).toBe(1);
+    expect(root.querySelectorAll('.app-picker-current')[0]?.textContent).toContain('Notes');
+  });
+
+  it('keeps a v0.4.29 Mac open command current after apps switch to bundle paths', async () => {
+    const macApps: ApplicationDto[] = [
+      { name: 'Safari', path: '/Applications/Safari.app', args: [] },
+      { name: 'Notes', path: '/System/Applications/Notes.app', args: [] },
+    ];
+    const fixture = TestBed.createComponent(ApplicationPicker);
+    fixture.componentRef.setInput('applications', macApps);
+    fixture.componentRef.setInput('currentTarget', '/usr/bin/open');
+    fixture.componentRef.setInput('currentArgs', ['-a', '/System/Applications/Notes.app/']);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+
+    expect(root.querySelectorAll('.app-picker-current').length).toBe(1);
+    expect(root.querySelectorAll('.app-picker-current')[0]?.textContent).toContain('Notes');
+  });
+
   it('shows an empty-state message when no application matches', async () => {
     const fixture = TestBed.createComponent(ApplicationPicker);
     fixture.componentRef.setInput('applications', []);

@@ -101,6 +101,26 @@ describe('ClientStore', () => {
     expect(api.getAppSnapshot).toHaveBeenCalledTimes(1);
   });
 
+  it('exposes the OS of the connected server for platform-aware defaults', async () => {
+    const snapshot = connected();
+    (snapshot as { servers?: unknown[] }).servers = [
+      { id: 'srv-1', name: 'Mac PC', platform: 'macos' },
+    ];
+    api.getAppSnapshot.mockResolvedValue(snapshot);
+    const store = TestBed.inject(ClientStore);
+
+    await store.start();
+    expect(store.serverPlatform()).toBe('macos');
+
+    const disconnectedSnapshot = disconnected();
+    (disconnectedSnapshot as { servers?: unknown[] }).servers = [
+      { id: 'srv-1', name: 'Mac PC', platform: 'macos' },
+    ];
+    api.getAppSnapshot.mockResolvedValue(disconnectedSnapshot);
+    await store.refresh(true);
+    expect(store.serverPlatform()).toBeNull();
+  });
+
   it('exposes OS actions advertised by the server snapshot', async () => {
     const withOsActions = connected();
     (withOsActions as { systemActions: unknown[] }).systemActions = [

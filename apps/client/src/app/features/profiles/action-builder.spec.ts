@@ -39,11 +39,12 @@ describe('ActionBuilder', () => {
     TestBed.resetTestingModule();
   });
 
-  async function create(initial: CustomAction, showDelete = false) {
+  async function create(initial: CustomAction, showDelete = false, platform: 'windows' | 'macos' = 'windows') {
     const fixture = TestBed.createComponent(ActionBuilder);
     fixture.componentRef.setInput('action', initial);
     fixture.componentRef.setInput('profiles', profiles);
     fixture.componentRef.setInput('applications', applications);
+    fixture.componentRef.setInput('platform', platform);
     fixture.componentRef.setInput('showDelete', showDelete);
     fixture.detectChanges();
     await fixture.whenStable();
@@ -164,6 +165,28 @@ describe('ActionBuilder', () => {
       .click();
     fixture.detectChanges();
     expect(latest().steps[0]).toEqual({ type: 'hotkey', key: 'ctrl+k', delayMs: 0 });
+  });
+
+  it('uses a macOS launch placeholder and defaults when the server is macOS', async () => {
+    const { fixture, latest } = await create(action(), false, 'macos');
+    const root = fixture.nativeElement as HTMLElement;
+
+    const addType = root.querySelector<HTMLSelectElement>('[data-testid="add-step-type"]')!;
+    addType.value = 'launch';
+    addType.dispatchEvent(new Event('change', { bubbles: true }));
+    fixture.detectChanges();
+    root.querySelector<HTMLButtonElement>('[data-testid="add-step"]')!.click();
+    fixture.detectChanges();
+
+    expect(latest().steps[1]).toEqual({
+      type: 'launch',
+      target: '/System/Applications/Calculator.app',
+      args: [],
+      delayMs: 0,
+    });
+    const target = root.querySelector<HTMLInputElement>('[data-testid="step-1-target"]')!;
+    expect(target.placeholder).toContain('.app');
+    expect(target.placeholder).not.toContain('notepad');
   });
 
   it('renders a folder action without step controls and picks a launch application', async () => {

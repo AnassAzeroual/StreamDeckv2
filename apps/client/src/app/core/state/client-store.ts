@@ -13,7 +13,10 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import type { AppSnapshotDto_Serialize as AppSnapshot } from '../api/bindings';
+import type {
+  AppSnapshotDto_Serialize as AppSnapshot,
+  ServerPlatformDto,
+} from '../api/bindings';
 import { ClientApi, type FeedbackPayload } from '../api/client-api';
 import { errorMessage } from '../api/api-error';
 import { ClientEvents, type Unlisten } from '../api/event-bridge';
@@ -47,6 +50,12 @@ export class ClientStore {
   );
   readonly pairing = computed(() => this.snapshot()?.pairing ?? null);
   readonly servers = computed(() => this.snapshot()?.servers ?? []);
+  /** OS of the connected server, used for platform-appropriate defaults/labels. */
+  readonly serverPlatform = computed<ServerPlatformDto | null>(() => {
+    const id = this.connection()?.serverId;
+    if (!id) return null;
+    return this.servers().find((server) => server.id === id)?.platform ?? null;
+  });
   readonly deck = computed(() => this.snapshot()?.deck ?? null);
   readonly profiles = computed(() => this.snapshot()?.profiles ?? []);
   readonly customActions = computed(() => this.snapshot()?.customActions ?? []);

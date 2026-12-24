@@ -86,6 +86,47 @@ describe('action model', () => {
     });
   });
 
+  it('uses macOS-appropriate defaults and templates while leaving other platforms unchanged', () => {
+    expect(defaultStep('script', profiles, 'macos')).toEqual({
+      type: 'script',
+      language: 'sh',
+      code: 'echo "Hello from StreamDeck"',
+      timeoutMs: 15000,
+      delayMs: 0,
+    });
+    expect(defaultStep('hotkey', profiles, 'macos')).toEqual({
+      type: 'hotkey',
+      key: 'meta+shift+s',
+      delayMs: 0,
+    });
+    expect(defaultStep('launch', profiles, 'macos')).toEqual({
+      type: 'launch',
+      target: '/System/Applications/Calculator.app',
+      args: [],
+      delayMs: 0,
+    });
+    expect(createTemplate('close', profiles, 'macos')?.steps).toEqual([
+      { type: 'hotkey', key: 'meta+w', delayMs: 0 },
+    ]);
+    expect(createTemplate('close', profiles, 'linux')?.steps).toEqual([
+      { type: 'hotkey', key: 'alt+f4', delayMs: 0 },
+    ]);
+    expect(createTemplate('script', profiles, 'macos')?.steps[0]).toMatchObject({
+      type: 'script',
+      language: 'sh',
+    });
+    expect(createTemplate('multi', profiles, 'macos')?.steps[0]).toMatchObject({
+      type: 'hotkey',
+      key: 'meta+shift+s',
+    });
+    expect(createTemplate('launch', profiles, 'macos')?.steps[0]).toEqual({
+      type: 'launch',
+      target: '/System/Applications/Calculator.app',
+      args: [],
+      delayMs: 0,
+    });
+  });
+
   it('creates the Stream Deck timer as an editable five-minute countdown', () => {
     const timer = createTimerTemplate();
     expect(timer.name).toBe('Timer');

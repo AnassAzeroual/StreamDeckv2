@@ -1,0 +1,107 @@
+name: Build Windows release assets
+
+# Builds the Windows client (portable + NSIS) and server (CLI + GUI) from an
+# existing tag and attaches them to that GitHub Release. The macOS workflow is
+# separate because Tauri and Rust desktop bundles are built on their own OS.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to attach the Windows artifacts to (e.g. v0.4.30)
+        required: true
+        default: v0.4.30
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-release-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    name: Windows x64 client and server
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out the release tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: apps/client/.nvmrc
+          cache: npm
+          cache-dependency-path: apps/client/package-lock.json
+
+      - name: Set up the pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.98.1"
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: windows-release
+
+      - name: Install frontend dependencies
+        working-directory: apps/client
+        run: npm ci
+
+      - name: Build server CLI and GUI
+        run: cargo build --release -p streamdeck-server -p streamdeck-server-app
+
+      - name: Build client and NSIS installer
+        working-directory: apps/client
+        env:
+          CI: "true"
+        run: npm run tauri build -- --bundles nsis
+
+      - name: Stage Windows release assets and SHA256SUMS.txt
+        shell: pwsh
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:TAG -notmatch '^v\d+\.\d+\.\d+$') { throw "Invalid release tag: $($env:TAG)" }
+          $version = $env:TAG.Substring(1)
+          $stage = "target/release-assets/$($env:TAG)"
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+
+          $client = 'target/release/streamdeck-client.exe'
+          $server = 'target/release/streamdeck-server.exe'
+          $serverApp = 'target/release/streamdeck-server-app.exe'
+          foreach ($file in @($client, $server, $serverApp)) {
+            if (-not (Test-Path -LiteralPath $file)) { throw "Missing build output: $file" }
+          }
+          $nsis = Get-ChildItem -LiteralPath 'target/release/bundle/nsis' -Filter '*-setup.exe' -File |
+            Select-Object -First 1
+          if (-not $nsis) { throw 'NSIS client installer was not produced' }
+
+          Copy-Item -LiteralPath $client -Destination "$stage/StreamDeck-$version-windows-x64-client.exe"
+          Copy-Item -LiteralPath $nsis.FullName -Destination "$stage/StreamDeck-Client-Setup-$version-windows-x64.exe"
+          Copy-Item -LiteralPath $server -Destination "$stage/StreamDeck-Server-$version-windows-x64.exe"
+          Copy-Item -LiteralPath $serverApp -Destination "$stage/StreamDeck-Server-App-$version-windows-x64.exe"
+
+          $files = Get-ChildItem -LiteralPath $stage -File |
+            Where-Object { $_.Name -ne 'SHA256SUMS.txt' } |
+            Sort-Object Name
+          $lines = foreach ($file in $files) {
+            $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $($file.Name)"
+          }
+          $lines | Set-Content -LiteralPath "$stage/SHA256SUMS.txt" -Encoding ascii
+          Get-ChildItem -LiteralPath $stage | Select-Object Name, Length
+
+      - name: Attach Windows assets to the GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stage = "target/release-assets/$($env:TAG)/*"
+          gh release view $env:TAG --repo $env:GITHUB_REPOSITORY | Out-Null
+          gh release upload $env:TAG $stage --repo $env:GITHUB_REPOSITORY --clobber

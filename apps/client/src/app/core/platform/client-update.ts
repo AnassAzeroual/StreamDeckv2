@@ -75,17 +75,12 @@ function emptyStatus(): ClientUpdateStatus {
 }
 
 /** Parse the native bridge's JSON snapshot, ignoring malformed payloads. */
-export function parseClientUpdateStatus(
-  raw: string | null | undefined,
-): ClientUpdateStatus | null {
+export function parseClientUpdateStatus(raw: string | null | undefined): ClientUpdateStatus | null {
   if (!raw) return null;
   try {
     const value = JSON.parse(raw) as Record<string, unknown>;
     const phase = value['phase'];
-    if (
-      typeof phase !== 'string' ||
-      !PHASES.includes(phase as ClientUpdatePhase)
-    ) {
+    if (typeof phase !== 'string' || !PHASES.includes(phase as ClientUpdatePhase)) {
       return null;
     }
     const text = (key: string): string | null => {
@@ -117,10 +112,13 @@ export function parseClientUpdateStatus(
 export function isUpdateActionable(status: ClientUpdateStatus | null): boolean {
   return (
     status !== null &&
-    ['available', 'downloading', 'ready', 'permission', 'installing'].includes(
-      status.phase,
-    )
+    ['available', 'downloading', 'ready', 'permission', 'installing'].includes(status.phase)
   );
+}
+
+/** Desktop update checks use the Rust updater on Windows and macOS. */
+export function isDesktopUpdatePlatform(platform: string | null | undefined): boolean {
+  return ['windows', 'macos'].includes(platform?.trim().toLowerCase() ?? '');
 }
 
 /** Compare dotted numeric versions; a leading v and prerelease/build suffix are ignored. */
@@ -179,9 +177,13 @@ export class ClientUpdate {
   observeServerVersion(
     serverVersion: string | null | undefined,
     clientVersion: string | null | undefined,
+    clientPlatform: string | null | undefined,
   ): void {
-    const next =
-      serverVersion && clientVersion ? { serverVersion, clientVersion } : null;
+    if (!this.native.updateSupported() && !isDesktopUpdatePlatform(clientPlatform)) {
+      this.serverHint.set(null);
+      return;
+    }
+    const next = serverVersion && clientVersion ? { serverVersion, clientVersion } : null;
     const previous = this.serverHint();
     if (
       previous?.serverVersion === next?.serverVersion &&
@@ -195,17 +197,18 @@ export class ClientUpdate {
     }
   }
 
-  /** Check once per app session when the deck first mounts. */
-  start(): void {
+  /** Check once per app session on supported desktop clients. */
+  start(clientPlatform: string | null | undefined): void {
     if (this.started) return;
-    this.started = true;
     if (this.native.updateSupported()) {
+      this.started = true;
       if (!this.native.checkForUpdate()) return;
       this.poll();
       this.continuePolling();
       return;
     }
-    if (!isTauri()) return;
+    if (!isDesktopUpdatePlatform(clientPlatform) || !isTauri()) return;
+    this.started = true;
     this.rawStatus.set({ ...emptyStatus(), phase: 'checking' });
     void this.checkDesktop();
   }
@@ -269,15 +272,14 @@ export class ClientUpdate {
     ) {
       return base;
     }
-    const sameRelease =
-      base?.phase === 'available' && base.latestVersion === hint.serverVersion;
+    const sameRelease = base?.phase === 'available' && base.latestVersion === hint.serverVersion;
     return {
       ...(base ?? emptyStatus()),
       phase: 'available',
       currentVersion: hint.clientVersion,
       latestVersion: hint.serverVersion,
-      releaseName: sameRelease ? base?.releaseName ?? null : null,
-      releaseUrl: sameRelease ? base?.releaseUrl ?? null : null,
+      releaseName: sameRelease ? (base?.releaseName ?? null) : null,
+      releaseUrl: sameRelease ? (base?.releaseUrl ?? null) : null,
       bytesDownloaded: 0,
       totalBytes: 0,
       error: null,

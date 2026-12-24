@@ -358,4 +358,27 @@ mod tests {
         assert!(entries[0].message.contains("answer=42"));
         assert!(entries[0].message.contains("client=phone"));
     }
+
+    #[test]
+    fn ui_layer_keeps_a_structured_engine_failure_message() {
+        let hub = Arc::new(LogHub::new(16));
+        let subscriber = tracing_subscriber::registry().with(UiLogLayer {
+            hub: Arc::clone(&hub),
+        });
+        tracing::subscriber::with_default(subscriber, || {
+            tracing::warn!(
+                duration_ms = 102,
+                message = %"macOS Accessibility permission is required",
+                "run failed"
+            );
+        });
+        let entries = hub.since(0);
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].level, "warn");
+        assert!(
+            entries[0]
+                .message
+                .contains("macOS Accessibility permission is required")
+        );
+    }
 }

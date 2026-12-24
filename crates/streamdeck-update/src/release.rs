@@ -1,9 +1,8 @@
 //! GitHub release metadata lookup and asset URL validation.
 //!
-//! Release data is fetched through the built-in Windows PowerShell (see
-//! [`crate::run_powershell`]) so neither client nor server app needs an
-//! HTTP/TLS stack; every updater uses the same release endpoint, parsing,
-//! version validation, and asset allowlist.
+//! Release data is fetched through the built-in Windows PowerShell or the
+//! macOS system curl. Both paths feed the same parsing, version validation and
+//! asset allowlist.
 
 use crate::{is_valid_version, normalize_version, ps_quote, run_powershell};
 
@@ -169,11 +168,25 @@ pub fn fetch_latest_release_conditional(
 pub fn fetch_latest_version_public(user_agent: &str) -> Result<LatestVersionInfo, String> {
     const LATEST_RELEASE_PAGE: &str =
         "https://github.com/AnassAzeroual/StreamDeckv2/releases/latest";
-    let script = PUBLIC_CHECK_SCRIPT
-        .replace("__URL__", &ps_quote(LATEST_RELEASE_PAGE))
-        .replace("__USER_AGENT__", &ps_quote(user_agent));
-    let output = run_powershell(&script, &[]).map_err(|error| error.to_string())?;
-    parse_latest_version_location(&output)
+    #[cfg(windows)]
+    {
+        let script = PUBLIC_CHECK_SCRIPT
+            .replace("__URL__", &ps_quote(LATEST_RELEASE_PAGE))
+            .replace("__USER_AGENT__", &ps_quote(user_agent));
+        let output = run_powershell(&script, &[]).map_err(|error| error.to_string())?;
+        parse_latest_version_location(&output)
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let location =
+            crate::macos::fetch_latest_version_location(LATEST_RELEASE_PAGE, user_agent)?;
+        parse_latest_version_location(&location)
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    {
+        let _ = (LATEST_RELEASE_PAGE, user_agent);
+        Err("Automatic updates are supported on Windows and macOS only".to_owned())
+    }
 }
 
 fn parse_latest_version_location(location: &str) -> Result<LatestVersionInfo, String> {
@@ -292,6 +305,7 @@ try {
 $payload | ConvertTo-Json -Depth 7 -Compress
 ";
 
+#[cfg(windows)]
 const PUBLIC_CHECK_SCRIPT: &str = r#"
 $ErrorActionPreference = 'Stop';
 $ProgressPreference = 'SilentlyContinue';

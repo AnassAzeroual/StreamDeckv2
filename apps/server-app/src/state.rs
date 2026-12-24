@@ -105,16 +105,17 @@ impl Default for LogsState {
 
 impl LogsState {
     /// Pull new log lines from the hub, keeping at most 4,000 in the view.
-    pub(crate) fn drain(&mut self, hub: &LogHub) {
+    pub(crate) fn drain(&mut self, hub: &LogHub) -> Vec<UiLogEntry> {
         let entries = hub.since(self.seq);
         if let Some(last) = entries.last() {
             self.seq = last.seq;
         }
-        self.entries.extend(entries);
+        self.entries.extend(entries.iter().cloned());
         if self.entries.len() > MAX_LOG_ENTRIES {
             let drop = self.entries.len() - MAX_LOG_ENTRIES;
             self.entries.drain(0..drop);
         }
+        entries
     }
 
     /// Clear the captured view without touching the on-disk log file.

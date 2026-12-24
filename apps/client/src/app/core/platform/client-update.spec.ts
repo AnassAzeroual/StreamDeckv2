@@ -6,6 +6,7 @@ import {
   ClientUpdate,
   isNewerVersion,
   isUpdateActionable,
+  isDesktopUpdatePlatform,
   parseClientUpdateStatus,
 } from './client-update';
 
@@ -39,29 +40,31 @@ describe('client update status', () => {
   });
 
   it('shows the download button only for actionable phases', () => {
-    expect(isUpdateActionable(parseClientUpdateStatus(JSON.stringify(base)))).toBe(
-      true,
-    );
+    expect(isUpdateActionable(parseClientUpdateStatus(JSON.stringify(base)))).toBe(true);
     expect(
       isUpdateActionable(
         parseClientUpdateStatus(JSON.stringify({ ...base, phase: 'downloading' })),
       ),
     ).toBe(true);
     expect(
-      isUpdateActionable(
-        parseClientUpdateStatus(JSON.stringify({ ...base, phase: 'up_to_date' })),
-      ),
+      isUpdateActionable(parseClientUpdateStatus(JSON.stringify({ ...base, phase: 'up_to_date' }))),
     ).toBe(false);
     expect(
-      isUpdateActionable(
-        parseClientUpdateStatus(JSON.stringify({ ...base, phase: 'error' })),
-      ),
+      isUpdateActionable(parseClientUpdateStatus(JSON.stringify({ ...base, phase: 'error' }))),
     ).toBe(false);
     expect(isUpdateActionable(null)).toBe(false);
   });
 });
 
 describe('version comparison and server update hints', () => {
+  it('enables desktop update checks for Windows and macOS', () => {
+    expect(isDesktopUpdatePlatform('windows')).toBe(true);
+    expect(isDesktopUpdatePlatform(' Windows ')).toBe(true);
+    expect(isDesktopUpdatePlatform('macos')).toBe(true);
+    expect(isDesktopUpdatePlatform('android')).toBe(false);
+    expect(isDesktopUpdatePlatform(null)).toBe(false);
+  });
+
   it('compares dotted versions numerically', () => {
     expect(isNewerVersion('0.4.14', '0.4.13')).toBe(true);
     expect(isNewerVersion('v0.5.0', '0.4.99')).toBe(true);
@@ -82,9 +85,9 @@ describe('version comparison and server update hints', () => {
     });
     const service = TestBed.inject(ClientUpdate);
     expect(service.status()).toBeNull();
-    service.observeServerVersion('0.4.13', '0.4.13');
+    service.observeServerVersion('0.4.13', '0.4.13', 'windows');
     expect(service.status()).toBeNull();
-    service.observeServerVersion('0.4.14', '0.4.13');
+    service.observeServerVersion('0.4.14', '0.4.13', 'windows');
     const status = service.status();
     expect(status?.phase).toBe('available');
     expect(status?.latestVersion).toBe('0.4.14');
@@ -92,5 +95,23 @@ describe('version comparison and server update hints', () => {
     expect(isUpdateActionable(status)).toBe(true);
     TestBed.resetTestingModule();
     vi.restoreAllMocks();
+  });
+
+  it('surfaces server update hints for the macOS desktop client', () => {
+    TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: NativeBridge,
+          useValue: { updateSupported: () => false },
+        },
+        { provide: ClientApi, useValue: {} },
+      ],
+    });
+    const service = TestBed.inject(ClientUpdate);
+    service.observeServerVersion('0.4.99', '0.4.13', 'macos');
+    const status = service.status();
+    expect(status?.phase).toBe('available');
+    expect(status?.latestVersion).toBe('0.4.99');
+    TestBed.resetTestingModule();
   });
 });

@@ -143,7 +143,7 @@ across test restarts (temp data dirs).
       verify); ConnectionSupervisor (pin+token auth, Hello/Pair, RPC timeouts,
       idempotent execute, **shared-profile bootstrap/apply/broadcast and profile
       RPCs**, reconnect backoff, server switch, pairing store); StateProjection
-      (offline/missing/pending/running/active/flash precedence); 37 tests.
+      (offline/missing/pending/running/active/flash precedence); 44 tests.
 - [x] Tauri shell: narrow DTOs, tauri-specta commands/events (23 commands, 7
       events), bindings export; identity/name; token/pinned-fingerprint storage in
       app data; profile file dialogs + fs; CSP/capabilities.
@@ -288,8 +288,8 @@ networks; background throttling/Doze; release signing not yet configured.
 - [ ] Action-authoring hardening: Windows/local-only authoring or PC approval per
       action, audit log, signed/trusted bundles; test-run button and in-app action
       log viewer.
-- [ ] Stream Deck parity: folders/pages, multi-action switch, random action/key
-      logic, soundboard, timer/brightness/sleep/show-hide, custom image icons,
+- [ ] Stream Deck parity: multi-action switch, random action/key logic,
+      soundboard, timer/brightness/sleep/show-hide, custom image icons,
       press/hold/release/double-tap triggers, per-key parameters, plugin model.
 - [ ] Performance: measure touch→execute and state→render latency; tune grid
       animation/re-render; keep control messages small; optional QUIC datagrams
@@ -324,26 +324,27 @@ recovery.
 
 ## Current implementation status
 
-See [README.md](../README.md#delivery-status) for the quick table. At the time of
-writing:
+See [README.md](../README.md#delivery-status) for the quick table. Current
+summary (2026-12-24):
 
 - **Architecture, protocol, workspace, ADRs, research, config/profile samples:**
   implemented; shipped config and starter profiles are demo-free (the demo catalog lives only in apps/server/tests/fixtures/demo/ for tests).
-- **Libraries:** protocol (47+1 tests), input (23), script (5 unit + 21
+- **Libraries:** protocol (49+1 tests), input (23), script (5 unit + 21
   integration), discovery (12 + 2 ignored loopback), transport (13 + doctest),
-  engine (47) — all green on Windows; Linux `cargo check` was performed for
-  input/script by their owner; other crates are Rust-portable but only
-  Windows-tested here.
+  engine (47) — the core suite passes on the current macOS host. The CI workflow
+  runs it on Ubuntu, Windows and macOS; physical platform behavior still needs
+  device validation.
 - **Server:** config/`--check`, identity/TLS, mDNS, QUIC sessions, Hello/Pair/
   Execute/Ping, snapshot/deltas/feedback, dedupe, concurrency, console approval,
   script logs, shutdown, fixed/no-PIN pairing, remove/re-pair, offline
   `--list-paired`/`--unpair`, shared deck store (profiles + custom actions) +
   bootstrap/broadcast + `--import-profiles`, runtime custom-action compile and
   catalog broadcast, inline script execution, open-url/launch/switch-profile
-  system steps — 48 unit + 9 QUIC loopback + 1 console e2e tests green; mDNS
+  system steps — 78 unit + 10 QUIC loopback (+1 ignored) + 1 console e2e tests
+  green; mDNS
   advertise test `#[ignore]` by default (passes with `--ignored` on the dev host).
-- **Client:** `streamdeck-client-core` (37 tests), Tauri shell with 23 typed
-  commands + 7 events and committed bindings, React UI; `npm run build` and
+- **Client:** `streamdeck-client-core` (44 tests), Tauri shell with 29 typed
+  commands + 7 events and committed bindings, Angular 22 UI; `npm run build` and
   `cargo check -p streamdeck-client` green; Windows release exe built and driven
   for sync + action-builder tests.
 - **Android:** `gen/android` generated (targetSdk 37) with manifest,
@@ -361,8 +362,8 @@ writing:
   [device-validation.md](./device-validation.md).
 - **Not yet validated:** two physically separate PCs; DHCP/IP change and Wi-Fi
   drop/roam; a 16 KB-page device; long soak/Doze; multi-action/text macros;
-  folders/pages/press modes/plugin actions; config action-catalog hot reload;
-  release signing/AAB.
+  press modes/plugin actions; config action-catalog hot reload; release
+  signing/AAB; macOS TCC and physical input behavior.
 - **Remaining phases:** Phase 4 leftovers (above), Phase 5 hardening (QR/PAKE,
   token protection, manual IP fallback, state hooks), Phase 6 packaging/CI.
 

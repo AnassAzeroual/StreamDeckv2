@@ -167,13 +167,15 @@ fn platform_actions() -> Vec<SystemActionDescriptor> {
 
 #[cfg(target_os = "macos")]
 fn platform_actions() -> Vec<SystemActionDescriptor> {
+    // Absolute system binary paths: Finder-launched apps get a minimal PATH and
+    // saved profiles may still carry the bare names (resolved in system.rs).
     vec![
         action(
             "os.lock",
             "Lock",
             "Lock this Mac",
             IconName::Lock,
-            "osascript",
+            "/usr/bin/osascript",
             &[
                 "-e",
                 "tell application \"System Events\" to keystroke \"q\" using {command down, control down}",
@@ -184,15 +186,15 @@ fn platform_actions() -> Vec<SystemActionDescriptor> {
             "Sleep",
             "Put this Mac to sleep",
             IconName::Pause,
-            "pmset",
-            &["sleepnow"],
+            "/usr/bin/osascript",
+            &["-e", "tell application \"System Events\" to sleep"],
         ),
         action(
             "os.brightness_up",
             "Brightness up",
             "Increase display brightness with the macOS brightness key",
             IconName::Lightbulb,
-            "osascript",
+            "/usr/bin/osascript",
             &["-e", "tell application \"System Events\" to key code 144"],
         ),
         action(
@@ -200,7 +202,7 @@ fn platform_actions() -> Vec<SystemActionDescriptor> {
             "Brightness down",
             "Decrease display brightness with the macOS brightness key",
             IconName::Lightbulb,
-            "osascript",
+            "/usr/bin/osascript",
             &["-e", "tell application \"System Events\" to key code 145"],
         ),
         action(
@@ -208,7 +210,7 @@ fn platform_actions() -> Vec<SystemActionDescriptor> {
             "Log out",
             "Log out of macOS",
             IconName::Power,
-            "osascript",
+            "/usr/bin/osascript",
             &["-e", "tell application \"System Events\" to log out"],
         ),
         action(
@@ -216,7 +218,7 @@ fn platform_actions() -> Vec<SystemActionDescriptor> {
             "Restart",
             "Restart this Mac",
             IconName::Refresh,
-            "osascript",
+            "/usr/bin/osascript",
             &["-e", "tell application \"System Events\" to restart"],
         ),
         action(
@@ -224,7 +226,7 @@ fn platform_actions() -> Vec<SystemActionDescriptor> {
             "Shut down",
             "Shut down this Mac",
             IconName::Power,
-            "osascript",
+            "/usr/bin/osascript",
             &["-e", "tell application \"System Events\" to shut down"],
         ),
     ]
@@ -347,6 +349,52 @@ mod tests {
         let ids: std::collections::HashSet<&str> =
             cleaned.iter().map(|item| item.id.as_str()).collect();
         assert_eq!(ids.len(), cleaned.len());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_exposes_lock_and_system_commands_with_absolute_paths() {
+        let actions = system_actions();
+        let lock = actions.iter().find(|item| item.id == "os.lock").unwrap();
+        assert_eq!(lock.target, "/usr/bin/osascript");
+        assert!(
+            lock.args
+                .iter()
+                .any(|arg| arg.contains("command down, control down"))
+        );
+        let sleep = actions.iter().find(|item| item.id == "os.sleep").unwrap();
+        assert_eq!(sleep.target, "/usr/bin/osascript");
+        assert!(
+            sleep
+                .args
+                .iter()
+                .any(|arg| arg == "tell application \"System Events\" to sleep")
+        );
+        let brightness_up = actions
+            .iter()
+            .find(|item| item.id == "os.brightness_up")
+            .unwrap();
+        assert!(
+            brightness_up
+                .args
+                .iter()
+                .any(|arg| arg.contains("key code 144"))
+        );
+        let brightness_down = actions
+            .iter()
+            .find(|item| item.id == "os.brightness_down")
+            .unwrap();
+        assert!(
+            brightness_down
+                .args
+                .iter()
+                .any(|arg| arg.contains("key code 145"))
+        );
+        assert!(
+            actions
+                .iter()
+                .all(|item| item.target == "/usr/bin/osascript")
+        );
     }
 
     #[cfg(windows)]

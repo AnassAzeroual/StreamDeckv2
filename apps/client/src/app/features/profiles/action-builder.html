@@ -152,16 +152,27 @@
                   spellcheck="false"
                   [value]="script.code"
                   [attr.data-testid]="'step-' + $index + '-code'"
-                  placeholder='print("Hello from StreamDeck")'
+                  [placeholder]="scriptPlaceholder(script.language)"
                   (input)="setScriptCode($index, script, $event)"
                 ></textarea>
               </label>
-              @if (script.language === 'sh' || script.language === 'bash') {
+              @if (!isMacos() && (script.language === 'sh' || script.language === 'bash')) {
                 <p class="hint hint-warning">
                   <strong>Windows note:</strong> sh/bash use Git Bash (auto-detected) or WSL.
                   Running a bash action opens a console window showing its output and exit code. If
                   neither Git Bash nor WSL is installed, use Python or PowerShell instead. Make sure
                   the code matches the selected language.
+                </p>
+              }
+              @if (isMacos() && script.language === 'powershell') {
+                <p class="hint">
+                  PowerShell on macOS uses PowerShell 7 (<code>pwsh</code>) when installed.
+                </p>
+              }
+              @if (isMacos() && script.language === 'python') {
+                <p class="hint">
+                  Python on macOS uses <code>python3</code>; install Xcode Command Line Tools or
+                  Python 3 if it is not available.
                 </p>
               }
             </div>
@@ -283,7 +294,7 @@
                   <input
                     type="text"
                     [value]="launch.target"
-                    placeholder="notepad.exe or C:\\Tools\\app.exe"
+                    [placeholder]="launchTargetPlaceholder()"
                     [attr.data-testid]="'step-' + $index + '-target'"
                     (input)="setLaunchTarget($index, launch, $event)"
                   />
@@ -433,6 +444,7 @@
 @if (recorderStep() !== null) {
   <app-hotkey-recorder
     [current]="recorderCurrent()"
+    [platform]="platform()"
     (cancel)="recorderStep.set(null)"
     (saveChord)="onRecorderSave($event)"
   />
@@ -441,6 +453,7 @@
   <app-application-picker
     [applications]="applications()"
     [currentTarget]="pickerTarget()"
+    [currentArgs]="pickerArgs()"
     (close)="pickerStep.set(null)"
     (pick)="onPickApplication($event)"
   />

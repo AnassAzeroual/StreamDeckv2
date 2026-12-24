@@ -15,6 +15,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import type { ServerPlatformDto } from '../../core/api/bindings';
 import { Icon } from '../../core/ui/icon';
 import { PageFrame } from '../../core/ui/page-frame';
 import {
@@ -74,8 +75,14 @@ import {
         <p class="hint">
           Click <strong>Save</strong> when done — the Save click is not recorded as part of the
           combination. Press <kbd>Esc</kbd> to cancel. Click the listening area then press again to
-          replace the combination. Combinations reserved by the OS (for example Alt+Tab or Win+L)
-          cannot be captured; use a hardware keyboard on Android.
+          replace the combination.
+          @if (isMacos()) {
+            Combinations reserved by macOS (for example Cmd+Tab or Cmd+Space) cannot be captured;
+            use a hardware keyboard on Android.
+          } @else {
+            Combinations reserved by the OS (for example Alt+Tab or Win+L) cannot be captured; use
+            a hardware keyboard on Android.
+          }
         </p>
         <div class="dialog-actions right">
           <button
@@ -252,9 +259,11 @@ import {
 })
 export class HotkeyRecorder {
   readonly current = input('');
+  readonly platform = input<ServerPlatformDto | null>(null);
   readonly cancel = output<void>();
   readonly saveChord = output<string>();
 
+  protected readonly isMacos = computed(() => this.platform() === 'macos');
   protected readonly captured = signal<{ chord: string; label: string } | null>(null);
   protected readonly held = signal<readonly string[]>([]);
   protected readonly error = signal<string | null>(null);
@@ -266,7 +275,7 @@ export class HotkeyRecorder {
     const captured = this.captured();
     if (captured) return captured.label;
     const held = this.held();
-    return held.length > 0 ? heldLabel(held, false) : '';
+    return held.length > 0 ? heldLabel(held, false, this.platform()) : '';
   });
 
   constructor() {
@@ -316,7 +325,7 @@ export class HotkeyRecorder {
       }
       if (event.repeat) return;
 
-      const result = chordFromEvent(event);
+      const result = chordFromEvent(event, this.platform());
       if ('error' in result) {
         this.error.set(result.error);
         return;

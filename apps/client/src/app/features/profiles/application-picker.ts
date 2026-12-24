@@ -54,19 +54,22 @@ import { PageFrame } from '../../core/ui/page-frame';
             <div class="app-picker-empty">
               @if (applications().length === 0) {
                 The PC did not report installed applications. Reconnect to refresh, or type the
-                executable path manually in the Launch step.
+                application path manually in the Launch step.
               } @else {
                 No application matches that search.
               }
             </div>
           } @else {
-            @for (application of filtered(); track application.path + '|' + application.args.join('|') + '|' + $index) {
+            @for (
+              application of filtered();
+              track application.path + '|' + application.args.join('|') + '|' + $index
+            ) {
               <button
                 type="button"
                 role="option"
                 class="app-picker-row"
-                [class.app-picker-current]="application.path === currentTarget()"
-                [attr.aria-selected]="application.path === currentTarget()"
+                [class.app-picker-current]="isCurrent(application)"
+                [attr.aria-selected]="isCurrent(application)"
                 [attr.data-testid]="'app-option-' + $index"
                 (click)="pick.emit(application)"
               >
@@ -80,7 +83,7 @@ import { PageFrame } from '../../core/ui/page-frame';
                     }}{{ application.args.length > 0 ? ' ' + application.args.join(' ') : '' }}
                   </span>
                 </span>
-                @if (application.path === currentTarget()) {
+                @if (isCurrent(application)) {
                   <span class="chip chip-active">Current</span>
                 }
               </button>
@@ -209,8 +212,32 @@ import { PageFrame } from '../../core/ui/page-frame';
 export class ApplicationPicker {
   readonly applications = input.required<readonly ApplicationDto[]>();
   readonly currentTarget = input<string | null>(null);
+  readonly currentArgs = input<readonly string[]>([]);
   readonly pick = output<ApplicationDto>();
   readonly close = output<void>();
+
+  protected isCurrent(application: ApplicationDto): boolean {
+    const current = this.currentArgs();
+    if (
+      application.path === this.currentTarget() &&
+      application.args.length === current.length &&
+      application.args.every((arg, index) => arg === current[index])
+    ) {
+      return true;
+    }
+
+    // v0.4.29 saved Mac apps as `/usr/bin/open -a <bundle>`. New server
+    // snapshots advertise the bundle directly, so keep the old saved target
+    // highlighted even before it is re-picked.
+    const target = this.currentTarget()?.trim();
+    return (
+      application.args.length === 0 &&
+      (target === 'open' || target === '/usr/bin/open') &&
+      current.length === 2 &&
+      current[0] === '-a' &&
+      normalizeApplicationPath(current[1] ?? '') === normalizeApplicationPath(application.path)
+    );
+  }
 
   protected readonly searchControl = new FormControl('', { nonNullable: true });
   private readonly queryValue = toSignal(this.searchControl.valueChanges, {
@@ -236,4 +263,8 @@ export class ApplicationPicker {
       this.searchInput()?.nativeElement.focus();
     });
   }
+}
+
+function normalizeApplicationPath(path: string): string {
+  return path.trim().replace(/\/+$/, '');
 }

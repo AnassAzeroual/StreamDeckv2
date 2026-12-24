@@ -8,6 +8,8 @@
 #![allow(clippy::doc_markdown)]
 #![allow(unreachable_pub)]
 
+#[cfg(target_os = "macos")]
+mod accessibility;
 mod app;
 mod capture;
 mod icon;

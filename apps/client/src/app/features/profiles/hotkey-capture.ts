@@ -1,12 +1,26 @@
 // Pure keyboard-event -> streamdeck-input key chord mapping, used by the
 // hotkey recorder and covered by unit tests.
 
+import type { ServerPlatformDto } from '../../core/api/bindings';
+
 export const MODIFIER_LABELS: Readonly<Record<string, string>> = {
   ctrl: 'Ctrl',
   shift: 'Shift',
   alt: 'Alt',
   meta: 'Win',
 };
+
+const MACOS_MODIFIER_LABELS: Readonly<Record<string, string>> = {
+  ...MODIFIER_LABELS,
+  meta: 'Cmd',
+};
+
+/** Modifier display names for the target server OS (`meta` is Cmd on macOS). */
+export function modifierLabels(
+  platform: ServerPlatformDto | null = null,
+): Readonly<Record<string, string>> {
+  return platform === 'macos' ? MACOS_MODIFIER_LABELS : MODIFIER_LABELS;
+}
 
 export const KEY_LABELS: Readonly<Record<string, string>> = {
   enter: 'Enter',
@@ -59,11 +73,12 @@ export function keyLabel(token: string): string {
 }
 
 /** Human-readable rendering of a stored chord, e.g. `ctrl+shift+s` → `Ctrl + Shift + S`. */
-export function prettyChord(chord: string): string {
+export function prettyChord(chord: string, platform: ServerPlatformDto | null = null): string {
   if (!chord.trim()) return '';
+  const labels = modifierLabels(platform);
   return chord
     .split('+')
-    .map((part) => MODIFIER_LABELS[part] ?? keyLabel(part))
+    .map((part) => labels[part] ?? keyLabel(part))
     .join(' + ');
 }
 
@@ -201,6 +216,7 @@ export function mapMainKey(event: KeyboardEvent): MainKey {
 /** Build the stored chord + display label from a non-modifier keydown. */
 export function chordFromEvent(
   event: KeyboardEvent,
+  platform: ServerPlatformDto | null = null,
 ): { chord: string; label: string } | { error: string } {
   const main = mapMainKey(event);
   if (!main.ok) {
@@ -209,19 +225,25 @@ export function chordFromEvent(
     };
   }
   const modifiers = modifiersFor(event);
+  const labels = modifierLabels(platform);
   return {
     chord: [...modifiers, main.token].join('+'),
     label: [
-      ...modifiers.map((part) => MODIFIER_LABELS[part] ?? part),
+      ...modifiers.map((part) => labels[part] ?? part),
       main.label,
     ].join(' + '),
   };
 }
 
 /** Modifier-only preview label while keys are held. */
-export function heldLabel(held: readonly string[], hasCaptured: boolean): string {
+export function heldLabel(
+  held: readonly string[],
+  hasCaptured: boolean,
+  platform: ServerPlatformDto | null = null,
+): string {
+  const labels = modifierLabels(platform);
   return held
-    .map((part) => MODIFIER_LABELS[part] ?? part)
+    .map((part) => labels[part] ?? part)
     .concat(hasCaptured ? [] : ['…'])
     .join(' + ');
 }

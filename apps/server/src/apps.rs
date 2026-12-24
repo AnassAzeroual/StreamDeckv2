@@ -500,7 +500,7 @@ fn split_command(command: &str) -> Vec<String> {
 }
 
 // ---------------------------------------------------------------------------
-// macOS: .app bundles opened via `/usr/bin/open -a`.
+// macOS: .app bundles (launched via `/usr/bin/open -a` by the system executor).
 // ---------------------------------------------------------------------------
 
 #[cfg(target_os = "macos")]
@@ -534,7 +534,7 @@ fn macos_icon_data_urls(paths: &[String]) -> Vec<Option<String>> {
     if paths.is_empty() {
         return Vec::new();
     }
-    let mut command = std::process::Command::new("osascript");
+    let mut command = std::process::Command::new("/usr/bin/osascript");
     command.args(["-l", "JavaScript", "-e", MACOS_ICON_SCRIPT, "--"]);
     command.args(paths);
     let Ok(output) = command.output() else {
@@ -567,29 +567,9 @@ fn macos_applications() -> Vec<InstalledApplication> {
     }
     let mut apps = Vec::new();
     for dir in dirs {
-        let Ok(entries) = std::fs::read_dir(&dir) else {
-            continue;
-        };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.extension().and_then(|ext| ext.to_str()) != Some("app") {
-                continue;
-            }
-            let Some(name) = path.file_stem().and_then(|stem| stem.to_str()) else {
-                continue;
-            };
-            apps.push(InstalledApplication {
-                name: name.to_owned(),
-                path: "/usr/bin/open".to_owned(),
-                args: vec!["-a".to_owned(), path.to_string_lossy().into_owned()],
-                icon: None,
-            });
-        }
+        macos_scan_applications(&dir, 3, &mut apps);
     }
-    let paths: Vec<String> = apps
-        .iter()
-        .filter_map(|app| app.args.get(1).cloned())
-        .collect();
+    let paths: Vec<String> = apps.iter().map(|app| app.path.clone()).collect();
     let icons = macos_icon_data_urls(&paths);
     if icons.len() == apps.len() {
         for (app, icon) in apps.iter_mut().zip(icons) {
@@ -597,6 +577,49 @@ fn macos_applications() -> Vec<InstalledApplication> {
         }
     }
     apps
+}
+
+/// Find `.app` bundles in the standard application roots, including nested
+/// folders such as `/System/Applications/Utilities`. Bundle internals and
+/// hidden/symlinked folders are deliberately not traversed.
+#[cfg(target_os = "macos")]
+fn macos_scan_applications(
+    dir: &std::path::Path,
+    remaining_depth: u8,
+    apps: &mut Vec<InstalledApplication>,
+) {
+    if remaining_depth == 0 {
+        return;
+    }
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
+        if !file_type.is_dir() {
+            continue;
+        }
+        let path = entry.path();
+        let is_bundle = path
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("app"));
+        if is_bundle {
+            let Some(name) = path.file_stem().and_then(|stem| stem.to_str()) else {
+                continue;
+            };
+            apps.push(InstalledApplication {
+                name: name.to_owned(),
+                path: path.to_string_lossy().into_owned(),
+                args: Vec::new(),
+                icon: None,
+            });
+        } else if !entry.file_name().to_string_lossy().starts_with('.') {
+            macos_scan_applications(&path, remaining_depth - 1, apps);
+        }
+    }
 }
 
 /// Add a single known application path (used to seed tests without touching
@@ -691,5 +714,43 @@ mod tests {
             );
         }
         assert_eq!(sanitize_icon(Some(&icon), &mut total), None);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_scan_finds_nested_and_uppercase_apps_without_entering_bundles() {
+        use std::time::{SystemTime, UNIX_EPOCH};
+
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("clock")
+            .as_nanos();
+        let root =
+            std::env::temp_dir().join(format!("streamdeck-apps-{}-{stamp}", std::process::id()));
+        let fixtures = [
+            "Calculator.app",
+            "Calculator.app/Contents/Nested.app",
+            "Utilities/Terminal.app",
+            "Vendor/Product/Editor.APP",
+            ".Hidden/Secret.app",
+        ];
+        for fixture in fixtures {
+            std::fs::create_dir_all(root.join(fixture)).expect("create app fixture");
+        }
+        std::fs::write(root.join("NotAnApp.txt"), b"").expect("create non-app file");
+
+        let mut scanned = Vec::new();
+        macos_scan_applications(&root, 3, &mut scanned);
+        let mut names: Vec<&str> = scanned.iter().map(|app| app.name.as_str()).collect();
+        names.sort_unstable();
+        assert_eq!(names, ["Calculator", "Editor", "Terminal"]);
+        assert!(scanned.iter().all(|app| {
+            app.args.is_empty()
+                && std::path::Path::new(&app.path)
+                    .extension()
+                    .is_some_and(|extension| extension.eq_ignore_ascii_case("app"))
+        }));
+
+        std::fs::remove_dir_all(root).expect("clean app fixtures");
     }
 }

@@ -37,6 +37,21 @@ Each release also includes `SHA256SUMS.txt` and a macOS `.dmg.sha256`. Server,
 Windows client, Android APK and macOS DMG speak **protocol v6**; download matching
 versions together. The repository and releases are public.
 
+## What's new in v0.4.30
+
+- **macOS parity and hardening:** platform-aware editor defaults, nested app
+  discovery, legacy app-choice highlighting, reliable system actions that
+  report localized permission failures, and automatic opening of the
+  Accessibility / Device Control and Data Access page when permission is
+  missing or an action fails.
+- **Native macOS updates:** server and client updates use curl, shasum,
+  hdiutil, ditto, and LaunchServices instead of the Windows PowerShell path.
+  Server config and scripts are preserved across an update.
+- **Quality:** portable Rust launch tests, exact permission-log regression
+  coverage, repaired documentation, and pull-request CI across Ubuntu, Windows,
+  macOS, Angular tests, and the production build. See
+  [docs/release-v0.4.30.md](docs/release-v0.4.30.md).
+
 ## What's new in v0.4.29
 
 - **macOS server app release:** a universal `StreamDeck-Server-App` DMG with the
@@ -405,20 +420,20 @@ flowchart LR
     subgraph PC["PC server (Rust + Tokio)"]
         CFG["config/server.toml<br/>actions + scripts"]
         MDNS["mDNS advertiser<br/>identity + certificate fingerprint"]
-        QUIC["QUIC listener<br/>UDP 41920 Ãƒâ€šÃ‚Â· TLS 1.3"]
+        QUIC["QUIC listener<br/>UDP 41920 · TLS 1.3"]
         AUTH["Pairing / token auth"]
         SESS["Sessions<br/>control + event streams"]
-        STATE["Shared state<br/>snapshots Ãƒâ€šÃ‚Â· deltas Ãƒâ€šÃ‚Â· feedback"]
-        PROF["Shared profiles<br/>revisioned Ãƒâ€šÃ‚Â· broadcast"]
+        STATE["Shared state<br/>snapshots · deltas · feedback"]
+        PROF["Shared profiles<br/>revisioned · broadcast"]
         ENGINE["Action engine<br/>state + concurrency"]
         INPUT["enigo input worker"]
-        SCRIPTS["Script runner<br/>Python Ãƒâ€šÃ‚Â· PowerShell Ãƒâ€šÃ‚Â· shell"]
+        SCRIPTS["Script runner<br/>Python · PowerShell · shell"]
     end
 
     subgraph CLIENTS["Clients (Windows desktop + Android)"]
-        UI["Angular 22 UI<br/>picker Ãƒâ€šÃ‚Â· pairing Ãƒâ€šÃ‚Â· grid Ãƒâ€šÃ‚Â· profiles"]
-        TAURI["Tauri shell<br/>typed IPC Ãƒâ€šÃ‚Â· file dialogs Ãƒâ€šÃ‚Â· overlay"]
-        CORE["streamdeck-client-core<br/>mDNS cache Ãƒâ€šÃ‚Â· supervisor Ãƒâ€šÃ‚Â· state"]
+        UI["Angular 22 UI<br/>picker · pairing · grid · profiles"]
+        TAURI["Tauri shell<br/>typed IPC · file dialogs · overlay"]
+        CORE["streamdeck-client-core<br/>mDNS cache · supervisor · state"]
     end
 
     CFG --> ENGINE
@@ -439,7 +454,7 @@ flowchart LR
 - **Transport:** QUIC v1 over UDP (`quinn` + `rustls` ring + `rcgen`),
   self-signed cert pinned by SHA-256, ALPN `streamdeck/6` (protocol v6), keepalive
   5 s / idle 15 s, ordered streams. No TCP listener.
-- **Security:** six-digit rotating PIN + default PC approval ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ 256-bit bearer
+- **Security:** six-digit rotating PIN + default PC approval → 256-bit bearer
   token (hashed server-side); actions are invoked by ID and execute only on the
   PC. Protocol v3/v4/v5 lets paired clients author custom actions/inline scripts that
   run on the server when pressed; import bundles may contain code. Pair only
@@ -451,19 +466,19 @@ flowchart LR
   `RequestId`s, cancellation and state sync. Config catalog still loads at
   startup; app-authored actions compile and sync live.
 - **Rename PC live:** in **Switch PC**, the connected PC has **Rename PC**.
-  Enter 1ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“48 characters and save; the server persists `[identity] name` in its
+  Enter 1–48 characters and save; the server persists `[identity] name` in its
   config, re-registers mDNS under the new name, and broadcasts
   `ServerRenamed` to every connected client. Headers, the Switch PC list, and
   stored pairing names update immediately on all clients; pairings, server ID and
   running actions are unchanged.
 - **Minimal header:** connection dot + PC name + latency and the four deck
-  controls, plus the brand mark on desktop ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â one centred row. The
+  controls, plus the brand mark on desktop — one centred row. The
   active-profile selector and key-count chip were removed from the header on all
   platforms; switch profiles from the **Profiles** dialog (grid icon). Folder
   pages still show their folder name below the PC row. On phones the header is
   just PC name + controls.
-- **Phone landscape:** rotating the phone 90Ãƒâ€šÃ‚Â° keeps the header exactly as it is
-  and reflows only the deck content ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â a CÃƒÆ’Ã¢â‚¬â€R profile becomes R columns ÃƒÆ’Ã¢â‚¬â€ C rows
+- **Phone landscape:** rotating the phone 90° keeps the header exactly as it is
+  and reflows only the deck content — a C×R profile becomes R columns × C rows
   so the keys fill the wide screen; icons and labels stay upright.
 - **Android screen stays on:** while the Android app is in the foreground the
   display stays awake (`FLAG_KEEP_SCREEN_ON`, no permission needed); leaving or
@@ -478,7 +493,7 @@ flowchart LR
   **Right-click** any key (or long-press on Android) to open **Edit key**
   directly; **Change action** returns to the grid, and **Remove key** /
   **Delete action** are available. The old full-profile editor (profile name,
-  grid size, drag & drop) is still available under **Profiles ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ Edit**.
+  grid size, drag & drop) is still available under **Profiles → Edit**.
   Placeholder tiles and the Empty/Placeholder choices are gone.
 - **In-app action builder:** the key editor supports inline scripts
   (Python/PowerShell/sh/bash), multi-action sequences, hotkeys, text, open
@@ -486,7 +501,7 @@ flowchart LR
   folders, switch profile, feedback/concurrency, and label/icon/color. Script
   source is stored in the app; no external file or `server.toml` edit needed.
 - **Step timing:** each authored step's **Wait before (ms)** runs *before* that step
-  ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â e.g. `5000` on Mute waits 5 seconds, then mutes. Add a separate **Wait** step
+  — e.g. `5000` on Mute waits 5 seconds, then mutes. Add a separate **Wait** step
   to pause after an action. (Config-defined `[[actions.steps]]` keep their
   after-step `delay_ms` semantics.)
 - **Folder actions:** the **Folder** template creates an empty folder page and
@@ -501,7 +516,7 @@ flowchart LR
 - **Key count:** the header key-count chip was removed in the minimal header;
   configured keys still occupy the grid slots, and folder pages keep Back/Home
   reserved (folder key counts exclude fixed navigation keys).
-- **Drag & drop keys:** open **Profiles ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ Edit** for the full profile editor;
+- **Drag & drop keys:** open **Profiles → Edit** for the full profile editor;
   hold a key and drag it to another cell. Dropping on an empty cell moves it;
   dropping on another key swaps the two. Works with mouse and touch; the source
   dims and the target cell is highlighted. Fixed Back/Home cells cannot be
@@ -527,7 +542,7 @@ flowchart LR
   Esc cancels, modifier-only input keeps Save disabled, and OS-reserved combos
   (Alt+Tab, Alt+F4, Win+L, ...) cannot be captured.
 - **Installed applications picker:** the **Open application / file** step has a
-  **Choose from installed applicationsÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦** button. It lists GUI applications
+  **Choose from installed applications…** button. It lists GUI applications
   installed on the PC (Windows Start-menu shortcuts resolved to their executable
   plus packaged/UWP apps; Linux `.desktop` launchers; macOS `.app` bundles) with
   a search box; picking one fills the target and its launch arguments **and
@@ -538,9 +553,9 @@ flowchart LR
   manual path entry is still supported. Icons are not shown.
 - **Bash scripts + console:** inline **bash/sh** actions on Windows run through
   Git for Windows' bash (auto-detected; WSL/PATH bash is the fallback). Pressing
-  one opens a **Git Bash console window** at run start showing ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œWaiting for the
-  script to finishÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â, then the action name, exit code, duration, stdout/stderr and
-  ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œPress Enter to closeÃƒÂ¢Ã¢â€šÂ¬Ã‚Â. The window is independent of the script run and stays
+  one opens a **Git Bash console window** at run start showing “Waiting for the
+  script to finish…”, then the action name, exit code, duration, stdout/stderr and
+  “Press Enter to close”. The window is independent of the script run and stays
   open for reading; the action still completes/fails normally and its output is
   captured in server logs. Non-shell scripts and config scripts stay headless.
 - **Scripts:** Python, Shell (`sh`/`bash`), PowerShell (`pwsh`/`powershell`),
@@ -551,7 +566,7 @@ flowchart LR
 - **Profiles:** server-authoritative shared set per PC, synced live to every
   connected client (Windows + Android) with revisioned broadcasts and a shared
   active profile; custom actions/inline scripts included in the same shared
-  state; versioned JSON bundle; 15 (3ÃƒÆ’Ã¢â‚¬â€5), 32 (4ÃƒÆ’Ã¢â‚¬â€8), 40 (5ÃƒÆ’Ã¢â‚¬â€8), custom up to 8ÃƒÆ’Ã¢â‚¬â€8;
+  state; versioned JSON bundle; 15 (3×5), 32 (4×8), 40 (5×8), custom up to 8×8;
   one-file export/import restores runnable actions; offline migration via
   `--import-profiles`.
 - **Client:** Tauri v2 + **Angular 22** (standalone, zoneless, signals, typed
@@ -567,8 +582,8 @@ flowchart LR
   `docs/angular-migration-audit.md` (Rust server/protocol unchanged apart from the
   additive app-icon field).
 
-Full details: [docs/architecture.md](docs/architecture.md) Ãƒâ€šÃ‚Â·
-[docs/protocol.md](docs/protocol.md) Ãƒâ€šÃ‚Â· [docs/configuration.md](docs/configuration.md).
+Full details: [docs/architecture.md](docs/architecture.md) ·
+[docs/protocol.md](docs/protocol.md) · [docs/configuration.md](docs/configuration.md).
 
 ---
 
@@ -576,34 +591,34 @@ Full details: [docs/architecture.md](docs/architecture.md) Ãƒâ€šÃ‚Â·
 
 ```
 .
-ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ Cargo.toml / Cargo.lock / rust-toolchain.toml   # Rust workspace (Rust 1.98.1, MSRV 1.95)
-ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ apps/
-ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡  ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ server/              # streamdeck-server binary (config, mDNS, QUIC, auth, sessions, engine wiring)
-ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡  ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡  ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ src/
-ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡  ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡  ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬ÂÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ tests/            # QUIC loopback + console-approval end-to-end tests
-ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡  ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ server-app/          # streamdeck-server-app: native egui control center (pages/, state, widgets, modals, capture, update)
-ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡  ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬ÂÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ client/              # Tauri v2 app: Angular 22 UI (src/) + src-tauri shell
-ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡     ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ src/              # standalone Angular app (core/state, core/ui, features/*)
-ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡     ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬ÂÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ src-tauri/
-ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡        ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ src/           # typed commands/events/DTOs, native lifecycle glue
-ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡        ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ android-overlay/  # source-of-truth Manifest + MainActivity (permissions, MulticastLock, keep-awake)
-ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡        ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬ÂÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ gen/android/   # generated Android project (targetSdk 37; version this)
-ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ crates/
-ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡  ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ streamdeck-protocol/     # shared wire/profile/discovery types + validation (no I/O)
-ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡  ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ streamdeck-discovery/    # mDNS advertise/browse/verify
-ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡  ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ streamdeck-transport/    # TLS identity, pinned QUIC endpoints, framing
-ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡  ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ streamdeck-input/        # typed macro DSL + serialized enigo worker
-ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡  ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ streamdeck-script/       # script registry, preflight, process-tree-safe runner
-ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡  ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ streamdeck-engine/       # action catalog, execution, concurrency, state
-ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡  ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ streamdeck-update/       # shared release lookup, version comparison, PowerShell helpers
-ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡  ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬ÂÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ streamdeck-client-core/  # discovery cache, connection supervisor, profiles, state projection
-ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ config/
-ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡  ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ server.example.toml  # annotated server config (no demo actions; add your own)
-ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡  ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬ÂÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ profiles/starter.json# empty 15/32/40 layout presets (no demo keys)
-ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ scripts/README.md      # your server-owned scripts folder (demo scripts moved to tests)
-ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ docs/                   # architecture, protocol, configuration, workspace, roadmap, android setup, ADRs, research
-ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ assets/icon.png         # master app icon (tools/generate_icon.py)
-ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬ÂÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ tools/                  # icon generator
+├─ Cargo.toml / Cargo.lock / rust-toolchain.toml   # Rust workspace (Rust 1.98.1, MSRV 1.95)
+├─ apps/
+│  ├─ server/              # streamdeck-server binary (config, mDNS, QUIC, auth, sessions, engine wiring)
+│  │  ├─ src/
+│  │  └─ tests/            # QUIC loopback + console-approval end-to-end tests
+│  ├─ server-app/          # streamdeck-server-app: native egui control center (pages/, state, widgets, modals, capture, update)
+│  └─ client/              # Tauri v2 app: Angular 22 UI (src/) + src-tauri shell
+│     ├─ src/              # standalone Angular app (core/state, core/ui, features/*)
+│     └─ src-tauri/
+│        ├─ src/           # typed commands/events/DTOs, native lifecycle glue
+│        ├─ android-overlay/  # source-of-truth Manifest + MainActivity (permissions, MulticastLock, keep-awake)
+│        └─ gen/android/   # generated Android project (targetSdk 37; version this)
+├─ crates/
+│  ├─ streamdeck-protocol/     # shared wire/profile/discovery types + validation (no I/O)
+│  ├─ streamdeck-discovery/    # mDNS advertise/browse/verify
+│  ├─ streamdeck-transport/    # TLS identity, pinned QUIC endpoints, framing
+│  ├─ streamdeck-input/        # typed macro DSL + serialized enigo worker
+│  ├─ streamdeck-script/       # script registry, preflight, process-tree-safe runner
+│  ├─ streamdeck-engine/       # action catalog, execution, concurrency, state
+│  ├─ streamdeck-update/       # shared release lookup, version comparison, PowerShell helpers
+│  └─ streamdeck-client-core/  # discovery cache, connection supervisor, profiles, state projection
+├─ config/
+│  ├─ server.example.toml  # annotated server config (no demo actions; add your own)
+│  └─ profiles/starter.json# empty 15/32/40 layout presets (no demo keys)
+├─ scripts/README.md      # your server-owned scripts folder (demo scripts moved to tests)
+├─ docs/                   # architecture, protocol, configuration, workspace, roadmap, android setup, ADRs, research
+├─ assets/icon.png         # master app icon (tools/generate_icon.py)
+└─ tools/                  # icon generator
 ```
 
 Crate boundaries and dependency graph: [docs/workspace.md](docs/workspace.md).
@@ -626,28 +641,28 @@ acceptance criteria.
 | `streamdeck-script` (preflight + process-tree runner) | **Implemented** | 5 unit + 21 integration tests (Python/PowerShell/timeout/cancel/cap) |
 | `streamdeck-discovery` + `streamdeck-transport` | **Implemented** | 12 + 13 tests (+doctests); 2 mDNS loopback tests are `#[ignore]` by default |
 | `streamdeck-engine` | **Implemented** | 47 tests: steps/delays, fail-fast, toggle, concurrency, dedupe, cancellation, state ordering |
-| `streamdeck-update` (shared updater helpers) | **Implemented** | 11 tests: version parsing/comparison, GitHub release metadata + asset allowlist, PowerShell quoting/runner; shared by the server installer, server app and Tauri client |
-| `streamdeck-server` | **Implemented (PC server)** | 72 unit + 10 QUIC loopback (+1 ignored) + 1 console-approval e2e tests; `--check`, mDNS, QUIC, pairing/token, fixed/no-PIN modes, remove/re-pair, `--unpair`, shared deck state (profiles + custom actions), live catalog recompile/broadcast, inline script execution, `--import-profiles`, execute, state, logs, shutdown |
-| `streamdeck-server-app` (native Rust GUI) | **Implemented; Windows release verified** | egui/eframe 0.38.1 + egui_glow + tray-icon 0.28; tray/background, live logs, connected clients, compatibility, per-device PINs (Argon2id), GUI pairing approval. 3 lib tests + device-PIN loopback e2e; all six pages captured. See [docs/server-app.md](docs/server-app.md). |
-| `streamdeck-client-core` | **Implemented** | 42 tests: shared deck cache/apply/bootstrap, online mutation gating, custom action export/import, storage/pairing, discovery cache, state projection, supervisor |
-| Tauri shell + Angular 22 UI + typed IPC | **Implemented; phone and Windows UI validated** | 25 commands, 7 events, generated bindings; `npm run build` + 124 Vitest tests green; Windows release exe/NSIS built and launched (`target\release\streamdeck-client.exe`); server picker, deck/folders, settings, profiles/import/export, key editor, ActionBuilder, app picker/hotkey recorder, dirty guard and delete confirmation validated on S25 Ultra + Windows. React UI removed; see [Angular migration audit](docs/angular-migration-audit.md). |
-| Android `gen/android` + overlay + release APK | **Built and validated on S25 Ultra (Android 17)** | targetSdk 37, API 37 `ACCESS_LOCAL_NETWORK` prompt/denial verified, MulticastLock lifecycle, 16 KB-aligned native lib; minimal header, **keep-screen-on**, and landscape deck reflow (header unchanged, keys 8ÃƒÆ’Ã¢â‚¬â€5 for a 5ÃƒÆ’Ã¢â‚¬â€8 profile) validated on device (screenshots 66ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“67; [keep-screen-on](docs/device-validation.md#android-keep-screen-on-2026-12-19), [landscape](docs/device-validation.md#header-and-android-landscape-2026-12-19)) |
-| Full live phone ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬Â PC session | **Validated** | Discover ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ pair ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ execute ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ live state/feedback ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ profiles export/import ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ multi-PC switch ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ reconnect, over Wi-Fi/QUIC; see [device-validation](docs/device-validation.md) |
-| Real-time profile sync (Windows ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬Â Android) | **Implemented and validated** | Protocol v2 shared profiles: Windows-added key migrated to Android; Android key appeared live on Windows; Windows key appeared live on Android; shared active profile switched both ways; server restart persistence; per-server set in `shared_profiles.json`; see [profile-sync validation](docs/device-validation.md#follow-up-profile-sync-2026-12-17) |
+| `streamdeck-update` (shared updater helpers) | **Implemented** | 15 tests: version parsing/comparison, GitHub release metadata + asset allowlist, PowerShell quoting/runner, macOS checksum parsing + native DMG helper; shared by the server installer, server app and Tauri client |
+| `streamdeck-server` | **Implemented (PC server)** | 78 unit + 10 QUIC loopback (+1 ignored) + 1 console-approval e2e tests; `--check`, mDNS, QUIC, pairing/token, fixed/no-PIN modes, remove/re-pair, `--unpair`, shared deck state (profiles + custom actions), live catalog recompile/broadcast, inline script execution, `--import-profiles`, execute, state, logs, shutdown |
+| `streamdeck-server-app` (native Rust GUI) | **Implemented; Windows release verified** | egui/eframe 0.38.1 + egui_glow + tray-icon 0.28; tray/background, live logs, connected clients, compatibility, per-device PINs (Argon2id), GUI pairing approval. 7 lib tests + device-PIN loopback e2e; all six pages captured. See [docs/server-app.md](docs/server-app.md). |
+| `streamdeck-client-core` | **Implemented** | 44 tests: shared deck cache/apply/bootstrap, online mutation gating, custom action export/import, storage/pairing, discovery cache, state projection, supervisor |
+| Tauri shell + Angular 22 UI + typed IPC | **Implemented; phone and Windows UI validated** | 29 commands, 7 events, generated bindings; `npm run build` + 146 Vitest tests green; Windows release exe/NSIS built and launched (`target\release\streamdeck-client.exe`); server picker, deck/folders, settings, profiles/import/export, key editor, ActionBuilder, app picker/hotkey recorder, dirty guard and delete confirmation validated on S25 Ultra + Windows. React UI removed; see [Angular migration audit](docs/angular-migration-audit.md). |
+| Android `gen/android` + overlay + release APK | **Built and validated on S25 Ultra (Android 17)** | targetSdk 37, API 37 `ACCESS_LOCAL_NETWORK` prompt/denial verified, MulticastLock lifecycle, 16 KB-aligned native lib; minimal header, **keep-screen-on**, and landscape deck reflow (header unchanged, keys 8×5 for a 5×8 profile) validated on device (screenshots 66–67; [keep-screen-on](docs/device-validation.md#android-keep-screen-on-2026-12-19), [landscape](docs/device-validation.md#header-and-android-landscape-2026-12-19)) |
+| Full live phone ↔ PC session | **Validated** | Discover → pair → execute → live state/feedback → profiles export/import → multi-PC switch → reconnect, over Wi-Fi/QUIC; see [device-validation](docs/device-validation.md) |
+| Real-time profile sync (Windows ↔ Android) | **Implemented and validated** | Protocol v2 shared profiles: Windows-added key migrated to Android; Android key appeared live on Windows; Windows key appeared live on Android; shared active profile switched both ways; server restart persistence; per-server set in `shared_profiles.json`; see [profile-sync validation](docs/device-validation.md#follow-up-profile-sync-2026-12-17) |
 | In-app action options, inline script editor, one-file export/import | **Implemented and validated** | Protocol v3 custom actions: created inline Python script key in Windows editor, saved, ran from Windows and Android; Android saw new action live; exported bundle contains custom action + source; imported into Streaming Rig and ran immediately; multi-action (script + wait + script) built and run; see [action-builder validation](docs/device-validation.md#follow-up-action-builder-and-inline-scripts-2026-12-17) |
-| Hotkey listening modal | **Implemented and validated in WebView2** | Click **Key chord** ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ **Record hotkey** modal listens for keys; modifier-only keeps Save disabled; Ctrl+Shift+F9 captured as `ctrl+shift+f9`; Save click/Enter not included; Esc cancels only the recorder; saved action compiled. See [hotkey-recorder validation](docs/device-validation.md#follow-up-hotkey-recorder-2026-12-17) |
+| Hotkey listening modal | **Implemented and validated in WebView2** | Click **Key chord** → **Record hotkey** modal listens for keys; modifier-only keeps Save disabled; Ctrl+Shift+F9 captured as `ctrl+shift+f9`; Save click/Enter not included; Esc cancels only the recorder; saved action compiled. See [hotkey-recorder validation](docs/device-validation.md#follow-up-hotkey-recorder-2026-12-17) |
 | Step wait-before delay (Mute 5 s) | **Fixed and validated** | A Hotkey step with delay_ms: 5000 now compiles to Wait 5000 **before** the hotkey step (previously the delay ran after Mute, so Mute sounded immediately). Loopback test with two timestamped script steps asserts the second runs >=500 ms after the first with delay_ms: 600; UI field renamed **Wait before (ms)**. See [delay fix validation](docs/device-validation.md#follow-up-wait-before-delay-fix-2026-12-17) |
 | Folder action + Back button + key count | **Implemented and validated** | Clicking a folder key opens the full grid with Back fixed as the first grid key (always present, even on empty folders); configured folder keys follow Back; Edit folder reserves slot 1 for Back and adds keys that execute; deleting the folder action removes its page. The old header key-count chip was later removed (minimal header). See [folder grid validation](docs/device-validation.md#follow-up-folder-grid-back-key-and-key-count-2026-12-18). |
 | Key drag & drop + nested Home key | **Implemented and validated** | Editor: hold-drag moves a key to an empty cell and swaps onto an occupied cell (mouse/pointer and real Android touch); saved mapping verified. Nested folder (depth 2) shows **Home** next to **Back** and returns to root; Back pops one level; depth 1 has no Home. See [drag/Home validation](docs/device-validation.md#follow-up-key-drag-and-drop-and-home-key-2026-12-18). |
-| My Script Hello fix + script-language warning | **Fixed and validated** | Action was stored as `bash` with Python code on a PC whose bash is the WSL launcher with no installed distribution, so every press exited 1. Switched the action to Python (code unchanged); press now exits 0, prints Hello from StreamDeck, and shows DONE / ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œAction completed.ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â The script editor warns that sh/bash on Windows need Git Bash or WSL. See [script fix validation](docs/device-validation.md#follow-up-my-script-hello-failure-2026-12-18). |
+| My Script Hello fix + script-language warning | **Fixed and validated** | Action was stored as `bash` with Python code on a PC whose bash is the WSL launcher with no installed distribution, so every press exited 1. Switched the action to Python (code unchanged); press now exits 0, prints Hello from StreamDeck, and shows DONE / “Action completed.” The script editor warns that sh/bash on Windows need Git Bash or WSL. See [script fix validation](docs/device-validation.md#follow-up-my-script-hello-failure-2026-12-18). |
 | Bash script + visible Git Bash console | **Implemented and validated** | Inline bash/sh now resolves Git for Windows' bash (instead of the WSL stub), passes Git-Bash-safe script paths, and opens a Git Bash console at run start that shows waiting, exit code, duration and stdout/stderr and stays open. `My Script Hello` (`echo "Hello, World!"`, sleep 3) exited 0 and its console showed `Hello, World!`. See [bash console validation](docs/device-validation.md#follow-up-bash-scripts-and-visible-console-2026-12-18). |
-| Installed application picker | **Implemented and validated** | Launch step ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ **Choose from installed applicationsÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦** shows a searchable list reported by the PC (Start-menu shortcuts + packaged apps); picking an app fills target/arguments and the saved step launches it. See [app picker validation](docs/device-validation.md#follow-up-installed-application-picker-2026-12-18). |
+| Installed application picker | **Implemented and validated** | Launch step → **Choose from installed applications…** shows a searchable list reported by the PC (Start-menu shortcuts + packaged apps); picking an app fills target/arguments and the saved step launches it. See [app picker validation](docs/device-validation.md#follow-up-installed-application-picker-2026-12-18). |
 | Key chooser apps + real OS icons | **Implemented and validated (Windows + Android)** | Installed apps appear as a searchable, collapsible/sticky launcher in the New key / Change action chooser; selecting one creates a Launch action. The server exposes optional 64x64 PNG icons (`hello_accepted.applications[].icon`, bounded, additive; protocol stays v6): Windows extracts shell icons for desktop shortcuts and packaged apps; macOS uses a best-effort AppKit batch (not locally validated); Linux falls back to monograms. Tauri fetches icons separately from snapshots (`get_application_icons`), cached per app set. Windows and Android both showed 123 real icons with no monograms; verified 2026-12-19 (audit log). |
-| OS actions chooser (shutdown, sleep, ...) | **Implemented and validated (Windows + Android)** | The server advertises its platform-appropriate OS actions in `hello_accepted.system_actions` (Windows: lock, sleep, sign out, restart, shut down; macOS: lock, sleep, log out, restart, shut down; Linux: lock, sleep, restart, shut down). The key chooser shows them as the first collapsible/sticky **OS actions** category; choosing one creates a Launch custom action with the server target/args (nothing runs until the bound key is pressed). Additive protocol field (v6 unchanged); older servers simply omit the category. Verified 2026-12-19: Windows chooser showed 5 actions and prefilled `shutdown.exe`/`rundll32.exe` steps; also fixed dirty key-editor close/discard history so Discard returns to the deck/folder. |
+| OS actions chooser (shutdown, sleep, ...) | **Implemented and validated (Windows + Android)** | The server advertises its platform-appropriate OS actions in `hello_accepted.system_actions` (Windows: lock, sleep, sign out, restart, shut down; macOS: lock, sleep, brightness up/down, log out, restart, shut down; Linux: lock, sleep, restart, shut down). The key chooser shows them as the first collapsible/sticky **OS actions** category; choosing one creates a Launch custom action with the server target/args (nothing runs until the bound key is pressed). Additive protocol field (v6 unchanged); older servers simply omit the category. Verified 2026-12-19: Windows chooser showed 5 actions and prefilled `shutdown.exe`/`rundll32.exe` steps; also fixed dirty key-editor close/discard history so Discard returns to the deck/folder. |
 | Windows Switch user + user accounts | **Implemented; signed-in switching + toggle only; auto-login removed** | Fixed hidden account chooser on Windows 11 25H2 (`LogonUI\UserSwitch\Enabled` and `FaceLogon\UserSwitchEnabled`; helper re-applies every ~10 s; one-time UAC, not bypassed). The generic `tsdiscon` action was removed (it only reached the sign-in screen). The **User accounts** chooser lists only accounts that currently have a signed-in Windows session: **Switch** creates a password-less `switch_session` key (`tscon`, both sessions keep running), and with two or more signed-in accounts **Use toggle** creates the one-key **Switch user** action (`toggle_session`). **Auto-login, password inputs, stored credentials and `set_user_credential` were removed on 2026-12-20** after an automated live switch test plus a `switch_session` press while KOCO was signed out hit the old auto-login fallback, signed out devtips and left Windows auto-logging into KOCO across a reboot (see [incident](docs/angular-migration-audit.md)). A missing target session now only returns `No signed-in session for <user>. Nothing was changed.` — no key can sign the current user out. Never run switch tests from automation. `worker.log` records every request with `ok`/message. See [helper README](apps/server/windows/README.md). |
 | Click-to-add action grid + right-click editing | **Implemented and validated** | Header Edit button removed; clicking an empty key opens a categorized action grid (Create tiles + Your actions); right-click/long-press opens Edit key; Change action, Remove key and Delete action work; Placeholder/Empty choices and the placeholder tile removed. See [key UX validation](docs/device-validation.md#follow-up-click-to-add-grid-and-right-click-editing-2026-12-18). |
-| Live PC rename | **Implemented and validated** | Switch PC ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ Rename PC on the connected server. Server validates/persists `[identity] name` (preserving config comments), re-registers mDNS, broadcasts `ServerRenamed`; Windows and Android headers/lists and stored pairing names update live; new Hello sees the new name; pairings/server ID preserved. Protocol v6. See [PC rename validation](docs/device-validation.md#follow-up-live-pc-rename-2026-12-18). |
-| App picker names the key | **Implemented and validated** | Selecting an installed app fills Launch target/args, renames the action to the app name (ÃƒÂ¢Ã¢â‚¬Â°Ã‚Â¤48 chars) and clears per-key label overrides on the current profile, so the key shows the selected app name. Existing Open application key was re-picked as Android Studio and now reads Android Studio. See [app-name validation](docs/device-validation.md#follow-up-selected-app-names-the-key-2026-12-18). |
+| Live PC rename | **Implemented and validated** | Switch PC → Rename PC on the connected server. Server validates/persists `[identity] name` (preserving config comments), re-registers mDNS, broadcasts `ServerRenamed`; Windows and Android headers/lists and stored pairing names update live; new Hello sees the new name; pairings/server ID preserved. Protocol v6. See [PC rename validation](docs/device-validation.md#follow-up-live-pc-rename-2026-12-18). |
+| App picker names the key | **Implemented and validated** | Selecting an installed app fills Launch target/args, renames the action to the app name (≤48 chars) and clears per-key label overrides on the current profile, so the key shows the selected app name. Existing Open application key was re-picked as Android Studio and now reads Android Studio. See [app-name validation](docs/device-validation.md#follow-up-selected-app-names-the-key-2026-12-18). |
 | Action countdown on keys | **Implemented and validated** | Protocol v4 `ActionCountdown` events + snapshot countdowns; key icon replaced by seconds remaining during waits; validated 5-second countdown on Windows + Android for the Mute action. See [countdown validation](docs/device-validation.md#follow-up-on-key-countdown-2026-12-17) |
 | Two physical PCs / DHCP / Wi-Fi roam | **Not validated** | Two server instances on one PC were validated; two separate PCs, DHCP change, and Wi-Fi drop/roam remain in the roadmap matrix |
 | Pairing controls: fixed PIN, no-PIN mode, remove/re-pair, server-side unpair | **Implemented and validated on device** | Client **Remove pairing**, server `--pairing-pin` / `pairing_pin`, `--pairing disabled`, `--unpair`/`--list-paired`; fixed-PIN lockout; verified on S25 Ultra |
@@ -655,11 +670,11 @@ acceptance criteria.
 | Hardening: QR/PAKE pairing, token encryption at rest, manual IP fallback, state hooks | **Planned (Phase 5)** | Documented in ADR-0004/architecture/roadmap |
 
 > Exact scope, test counts, and remaining work are in
-> [docs/roadmap.md Ãƒâ€šÃ‚Â§ Current implementation status](docs/roadmap.md#current-implementation-status),
+> [docs/roadmap.md § Current implementation status](docs/roadmap.md#current-implementation-status),
 > [docs/device-validation.md](docs/device-validation.md), and
-> [docs/android-setup.md Ãƒâ€šÃ‚Â§ Verification](docs/android-setup.md#verification).
+> [docs/android-setup.md § Verification](docs/android-setup.md#verification).
 > The complete architecture and Cargo dependency plan are delivered; the
-> on-device core matrix passed, and the remaining Phase 4ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“6 items (two-PC/DHCP/Wi-Fi
+> on-device core matrix passed, and the remaining Phase 4–6 items (two-PC/DHCP/Wi-Fi
 > roam, hardening, release packaging) are tracked in the roadmap.
 
 ---
@@ -690,13 +705,12 @@ cargo run -p streamdeck-server -- --check --config config/server.example.toml
 The mDNS multicast loopback tests are `#[ignore]` by default (they need a
 multicast-capable host); run them with
 `cargo test -p streamdeck-discovery -- --ignored --test-threads=1` and
-`cargo test -p streamdeck-server -- --ignored`. The server's full test suite is
-green on the Windows dev host (72 unit + 10 QUIC loopback (+1 ignored) + 1
-console-approval e2e); client core has 42 tests, the protocol 49+1, input 23,
-script 26, engine 47, discovery 12, transport 13, update 11 (+doctests). The
-real-QUIC loopback suite was
-stress-run 15 times after fixing an accept-control-stream/extra-stream rejector
-race found during verification.
+`cargo test -p streamdeck-server -- --ignored`. CI runs the core workspace suite
+on Ubuntu, Windows and macOS. The server has 78 unit + 10 QUIC loopback (+1
+ignored) + 1 console-approval e2e tests; client core has 44 tests, the protocol
+49+1, input 23, script 26, engine 47, discovery 12, transport 13, update 15
+(+doctests). The real-QUIC loopback suite was stress-run 15 times after fixing
+an accept-control-stream/extra-stream rejector race found during verification.
 
 ### Run the PC server
 
@@ -736,7 +750,7 @@ per-user Windows app that is easy to find and starts at sign-in:
   `%LOCALAPPDATA%\StreamDeck\` (`Server\`, `scripts\`, `data\`), independent of
   Downloads. If no config is supplied it generates a clean default config.
 - Creates **StreamDeck Server** shortcuts in the **Start Menu** (search
-  ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œStreamDeck ServerÃƒÂ¢Ã¢â€šÂ¬Ã‚Â), on the **Desktop**, and in the **Startup** folder ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â the
+  “StreamDeck Server”), on the **Desktop**, and in the **Startup** folder — the
   Startup shortcut runs **minimized at every Windows sign-in**.
 - Adds a **StreamDeck Server** entry under **Installed apps** with an Uninstall
   action.
@@ -757,7 +771,7 @@ logs. The server must run in the signed-in desktop session for input injection;
 it is a per-user Startup app, not a Windows service. Allow **UDP 41920 + 5353**
 on Private networks when Windows Firewall asks.
 
-Uninstall from **Installed apps ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ StreamDeck Server**, or run
+Uninstall from **Installed apps → StreamDeck Server**, or run
 `"%LOCALAPPDATA%\StreamDeck\Server\streamdeck-server.exe" --uninstall`. Data
 (identities, pairings, profiles, logs) and scripts are kept by default; add
 `--purge-data` to remove them too. Re-running `--install` updates the program
@@ -805,7 +819,7 @@ UI automatically, copy the **StreamDeck** shortcut into
 
 | Executable | What it is | How it was built |
 |---|---|---|
-| `target\release\streamdeck-server.exe` (7 MB) | **PC server** ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â the Windows app/backend that advertises mDNS, accepts QUIC, pairs the phone, and runs actions/scripts | `cargo build -p streamdeck-server --release` |
+| `target\release\streamdeck-server.exe` (7 MB) | **PC server** — the Windows app/backend that advertises mDNS, accepts QUIC, pairs the phone, and runs actions/scripts | `cargo build -p streamdeck-server --release` |
 | `target\release\streamdeck-client.exe` | **Optional Windows desktop deck UI** — the same Angular 22/Tauri client used on Android, running natively on Windows. Install with shortcuts via `tools\Install-StreamDeck-Client.cmd` (copies to `%LOCALAPPDATA%\StreamDeck\Client` and adds Desktop/Start Menu **StreamDeck** icons) | `cd apps/client; npm run tauri build -- --bundles nsis` (or `npm run tauri build`) |
 | `target\debug\streamdeck-server.exe` | Debug server used by the tests and by the currently running test instances | `cargo build -p streamdeck-server` |
 | `apps\client\src-tauri\gen\android\app\build\outputs\apk\universal\debug\app-universal-debug.apk` | Android debug APK installed on the S25 Ultra | `cd apps/client; npm run android:apk:debug` |
@@ -851,7 +865,7 @@ never rotates. After `max_pairing_attempts` wrong guesses it locks for
 
 **Remove and reconnect:**
 
-- **Client:** open **Switch PC** ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ **Remove pairing** and confirm. The phone/PC
+- **Client:** open **Switch PC** → **Remove pairing** and confirm. The phone/PC
   clears its stored fingerprint/token and disconnects. Tap the PC again to pair
   with the current PIN (or connect directly if open access is enabled).
 - **Server:** stop the server, then remove the pairing from disk and restart:
@@ -866,7 +880,7 @@ never rotates. After `max_pairing_attempts` wrong guesses it locks for
   for the PIN. A running server keeps pairings in memory, so stop it before
   editing or restart it afterwards.
 
-Full details and security notes: [docs/configuration.md Ãƒâ€šÃ‚Â§ Security and Ãƒâ€šÃ‚Â§ Session,
+Full details and security notes: [docs/configuration.md § Security and § Session,
 pairing, and state settings](docs/configuration.md). The on-device follow-up
 matrix (fixed PIN, no PIN, remove/re-pair, server-side unpair) is in
 [docs/device-validation.md](docs/device-validation.md#follow-up-pairing-controls-2026-12-17).
@@ -890,11 +904,11 @@ for env vars, building, signing, and the device test checklist.
 An arm64 debug APK was built and **installed on a Galaxy S25 Ultra running
 Android 17** (`SM-S938B`, API 37):
 `apps/client/src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk`
-(453.4 MB debug; native library 16 KB-aligned). On-device resultsÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Âincluding the
+(453.4 MB debug; native library 16 KB-aligned). On-device results—including the
 API 37 permission prompt/denial, MulticastLock, discovery, pairing, live
 execution/state, profiles export/import, real-time profile sync with the Windows
 client, multi-PC switching, reconnect, and
-background/resumeÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Âare recorded in
+background/resume—are recorded in
 [docs/device-validation.md](docs/device-validation.md). If Gradle cannot resolve
 its distribution/plugin hosts from the JVM, set
 `JAVA_TOOL_OPTIONS=-Djava.net.preferIPv4Stack=true` (see troubleshooting in the
@@ -922,13 +936,13 @@ long-press on Android) to edit it; **Delete action** clears its bound keys.
 The Save click itself is not recorded; the chord shown in the field is exactly
 the keys you pressed. On Android, a hardware keyboard is needed for recording.
 
-**Export/import:** **Profiles ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ Export** writes one JSON file containing profiles
-+ custom actions + inline script source. **Profiles ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ Import** (merge/replace)
+**Export/import:** **Profiles → Export** writes one JSON file containing profiles
++ custom actions + inline script source. **Profiles → Import** (merge/replace)
 installs profiles and actions on the connected server; imported keys run
-immediately. Only import bundles you trust ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â custom actions are executable code.
+immediately. Only import bundles you trust — custom actions are executable code.
 Config-defined actions/scripts are PC-specific and not included.
 
-To restore or share a bundle while connected, use **Profiles ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ Import** and select
+To restore or share a bundle while connected, use **Profiles → Import** and select
 [`config/profiles/starter.json`](config/profiles/starter.json) (merge/replace is
 applied by the server and broadcast). For offline migration or a server with no
 shared set, stop the server and run:
@@ -948,24 +962,24 @@ and key changes do not.
 
 | Requirement | Where it is addressed |
 |---|---|
-| mDNS zero-config discovery of multiple PCs with unique configurable identity | [architecture Ãƒâ€šÃ‚Â§4.2ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“4.3](docs/architecture.md), [protocol Ãƒâ€šÃ‚Â§2](docs/protocol.md); `streamdeck-discovery`; `mdns_instance_name`/`mdns_host_name`; client `DiscoveryManager` |
+| mDNS zero-config discovery of multiple PCs with unique configurable identity | [architecture §4.2–4.3](docs/architecture.md), [protocol §2](docs/protocol.md); `streamdeck-discovery`; `mdns_instance_name`/`mdns_host_name`; client `DiscoveryManager` |
 | Tokio + UDP low-latency async communication | QUIC over UDP on Tokio; [ADR-0002](docs/adr/0002-quic-over-udp.md); `streamdeck-transport` (quinn) |
-| `enigo` cross-platform macros | `streamdeck-input`; [configuration Ãƒâ€šÃ‚Â§3.5](docs/configuration.md); research [input-and-scripts](docs/research/input-and-scripts.md) |
-| External script runner (Python/Shell/PowerShell) + config path/args/preflight + stdout/stderr logs + status | `streamdeck-script`; [configuration Ãƒâ€šÃ‚Â§4](docs/configuration.md); server run logs |
-| Multi-action chaining with ms delays | `ActionStep` sequences (`script`/`macro`/`wait`, `delay_ms`); [configuration Ãƒâ€šÃ‚Â§3.2](docs/configuration.md); engine sequential execution |
-| Real-time state sync / illumination / feedback | `ActionState`, `StateSnapshot`, `ActionStateChanged`, `ExecutionFinished`; [protocol Ãƒâ€šÃ‚Â§5](docs/protocol.md); UI state projection/flash |
+| `enigo` cross-platform macros | `streamdeck-input`; [configuration §3.5](docs/configuration.md); research [input-and-scripts](docs/research/input-and-scripts.md) |
+| External script runner (Python/Shell/PowerShell) + config path/args/preflight + stdout/stderr logs + status | `streamdeck-script`; [configuration §4](docs/configuration.md); server run logs |
+| Multi-action chaining with ms delays | `ActionStep` sequences (`script`/`macro`/`wait`, `delay_ms`); [configuration §3.2](docs/configuration.md); engine sequential execution |
+| Real-time state sync / illumination / feedback | `ActionState`, `StateSnapshot`, `ActionStateChanged`, `ExecutionFinished`; [protocol §5](docs/protocol.md); UI state projection/flash |
 | Android UI: Iced or Tauri v2 | Tauri v2 chosen; UI migrated from React to **Angular 22** (2026-12-19); [ADR-0001](docs/adr/0001-tauri-v2-client.md), [Angular migration audit](docs/angular-migration-audit.md) |
-| Auto mDNS discovery + one-tap connect/switch | Client discovery/cache + connection supervisor; UI server picker; `CancellationToken`/reconnect semantics in [architecture Ãƒâ€šÃ‚Â§5.3](docs/architecture.md) |
+| Auto mDNS discovery + one-tap connect/switch | Client discovery/cache + connection supervisor; UI server picker; `CancellationToken`/reconnect semantics in [architecture §5.3](docs/architecture.md) |
 | Dynamic grid 15/32/40/custom | `GridLayout` presets and validation; CSS grid UI; starter bundle; editor presets |
-| Live PC state visual on buttons (active/inactive, success/error flash) | Event protocol + UI state precedence; [architecture Ãƒâ€šÃ‚Â§5.4](docs/architecture.md) |
-| Full JSON profile export/import | `ProfileBundle` schema/validation, server-shared set + local cache, merge/replace import, export UI, offline `--import-profiles`; [protocol Ãƒâ€šÃ‚Â§7](docs/protocol.md) |
-| Real-time action/key sync between clients | Protocol v2/v3 `ProfilesState` in `HelloAccepted`, `profile_*`/custom-action RPCs, `ProfilesChanged` + `CatalogChanged` broadcasts, shared active profile + server persistence; [ADR-0006](docs/adr/0006-realtime-shared-profiles.md), [ADR-0007](docs/adr/0007-in-app-actions-and-inline-scripts.md), [architecture Ãƒâ€šÃ‚Â§5.5](docs/architecture.md) |
-| Stream Deck-style per-key action options + inline script editor | Editor grouped Action list/Create templates, `CustomAction` typed steps, inline script source stored on server, live catalog compile/broadcast, multi-action builder; [protocol Ãƒâ€šÃ‚Â§7.4](docs/protocol.md), [ADR-0007](docs/adr/0007-in-app-actions-and-inline-scripts.md) |
-| One-file export/import that restores runnable scripts | `ProfileBundle.custom_actions` (inline code) exported/imported; import installs + compiles actions live; `--import-profiles` offline; [protocol Ãƒâ€šÃ‚Â§7](docs/protocol.md), [device validation](docs/device-validation.md#follow-up-action-builder-and-inline-scripts-2026-12-17) |
+| Live PC state visual on buttons (active/inactive, success/error flash) | Event protocol + UI state precedence; [architecture §5.4](docs/architecture.md) |
+| Full JSON profile export/import | `ProfileBundle` schema/validation, server-shared set + local cache, merge/replace import, export UI, offline `--import-profiles`; [protocol §7](docs/protocol.md) |
+| Real-time action/key sync between clients | Protocol v2/v3 `ProfilesState` in `HelloAccepted`, `profile_*`/custom-action RPCs, `ProfilesChanged` + `CatalogChanged` broadcasts, shared active profile + server persistence; [ADR-0006](docs/adr/0006-realtime-shared-profiles.md), [ADR-0007](docs/adr/0007-in-app-actions-and-inline-scripts.md), [architecture §5.5](docs/architecture.md) |
+| Stream Deck-style per-key action options + inline script editor | Editor grouped Action list/Create templates, `CustomAction` typed steps, inline script source stored on server, live catalog compile/broadcast, multi-action builder; [protocol §7.4](docs/protocol.md), [ADR-0007](docs/adr/0007-in-app-actions-and-inline-scripts.md) |
+| One-file export/import that restores runnable scripts | `ProfileBundle.custom_actions` (inline code) exported/imported; import installs + compiles actions live; `--import-profiles` offline; [protocol §7](docs/protocol.md), [device validation](docs/device-validation.md#follow-up-action-builder-and-inline-scripts-2026-12-17) |
 | Clean modularity, strong typing | Workspace crates, newtypes/enums/validated serde, DTO IPC + tauri-specta, lints; [ADR-0005](docs/adr/0005-strong-typing.md), [workspace.md](docs/workspace.md) |
-| Zero paid plugins / open source | All crates/libs open source; dependencies + rationale in [workspace.md Ãƒâ€šÃ‚Â§3](docs/workspace.md) |
-| High reliability / minimal latency | QUIC reliability, idempotency/dedupe, bounded queues/captures, cancellation, tree kill, keepalive/idle, reconnect/snapshot; latency budget in [architecture Ãƒâ€šÃ‚Â§7](docs/architecture.md) |
-| Resilient to dynamic IP changes | mDNS `addr_auto`, TTLs, `verify()`, reconnect by server ID, wildcard UDP bind; [protocol Ãƒâ€šÃ‚Â§2.3](docs/protocol.md), [architecture Ãƒâ€šÃ‚Â§6.4](docs/architecture.md) |
+| Zero paid plugins / open source | All crates/libs open source; dependencies + rationale in [workspace.md §3](docs/workspace.md) |
+| High reliability / minimal latency | QUIC reliability, idempotency/dedupe, bounded queues/captures, cancellation, tree kill, keepalive/idle, reconnect/snapshot; latency budget in [architecture §7](docs/architecture.md) |
+| Resilient to dynamic IP changes | mDNS `addr_auto`, TTLs, `verify()`, reconnect by server ID, wildcard UDP bind; [protocol §2.3](docs/protocol.md), [architecture §6.4](docs/architecture.md) |
 
 ---
 
@@ -991,7 +1005,7 @@ and key changes do not.
 
 - Pairing is required by default; pairing disabled is an explicit, advertised
   opt-in for isolated labs. Treat the PC as a remote control for **configured
-  actions only** ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â never expose arbitrary shell/scripts through action
+  actions only** — never expose arbitrary shell/scripts through action
   definitions.
 - A fixed `pairing_pin` (or `--pairing-pin`) is convenient for home setups but
   reusable: anyone who learns it and can reach the PC can pair while the server
@@ -1017,7 +1031,7 @@ and key changes do not.
   `shared_profiles.json`, and `<data>/custom_scripts/`; back them up privately.
   The UI warns on import and never auto-runs scripts on import.
 
-Full threat model and residual risks: [architecture Ãƒâ€šÃ‚Â§8](docs/architecture.md) and
+Full threat model and residual risks: [architecture §8](docs/architecture.md) and
 [ADR-0004](docs/adr/0004-pairing-and-security.md).
 
 ---
@@ -1040,14 +1054,14 @@ Full threat model and residual risks: [architecture Ãƒâ€šÃ‚Â§8](docs/
   deleting an action leaves keys in *other* profiles unavailable until cleared.
 - Action-builder scope: implemented actions are inline script, multi-action,
   hotkey, text, open website, open application/file, wait, close window,
-  multimedia keys, and switch profile. Not implemented yet: folders/pages,
-  multi-action switch, random action, key logic, soundboard, timer/brightness/
-  sleep/show-hide, custom image icons, press/hold/release triggers, per-key
-  parameters, plugin/marketplace actions, and an in-app test/log viewer.
+  multimedia keys, and switch profile. Not implemented yet: multi-action
+  switch, random action, key logic, soundboard, timer/brightness/sleep/show-hide,
+  custom image icons, press/hold/release triggers, per-key parameters,
+  plugin/marketplace actions, and an in-app test/log viewer.
 - Hotkey recording maps browser key events to the app's chord vocabulary
-  (letters, digits, F1ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“F20, arrows, Space/Tab/Enter/Esc, Home/End/Page, punctuation,
+  (letters, digits, F1–F20, arrows, Space/Tab/Enter/Esc, Home/End/Page, punctuation,
   numpad, media and volume keys). Combinations reserved by the OS (Alt+Tab,
-  Alt+F4, Win+L, Ctrl+Alt+Del, ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦) are intercepted before the app can see them and
+  Alt+F4, Win+L, Ctrl+Alt+Del, …) are intercepted before the app can see them and
   must be used from existing templates/import if needed. Recording has no manual
   text fallback currently, and Android needs a hardware keyboard.
 - Folder pages are client-local navigation: opening a folder does not change the
@@ -1096,7 +1110,7 @@ Full threat model and residual risks: [architecture Ãƒâ€šÃ‚Â§8](docs/
 - Inline script language must match the code and an installed interpreter. On
   Windows, inline `sh`/`bash` prefer Git for Windows' bash (auto-detected via the
   `git` executable/standard install locations) and fall back to PATH `bash`/`sh`
-  (often the WSL launcher) ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â without Git Bash or a WSL distribution they fail
+  (often the WSL launcher) — without Git Bash or a WSL distribution they fail
   with a non-zero exit code. The script editor warns about this; interpreter
   availability is still not probed before saving. Config-defined shell scripts
   do not open a console window; only inline sh/bash actions do. On non-Windows
@@ -1111,7 +1125,7 @@ Full threat model and residual risks: [architecture Ãƒâ€šÃ‚Â§8](docs/
   long soak/Doze, and Android 15/16.
 - Minor observations from the device pass: force-stopping the app makes the
   server log a cosmetic `ProtocolError` close; abrupt server loss is detected
-  after the QUIC idle window (~20 s); the default client name is ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œAndroid PhoneÃƒÂ¢Ã¢â€šÂ¬Ã‚Â.
+  after the QUIC idle window (~20 s); the default client name is “Android Phone”.
   None block the validated flows; details are in the device-validation report.
 - The Windows desktop client exe was built, launched, driven via CDP, and
   screenshot-verified for profile sync and key editing; v0.2.0 also ships an

@@ -1,15 +1,13 @@
-//! Windows desktop client update check + installer.
+//! Windows and macOS desktop client update check + installer.
 //!
 //! Android uses its own native Kotlin bridge (`StreamDeckNative`); this module
-//! backs the Tauri commands for the Windows client. Release lookup, version
-//! comparison, asset URL validation, and PowerShell execution live in the
-//! shared `streamdeck-update` crate. Installation downloads the latest public
-//! release's portable client exe with SHA-256 verification, then a detached
-//! helper waits for this process to exit, replaces the installed exe and
-//! launches the new version.
+//! backs the Tauri commands for desktop clients. Windows uses the portable
+//! exe + PowerShell installer; macOS uses the universal DMG through native
+//! `curl`/`hdiutil`/`ditto` helpers in the shared `streamdeck-update` crate.
 
 use serde::{Deserialize, Serialize};
 use specta::Type;
+#[cfg(target_os = "windows")]
 use streamdeck_update::PowerShellError;
 
 #[derive(Clone, Debug, Serialize, Deserialize, Type)]
@@ -84,6 +82,10 @@ pub fn check_for_update() -> ClientUpdateDto {
 /// Start the detached download/replace/relaunch helper. The current process
 /// exits shortly afterwards so the helper can replace its executable.
 pub fn install_update(version_hint: Option<&str>) -> Result<(), String> {
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    return Err(
+        "Automatic desktop client updates are supported on Windows and macOS only".to_owned(),
+    );
     let current = env!("CARGO_PKG_VERSION");
     let latest = match version_hint.map(str::trim).filter(|hint| !hint.is_empty()) {
         Some(hint) => {
@@ -101,6 +103,18 @@ pub fn install_update(version_hint: Option<&str>) -> Result<(), String> {
     if !latest.newer {
         return Err("StreamDeck is already up to date.".to_owned());
     }
+    start_platform_install(&latest)?;
+    // Give the webview a moment to receive the successful command response,
+    // then release the executable lock so the helper can replace it.
+    std::thread::spawn(|| {
+        std::thread::sleep(std::time::Duration::from_millis(900));
+        std::process::exit(0);
+    });
+    Ok(())
+}
+
+#[cfg(target_os = "windows")]
+fn start_platform_install(latest: &LatestClient) -> Result<(), String> {
     let current_exe = std::env::current_exe()
         .map_err(|error| format!("Could not locate the installed app: {error}"))?;
     let pid = std::process::id();
@@ -120,16 +134,36 @@ pub fn install_update(version_hint: Option<&str>) -> Result<(), String> {
             &streamdeck_update::ps_quote(&current_exe.display().to_string()),
         )
         .replace("__PID__", &pid.to_string());
-    spawn_powershell(&script)?;
-    // Give the webview a moment to receive the successful command response,
-    // then release the executable lock so the helper can replace it.
-    std::thread::spawn(|| {
-        std::thread::sleep(std::time::Duration::from_millis(900));
-        std::process::exit(0);
-    });
-    Ok(())
+    spawn_powershell(&script)
 }
 
+#[cfg(target_os = "macos")]
+fn start_platform_install(latest: &LatestClient) -> Result<(), String> {
+    let checksum_url = format!(
+        "{}/v{}/{}.sha256",
+        streamdeck_update::RELEASES_DOWNLOAD_BASE,
+        latest.version,
+        latest.asset_name
+    );
+    streamdeck_update::install_macos_dmg_update(
+        "com.streamdeck.client",
+        &latest.version,
+        "StreamDeck.app",
+        &latest.asset_name,
+        &latest.asset_url,
+        &checksum_url,
+        "StreamDeck-Client",
+        &[],
+        &[],
+    )
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "macos")))]
+fn start_platform_install(_latest: &LatestClient) -> Result<(), String> {
+    Err("Automatic desktop client updates are supported on Windows and macOS only".to_owned())
+}
+
+#[cfg(target_os = "windows")]
 fn fetch_latest_client() -> Result<LatestClient, String> {
     let release = streamdeck_update::fetch_latest_release("StreamDeck-Windows-Client")?;
     let version = release.version.clone();
@@ -145,10 +179,42 @@ fn fetch_latest_client() -> Result<LatestClient, String> {
     })
 }
 
+#[cfg(target_os = "macos")]
+fn fetch_latest_client() -> Result<LatestClient, String> {
+    let latest = streamdeck_update::fetch_latest_version_public("StreamDeck-Client")?;
+    let asset_name = format!("StreamDeck-{}-macos-universal.dmg", latest.version);
+    let asset_url = format!(
+        "{}/v{}/{asset_name}",
+        streamdeck_update::RELEASES_DOWNLOAD_BASE,
+        latest.version
+    );
+    if !streamdeck_update::allowed_asset_url(&asset_url) {
+        return Err("The update asset URL is not an allowed release URL.".to_owned());
+    }
+    Ok(LatestClient {
+        newer: streamdeck_update::is_newer(&latest.version, env!("CARGO_PKG_VERSION")),
+        version: latest.version,
+        release_name: None,
+        release_url: latest.release_url,
+        asset_name,
+        asset_url,
+    })
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "macos")))]
+fn fetch_latest_client() -> Result<LatestClient, String> {
+    Err("Automatic desktop client updates are supported on Windows and macOS only".to_owned())
+}
+
 /// Build the client update from a server-provided version hint without another
 /// GitHub API call. Release asset names are deterministic for a version tag.
 fn latest_client_from_version(version: String) -> Result<LatestClient, String> {
+    #[cfg(target_os = "macos")]
+    let asset_name = format!("StreamDeck-{version}-macos-universal.dmg");
+    #[cfg(target_os = "windows")]
     let asset_name = format!("StreamDeck-{version}-windows-x64-client.exe");
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    let asset_name = format!("StreamDeck-{version}");
     let asset_url = format!(
         "{}/v{version}/{asset_name}",
         streamdeck_update::RELEASES_DOWNLOAD_BASE
@@ -168,6 +234,7 @@ fn latest_client_from_version(version: String) -> Result<LatestClient, String> {
     })
 }
 
+#[cfg(target_os = "windows")]
 fn spawn_powershell(script: &str) -> Result<(), String> {
     streamdeck_update::spawn_powershell(script, &[]).map_err(|error| match error {
         PowerShellError::Unsupported => {
@@ -178,6 +245,7 @@ fn spawn_powershell(script: &str) -> Result<(), String> {
     })
 }
 
+#[cfg(target_os = "windows")]
 const INSTALL_SCRIPT: &str = r#"
 $ErrorActionPreference = 'Stop';
 $ProgressPreference = 'SilentlyContinue';
@@ -216,14 +284,25 @@ mod tests {
     fn server_version_hint_builds_an_allowlisted_release_asset_url() {
         let latest = latest_client_from_version("0.4.99".to_owned()).expect("hint");
         assert_eq!(latest.version, "0.4.99");
-        assert_eq!(
-            latest.asset_name,
-            "StreamDeck-0.4.99-windows-x64-client.exe"
-        );
-        assert_eq!(
-            latest.asset_url,
-            "https://github.com/AnassAzeroual/StreamDeckv2/releases/download/v0.4.99/StreamDeck-0.4.99-windows-x64-client.exe"
-        );
+        #[cfg(target_os = "macos")]
+        {
+            assert_eq!(latest.asset_name, "StreamDeck-0.4.99-macos-universal.dmg");
+            assert_eq!(
+                latest.asset_url,
+                "https://github.com/AnassAzeroual/StreamDeckv2/releases/download/v0.4.99/StreamDeck-0.4.99-macos-universal.dmg"
+            );
+        }
+        #[cfg(target_os = "windows")]
+        {
+            assert_eq!(
+                latest.asset_name,
+                "StreamDeck-0.4.99-windows-x64-client.exe"
+            );
+            assert_eq!(
+                latest.asset_url,
+                "https://github.com/AnassAzeroual/StreamDeckv2/releases/download/v0.4.99/StreamDeck-0.4.99-windows-x64-client.exe"
+            );
+        }
         assert!(streamdeck_update::allowed_asset_url(&latest.asset_url));
         assert!(latest.newer);
     }

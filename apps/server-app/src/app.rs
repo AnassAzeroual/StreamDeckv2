@@ -64,6 +64,8 @@ pub(crate) struct ServerApp {
     pub(crate) capture: Option<Capture>,
     pub(crate) update: UpdateHandle,
     pub(crate) show_request_next_poll: Instant,
+    #[cfg(target_os = "macos")]
+    accessibility_settings_opened: bool,
 }
 
 impl ServerApp {
@@ -128,6 +130,8 @@ impl ServerApp {
             capture,
             update,
             show_request_next_poll: Instant::now(),
+            #[cfg(target_os = "macos")]
+            accessibility_settings_opened: false,
         }
     }
 
@@ -180,6 +184,8 @@ impl ServerApp {
         if let Some(snapshot) = pin_updates.into_iter().last() {
             self.pairing.pin = snapshot;
         }
+        #[cfg(target_os = "macos")]
+        self.open_accessibility_settings_once();
         for prompt in prompts {
             if self.pairing.pending_prompt.is_some() {
                 let _ = prompt.respond(ApprovalOutcome::Busy);
@@ -192,6 +198,43 @@ impl ServerApp {
                     egui::UserAttentionType::Critical,
                 ));
                 ctx.request_repaint();
+            }
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    fn open_accessibility_settings_once(&mut self) {
+        if self.accessibility_settings_opened
+            || self.capture.is_some()
+            || !self
+                .server
+                .as_ref()
+                .is_some_and(|server| server.needs_accessibility_permission)
+        {
+            return;
+        }
+        self.accessibility_settings_opened = true;
+        self.open_accessibility_settings();
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn open_accessibility_settings(&mut self) {
+        match crate::accessibility::open_accessibility_settings() {
+            Ok(()) => {
+                tracing::info!(
+                    "opened macOS Accessibility settings because input permission is missing"
+                );
+                self.toast(
+                    ToastKind::Info,
+                    "Accessibility permission is needed — opened System Settings",
+                );
+            }
+            Err(error) => {
+                tracing::warn!(%error, "could not open macOS Accessibility settings");
+                self.toast(
+                    ToastKind::Error,
+                    "Could not open Accessibility settings — open System Settings manually",
+                );
             }
         }
     }
@@ -686,8 +729,16 @@ impl ServerApp {
 
 impl eframe::App for ServerApp {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        self.logs.drain(&self.logs_hub);
+        let _new_logs = self.logs.drain(&self.logs_hub);
         self.poll_server(ctx);
+        #[cfg(target_os = "macos")]
+        if self.capture.is_none()
+            && _new_logs
+                .iter()
+                .any(crate::accessibility::is_permission_failure_log)
+        {
+            self.open_accessibility_settings();
+        }
         self.poll_tray(ctx);
         if self.capture.is_some() {
             capture::step(self, ctx);

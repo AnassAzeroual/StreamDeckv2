@@ -11,6 +11,7 @@ import type {
   ProfileKeyDto_Serialize as ProfileKey,
   ProfileSummaryDto,
   ScriptLanguageDto,
+  ServerPlatformDto,
   SystemActionDto,
   UserAccountDto,
 } from '../../core/api/bindings';
@@ -195,24 +196,41 @@ export function parseNumber(value: string): number {
 export function defaultStep(
   type: StepType,
   profiles: readonly ProfileSummaryDto[],
+  platform: ServerPlatformDto | null = null,
 ): CustomActionStep {
+  const macos = platform === 'macos';
   switch (type) {
     case 'script':
-      return {
-        type: 'script',
-        language: 'python',
-        code: 'print("Hello from StreamDeck")',
-        timeoutMs: 15000,
-        delayMs: 0,
-      };
+      // macOS always ships a POSIX shell, while Python 3 may require Xcode
+      // Command Line Tools; use sh for the default macOS test script.
+      return macos
+        ? {
+            type: 'script',
+            language: 'sh',
+            code: 'echo "Hello from StreamDeck"',
+            timeoutMs: 15000,
+            delayMs: 0,
+          }
+        : {
+            type: 'script',
+            language: 'python',
+            code: 'print("Hello from StreamDeck")',
+            timeoutMs: 15000,
+            delayMs: 0,
+          };
     case 'hotkey':
-      return { type: 'hotkey', key: 'ctrl+shift+s', delayMs: 0 };
+      return { type: 'hotkey', key: macos ? 'meta+shift+s' : 'ctrl+shift+s', delayMs: 0 };
     case 'text':
       return { type: 'text', text: 'Hello from StreamDeck', delayMs: 0 };
     case 'open_url':
       return { type: 'open_url', url: 'https://example.com', delayMs: 0 };
     case 'launch':
-      return { type: 'launch', target: 'notepad.exe', args: [], delayMs: 0 };
+      return {
+        type: 'launch',
+        target: macos ? '/System/Applications/Calculator.app' : 'notepad.exe',
+        args: [],
+        delayMs: 0,
+      };
     case 'wait':
       return { type: 'wait', ms: 500 };
     case 'switch_profile':
@@ -358,6 +376,7 @@ export function createUserToggleTemplate(): CustomAction {
 export function createTemplate(
   kind: CreateKind,
   profiles: readonly ProfileSummaryDto[],
+  platform: ServerPlatformDto | null = null,
 ): CustomAction | null {
   const base = {
     id: newCustomActionId(),
@@ -374,42 +393,52 @@ export function createTemplate(
         ...base,
         name: 'My Script',
         icon: 'terminal',
-        steps: [defaultStep('script', profiles)],
+        steps: [defaultStep('script', profiles, platform)],
       };
     case 'multi':
       return {
         ...base,
         name: 'Multi-action',
         icon: 'zap',
-        steps: [hotkey('ctrl+shift+s'), { type: 'wait', ms: 200 }],
+        steps: [defaultStep('hotkey', profiles, platform), { type: 'wait', ms: 200 }],
       };
     case 'hotkey':
-      return { ...base, name: 'Hotkey', icon: 'keyboard', steps: [hotkey('ctrl+shift+s')] };
+      return {
+        ...base,
+        name: 'Hotkey',
+        icon: 'keyboard',
+        steps: [defaultStep('hotkey', profiles, platform)],
+      };
     case 'text':
       return {
         ...base,
         name: 'Text',
         icon: 'file-text',
-        steps: [defaultStep('text', profiles)],
+        steps: [defaultStep('text', profiles, platform)],
       };
     case 'open_url':
       return {
         ...base,
         name: 'Open website',
         icon: 'globe',
-        steps: [defaultStep('open_url', profiles)],
+        steps: [defaultStep('open_url', profiles, platform)],
       };
     case 'launch':
       return {
         ...base,
         name: 'Open application',
         icon: 'monitor',
-        steps: [defaultStep('launch', profiles)],
+        steps: [defaultStep('launch', profiles, platform)],
       };
     case 'wait':
       return { ...base, name: 'Wait', icon: 'refresh', steps: [defaultStep('wait', profiles)] };
     case 'close':
-      return { ...base, name: 'Close window', icon: 'power', steps: [hotkey('alt+f4')] };
+      return {
+        ...base,
+        name: 'Close window',
+        icon: 'power',
+        steps: [hotkey(platform === 'macos' ? 'meta+w' : 'alt+f4')],
+      };
     case 'folder':
       return {
         ...base,
@@ -423,7 +452,7 @@ export function createTemplate(
         ...base,
         name: 'Switch profile',
         icon: 'layout-grid',
-        steps: [defaultStep('switch_profile', profiles)],
+        steps: [defaultStep('switch_profile', profiles, platform)],
       };
     }
     case 'media_playpause':
