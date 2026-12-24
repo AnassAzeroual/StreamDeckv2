@@ -1102,7 +1102,10 @@ async fn timeout_kills_the_whole_process_tree() {
     let name = shell_path("tree");
     std::fs::write(scripts.join(&name), tree_script()).expect("write script");
     let mut script = def("tree", &name);
-    script.timeout_ms = Some(1500);
+    // Leave room for cold PowerShell startup on CI runners before the script
+    // prints the child PID; the test is about process-tree cleanup, not
+    // interpreter startup latency.
+    script.timeout_ms = Some(5000);
     let runner = build_runner(&base, RunnerConfig::default(), vec![script]);
     if skip_if_interpreter_missing(&runner, &id("tree")) {
         return;
