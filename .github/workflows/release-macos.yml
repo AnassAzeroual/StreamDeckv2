@@ -108,7 +108,8 @@ jobs:
             find target/universal-apple-darwin/release/bundle -maxdepth 3 | head -n 30
             exit 1
           fi
-          CLIENT_BIN="$CLIENT_APP/Contents/MacOS/StreamDeck"
+          CLIENT_EXE=$(plutil -extract CFBundleExecutable raw -o - "$CLIENT_APP/Contents/Info.plist")
+          CLIENT_BIN="$CLIENT_APP/Contents/MacOS/$CLIENT_EXE"
           test -f "$CLIENT_BIN"
           echo "Client architectures: $(lipo -archs "$CLIENT_BIN")"
           lipo -archs "$CLIENT_BIN" | grep -q 'arm64'
