@@ -1,7 +1,7 @@
 name: Build macOS apps
 
-# Builds universal (Apple Silicon arm64 + Intel x86_64) macOS artifacts on a
-# macOS runner and attaches them to an existing GitHub Release:
+# Builds universal (Apple Silicon arm64 + Intel x86_64) macOS artifacts on
+# macOS runners and attaches them to an existing GitHub Release:
 #   * StreamDeck client .dmg (Tauri bundle)
 #   * StreamDeck Server .dmg (GUI .app + headless CLI)
 # The arm64 slice runs natively on every Apple Silicon M-series chip; the
@@ -27,11 +27,11 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  macos:
-    name: macOS universal client + server
+  client:
+    name: macOS universal client
     # The arm64 macos-latest/macos-15 pools left this job queued; the Intel
     # macOS 15 image is a separately provisioned pool and can cross-build the
-    # arm64 slice for the universal binaries as well.
+    # arm64 slice for the universal binary as well.
     runs-on: macos-15-intel
     timeout-minutes: 90
     steps:
@@ -51,11 +51,11 @@ jobs:
       - name: Add macOS Rust targets
         run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
 
-      - name: Cache Rust build
+      - name: Cache Rust build (client)
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: ". -> target"
-          key: macos-universal
+          key: macos-universal-client
 
       - name: Install frontend dependencies
         working-directory: apps/client
@@ -67,13 +67,23 @@ jobs:
           CI: "true"
         run: npm run tauri build -- --target universal-apple-darwin --bundles dmg
 
-      - name: Verify universal client binary
+      - name: Verify universal client DMG and binary
         run: |
           set -euo pipefail
-          CLIENT_APP=$(find target/universal-apple-darwin/release/bundle -maxdepth 3 -name 'StreamDeck.app' -type d | head -n 1)
+          DMG=$(find target/universal-apple-darwin/release/bundle/dmg -maxdepth 1 -name '*.dmg' | head -n 1)
+          if [ -z "$DMG" ]; then
+            echo "No client DMG produced"
+            find target -name '*.dmg' -o -name '*.app' | head -n 20
+            exit 1
+          fi
+          MOUNT="$RUNNER_TEMP/streamdeck-client-mount"
+          mkdir -p "$MOUNT"
+          hdiutil attach -nobrowse -readonly -mountpoint "$MOUNT" "$DMG" >/dev/null
+          trap 'hdiutil detach "$MOUNT" >/dev/null 2>&1 || true' EXIT
+          CLIENT_APP=$(find "$MOUNT" -maxdepth 2 -name 'StreamDeck.app' -type d | head -n 1)
           if [ -z "$CLIENT_APP" ]; then
-            echo "No StreamDeck.app produced"
-            find target -name '*.app' | head -n 20
+            echo "No StreamDeck.app inside $DMG"
+            find "$MOUNT" -maxdepth 3 | head -n 30
             exit 1
           fi
           CLIENT_BIN="$CLIENT_APP/Contents/MacOS/StreamDeck"
@@ -81,6 +91,8 @@ jobs:
           echo "Client architectures: $(lipo -archs "$CLIENT_BIN")"
           lipo -archs "$CLIENT_BIN" | grep -q 'arm64'
           lipo -archs "$CLIENT_BIN" | grep -q 'x86_64'
+          hdiutil detach "$MOUNT" >/dev/null
+          trap - EXIT
 
       - name: Collect client DMG and checksum
         env:
@@ -90,16 +102,49 @@ jobs:
           VERSION="${TAG#v}"
           mkdir -p release-artifacts
           DMG=$(find target/universal-apple-darwin/release/bundle/dmg -maxdepth 1 -name '*.dmg' | head -n 1)
-          if [ -z "$DMG" ]; then
-            echo "No DMG produced; bundle outputs:"
-            find target -name '*.dmg' -o -name '*.app' | head -n 20
-            exit 1
-          fi
           OUT="release-artifacts/StreamDeck-${VERSION}-macos-universal.dmg"
           cp "$DMG" "$OUT"
           shasum -a 256 "$OUT" | awk -v f="$(basename "$OUT")" '{print $1"  "f}' > "$OUT.sha256"
           echo "Built $OUT"
           ls -lh release-artifacts
+
+      - name: Upload client workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: streamdeck-macos-client-${{ inputs.tag }}
+          path: release-artifacts/*
+          if-no-files-found: error
+
+      - name: Attach client to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          gh release view "$TAG" >/dev/null
+          gh release upload "$TAG" release-artifacts/*.dmg --clobber
+          gh release upload "$TAG" release-artifacts/*.sha256 --clobber
+          echo "Attached macOS client DMG to $TAG"
+
+  server:
+    name: macOS universal server
+    runs-on: macos-15-intel
+    timeout-minutes: 90
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Add macOS Rust targets
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+
+      - name: Cache Rust build (server)
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target"
+          key: macos-universal-server
 
       - name: Build universal server app and CLI
         env:
@@ -184,6 +229,7 @@ jobs:
           profiles, logs) goes to ~/Library/Application Support/StreamDeck.
           EOF
           OUT="release-artifacts/StreamDeck-Server-App-${VERSION}-macos-universal.dmg"
+          mkdir -p release-artifacts
           rm -f "$OUT" "$OUT.sha256"
           hdiutil create -volname "StreamDeck Server" -srcfolder "$DMG_ROOT" -ov -format UDZO "$OUT"
           hdiutil verify "$OUT"
@@ -191,14 +237,37 @@ jobs:
           echo "Built $OUT"
           ls -lh release-artifacts
 
-      - name: Upload workflow artifact
+      - name: Verify universal server DMG contents
+        run: |
+          set -euo pipefail
+          DMG=$(find release-artifacts -maxdepth 1 -name 'StreamDeck-Server-App-*-macos-universal.dmg' | head -n 1)
+          MOUNT="$RUNNER_TEMP/streamdeck-server-mount"
+          mkdir -p "$MOUNT"
+          hdiutil attach -nobrowse -readonly -mountpoint "$MOUNT" "$DMG" >/dev/null
+          trap 'hdiutil detach "$MOUNT" >/dev/null 2>&1 || true' EXIT
+          APP=$(find "$MOUNT" -maxdepth 2 -name 'StreamDeck Server.app' -type d | head -n 1)
+          test -n "$APP"
+          test -f "$MOUNT/StreamDeck Server CLI"
+          test -d "$APP/Contents/scripts"
+          test -f "$APP/Contents/MacOS/server.toml"
+          lipo -archs "$APP/Contents/MacOS/streamdeck-server-app"
+          lipo -archs "$MOUNT/StreamDeck Server CLI"
+          lipo -archs "$APP/Contents/MacOS/streamdeck-server-app" | grep -q 'arm64'
+          lipo -archs "$APP/Contents/MacOS/streamdeck-server-app" | grep -q 'x86_64'
+          lipo -archs "$MOUNT/StreamDeck Server CLI" | grep -q 'arm64'
+          lipo -archs "$MOUNT/StreamDeck Server CLI" | grep -q 'x86_64'
+          codesign --verify --deep --strict "$APP"
+          hdiutil detach "$MOUNT" >/dev/null
+          trap - EXIT
+
+      - name: Upload server workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: streamdeck-macos-universal-${{ inputs.tag }}
+          name: streamdeck-macos-server-${{ inputs.tag }}
           path: release-artifacts/*
           if-no-files-found: error
 
-      - name: Attach to GitHub Release
+      - name: Attach server to GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
@@ -207,4 +276,4 @@ jobs:
           gh release view "$TAG" >/dev/null
           gh release upload "$TAG" release-artifacts/*.dmg --clobber
           gh release upload "$TAG" release-artifacts/*.sha256 --clobber
-          echo "Attached macOS client and server DMGs to $TAG"
+          echo "Attached macOS server DMG to $TAG"
