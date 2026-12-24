@@ -29,7 +29,10 @@ concurrency:
 jobs:
   macos:
     name: macOS universal client + server
-    runs-on: macos-latest
+    # macos-latest was left queued/unpicked after this workflow grew; the
+    # macOS 15 arm64 image is a separately provisioned pool that has capacity
+    # and can still cross-build the x86_64 slice for the universal binaries.
+    runs-on: macos-15
     timeout-minutes: 90
     steps:
       - name: Check out repository
