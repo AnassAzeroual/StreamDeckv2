@@ -64,7 +64,10 @@ Installed CLI: ...\StreamDeck\Server\streamdeck-server-cli.exe
 ```
 
 That is the same first-run path that failed in KOCO with v0.4.25. The devtips
-shortcuts were restored after the isolated test.
+shortcuts were restored after the isolated test. The probe was repeated with
+the exact published v0.4.26 Server App asset (SHA-256 `025db01a…b3747`) and
+also exited 0. The local devtips server was then updated to v0.4.26 with its
+shortcuts pointing at the normal installed location.
 
 ## Assets
 
@@ -75,4 +78,3 @@ shortcuts were restored after the isolated test.
 15340e9c6bf332d55ea4a9205d4b7c78611dd436f8bb4f19f44e56e8f2cf3ea1  StreamDeck-Server-0.4.26-windows-x64.exe
 025db01ade916d7223aa593bfa9781e3b0db0951b6241650589d4ea1477b3747  StreamDeck-Server-App-0.4.26-windows-x64.exe
 ```
-
