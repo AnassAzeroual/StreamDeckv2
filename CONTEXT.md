@@ -356,6 +356,17 @@ builds: CI `51670326088`, macOS `51668792319`, Windows `51668796553`.
 The final v0.4.30 tag points at the final docs commit; the release body is
 generated from `docs/release-v0.4.30.md`.
 
+### Release assets at v0.4.31
+
+Ten assets: the standard Windows/Android/macOS set. Android uses the same debug
+signing key as v0.4.30 (versionCode 4031); Windows and Android hashes are in
+`SHA256SUMS.txt`; each macOS DMG has its own `.sha256`. macOS client and server
+are universal, self-signed with `StreamDeck Local Code Signing`, and their
+designated requirements use certificate root
+`ea2d6eee622a4668af3691e773237e1ee7a613e5`. Successful runs: CI
+`51768819789` (rerun after runner acquisition), macOS `51768826233`, Windows
+`51768829913`. See `docs/release-v0.4.31.md` for checksums and verification.
+
 ## Recent fixes and invariants (do not regress)
 
 - **v0.4.31 — repeating actions (protocol v7).** `CustomAction.repeat_after_ms`

@@ -52,10 +52,36 @@ from v0.4.30 work.
 
 - Full Rust workspace tests pass on macOS.
 - Angular: 28 test files, 152 tests, plus production build.
-- CI includes a macOS signing-identity smoke check and validates the
-  certificate-root designated requirement.
-- Build and checksum verification for the release assets is recorded below
-  once the release workflows complete.
+- [CI run 51768819789](https://github.com/AnassAzeroual/StreamDeckv2/actions/runs/51768819789)
+  passed on the rerun (the first attempt could not acquire hosted macOS runners):
+  Rust formatting/tests on Ubuntu, Windows and macOS, Angular tests and build,
+  and the macOS signing-identity smoke check.
+- [macOS run 51768826233](https://github.com/AnassAzeroual/StreamDeckv2/actions/runs/51768826233)
+  built both universal apps. The DMGs were mounted and checked: `arm64` +
+  `x86_64`, bundle ID, version, code signature, certificate-root designated
+  requirement, and server `--check`.
+- [Windows run 51768829913](https://github.com/AnassAzeroual/StreamDeckv2/actions/runs/51768829913)
+  built the portable client, NSIS installer, server CLI and server GUI.
+- Android release APK built locally: `versionName=0.4.31`, `versionCode=4031`,
+  arm64-v8a, APK Signature Scheme v2/v3 verified; signer is the same
+  certificate (`c8b3c860…`) used by v0.4.30.
+
+Checksums in `SHA256SUMS.txt` (Windows + Android):
+
+```text
+3d406f6b847af6bbba99ee27dcafd1abc5bf0733a63a865dce5e0a8fee0e8aec  StreamDeck-0.4.31-android.apk
+8b80abb96f1b79de5ec866b97276721ed35cd1bdab9afd525daf9fef618bc6a4  StreamDeck-0.4.31-windows-x64-client.exe
+de7995e15be7ad77d7f372a55ff64fcc3680b487f5c70059444d281d26fade5f  StreamDeck-Client-Setup-0.4.31-windows-x64.exe
+c150df5077079548c864ea08ada4a4386eb51906838dbc087a211ea60df07531  StreamDeck-Server-0.4.31-windows-x64.exe
+c793dccffb9e6249b214b3852a45f7b37ffb1f573eb15c0a176a2c96ddf57397  StreamDeck-Server-App-0.4.31-windows-x64.exe
+```
+
+Each macOS DMG has its own `.sha256` sidecar:
+
+```text
+f0f9b7b92ea502f3cf647a4333999e06b7cf4c72c977b85d01e1fb32a5235971  StreamDeck-0.4.31-macos-universal.dmg
+61ef36ddd8574ad0b072d0665ad9e04640a131d2ab52576c633a951381027c1c  StreamDeck-Server-App-0.4.31-macos-universal.dmg
+```
 
 `SHA256SUMS.txt` covers the Windows and Android assets. Each macOS DMG has its
 own `.sha256` sidecar.
