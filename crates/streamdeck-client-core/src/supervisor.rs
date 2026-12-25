@@ -27,14 +27,14 @@ use std::{
 
 use streamdeck_protocol::{
     ActionCatalog, ActionId, CertificateFingerprint, ClientInfo, ClientPlatform, ClientRequest,
-    ClientToken, CustomAction, ErrorCode, ExecuteDisposition, InstalledApplication,
-    PROTOCOL_VERSION, PairingMode, PairingPin, Profile, ProfileBundle, ProfileId,
-    ProfileImportMode, ProfilesState, ReplyFrame, RequestFrame, RequestId, RpcError,
-    ScriptLanguage, ServerEvent, ServerId, ServerInfo, ServerReply, StateSnapshot,
-    SystemActionDescriptor, UserAccountDescriptor, wire::validate_catalog,
+    ClientToken, CustomAction, ErrorCode, ExecuteDisposition, InstalledApplication, PairingMode,
+    PairingPin, Profile, ProfileBundle, ProfileId, ProfileImportMode, ProfilesState, ReplyFrame,
+    RequestFrame, RequestId, RpcError, ScriptLanguage, ServerEvent, ServerId, ServerInfo,
+    ServerReply, StateSnapshot, SystemActionDescriptor, UserAccountDescriptor,
+    wire::validate_catalog,
 };
 use streamdeck_transport::{
-    ClientEndpoint, accept_event_stream, open_control_stream,
+    ClientEndpoint, accept_event_stream, negotiated_protocol_version, open_control_stream,
     quinn::{Connection, RecvStream, SendStream},
     read_frame, write_frame,
 };
@@ -1022,11 +1022,15 @@ fn classify_hello_reply(reply: ServerReply) -> HelloReply {
     }
 }
 
-fn hello_frame(client: &ClientInfo, token: Option<ClientToken>) -> RequestFrame {
+fn hello_frame(
+    client: &ClientInfo,
+    token: Option<ClientToken>,
+    protocol_version: u16,
+) -> RequestFrame {
     RequestFrame {
         id: RequestId::new(),
         request: ClientRequest::Hello {
-            protocol_version: PROTOCOL_VERSION,
+            protocol_version,
             client: client.clone(),
             token,
         },
@@ -1096,9 +1100,25 @@ impl SessionRun {
     ) -> StepResult<SessionStep> {
         let route = self.resolve_route(attempt).await?;
         let conn = self.connect_peer(&route, attempt).await?;
+        let Some(protocol_version) = negotiated_protocol_version(&conn) else {
+            set_connection(
+                &self.ctx,
+                self.generation,
+                ConnectionPhase::Error,
+                Some("The server negotiated an unsupported StreamDeck protocol.".to_owned()),
+            );
+            return Err(SessionStep::Fatal);
+        };
         let (mut send, mut recv) = self.open_control(&conn, &route, attempt).await?;
         let session = self
-            .authenticate(&mut send, &mut recv, cmd_rx, &route, attempt)
+            .authenticate(
+                &mut send,
+                &mut recv,
+                cmd_rx,
+                &route,
+                attempt,
+                protocol_version,
+            )
             .await?;
 
         if let Err(error) = validate_catalog(&session.catalog) {
@@ -1317,8 +1337,9 @@ impl SessionRun {
         cmd_rx: &mut mpsc::Receiver<SessionCommand>,
         route: &ServerRoute,
         attempt: &mut u32,
+        protocol_version: u16,
     ) -> StepResult<AuthenticatedSession> {
-        match self.perform_hello(send, recv).await {
+        match self.perform_hello(send, recv, protocol_version).await {
             HelloOutcome::Accepted(session) => Ok(session),
             HelloOutcome::Retry(message) => {
                 let delay = self.retry_delay(attempt, &message)?;
@@ -1334,21 +1355,34 @@ impl SessionRun {
                 Err(SessionStep::Fatal)
             }
             HelloOutcome::PairingRequired { server, pairing } => {
-                self.run_pairing(send, recv, cmd_rx, route, &server, pairing)
-                    .await
+                self.run_pairing(
+                    send,
+                    recv,
+                    cmd_rx,
+                    route,
+                    &server,
+                    pairing,
+                    protocol_version,
+                )
+                .await
             }
         }
     }
 
     /// Send `Hello`; a rejected stored token is cleared and retried once.
-    async fn perform_hello(&self, send: &mut SendStream, recv: &mut RecvStream) -> HelloOutcome {
+    async fn perform_hello(
+        &self,
+        send: &mut SendStream,
+        recv: &mut RecvStream,
+        protocol_version: u16,
+    ) -> HelloOutcome {
         loop {
             let token = self
                 .ctx
                 .store
                 .pairing(self.server_id)
                 .and_then(|pairing| pairing.token);
-            let hello = hello_frame(&self.client_info, token.clone());
+            let hello = hello_frame(&self.client_info, token.clone(), protocol_version);
             let reply = match rpc_frame(send, recv, &hello, RPC_TIMEOUT).await {
                 Ok(reply) => reply,
                 Err(failure) => return HelloOutcome::Retry(failure.to_string()),
@@ -1388,6 +1422,7 @@ impl SessionRun {
         route: &ServerRoute,
         server: &ServerInfo,
         pairing: PairingMode,
+        protocol_version: u16,
     ) -> StepResult<AuthenticatedSession> {
         let server_name = server.name.to_string();
         let guidance = if pairing == PairingMode::Disabled {
@@ -1422,7 +1457,10 @@ impl SessionRun {
             ) {
                 return Err(SessionStep::Stopped);
             }
-            match self.pair_attempt(send, recv, route, server, pin).await? {
+            match self
+                .pair_attempt(send, recv, route, server, pin, protocol_version)
+                .await?
+            {
                 PairAttempt::Authenticated(session) => return Ok(*session),
                 PairAttempt::Retry => {}
             }
@@ -1456,6 +1494,7 @@ impl SessionRun {
         route: &ServerRoute,
         server: &ServerInfo,
         pin: PairingPin,
+        protocol_version: u16,
     ) -> StepResult<PairAttempt> {
         let pair_frame = RequestFrame {
             id: RequestId::new(),
@@ -1475,7 +1514,10 @@ impl SessionRun {
             ServerReply::PairAccepted {
                 client_id: _,
                 token,
-            } => self.finish_pairing(send, recv, route, server, token).await,
+            } => {
+                self.finish_pairing(send, recv, route, server, token, protocol_version)
+                    .await
+            }
             ServerReply::Error { error } => {
                 let message = format!("{}: {}", error.code, error.message);
                 self.fail_pairing(message.clone());
@@ -1508,6 +1550,7 @@ impl SessionRun {
         route: &ServerRoute,
         server: &ServerInfo,
         token: ClientToken,
+        protocol_version: u16,
     ) -> StepResult<PairAttempt> {
         if let Err(error) = self.ctx.store.save_pairing(
             self.server_id,
@@ -1523,7 +1566,7 @@ impl SessionRun {
             );
             return Err(SessionStep::Fatal);
         }
-        let hello = hello_frame(&self.client_info, Some(token));
+        let hello = hello_frame(&self.client_info, Some(token), protocol_version);
         let reply = match rpc_frame(send, recv, &hello, RPC_TIMEOUT).await {
             Ok(reply) => reply,
             Err(failure) => {
@@ -2064,7 +2107,9 @@ impl SessionRun {
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
     use super::*;
-    use streamdeck_protocol::{ClientId, DisplayName, ServerPlatform, SessionId, TimestampMs};
+    use streamdeck_protocol::{
+        ClientId, DisplayName, PROTOCOL_VERSION, ServerPlatform, SessionId, TimestampMs,
+    };
 
     #[test]
     fn connection_and_pairing_phase_names_are_stable() {
@@ -2231,7 +2276,7 @@ mod tests {
     #[test]
     fn hello_frame_carries_protocol_version_and_client() {
         let client = test_client_info();
-        let frame = hello_frame(&client, None);
+        let frame = hello_frame(&client, None, PROTOCOL_VERSION);
         match frame.request {
             ClientRequest::Hello {
                 protocol_version,
@@ -2244,6 +2289,14 @@ mod tests {
             }
             other => panic!("unexpected request: {other:?}"),
         }
+        let legacy = hello_frame(&client, None, 6);
+        assert!(matches!(
+            legacy.request,
+            ClientRequest::Hello {
+                protocol_version: 6,
+                ..
+            }
+        ));
     }
 
     #[tokio::test]

@@ -71,6 +71,22 @@ pub use framing::{
 };
 pub use quinn;
 
+/// Protocol version negotiated during the QUIC/TLS handshake, if supported.
+///
+/// The ALPN is the authoritative choice for the connection session. Callers
+/// must use this value for the `Hello.protocol_version` exchange and for
+/// version-specific serialization; mDNS may list both legacy and current
+/// protocol advertisements for the same server.
+#[must_use]
+pub fn negotiated_protocol_version(connection: &quinn::Connection) -> Option<u16> {
+    let protocol = connection
+        .handshake_data()?
+        .downcast::<quinn::crypto::rustls::HandshakeData>()
+        .ok()?
+        .protocol?;
+    streamdeck_protocol::protocol_version_for_alpn(&protocol)
+}
+
 #[cfg(feature = "client")]
 pub use client::ClientEndpoint;
 #[cfg(feature = "server")]

@@ -139,6 +139,11 @@ pub enum DiscoveryEvent {
         instance_label: String,
         /// Server ID if it could be extracted from the TXT record.
         server_id: Option<ServerId>,
+        /// Protocol version advertised by a successfully parsed TXT record.
+        ///
+        /// `Some` means the discovery metadata is valid but this build does not
+        /// support that version; `None` means the TXT record was malformed.
+        protocol_version: Option<u16>,
         /// Human-readable reason (missing/invalid TXT key, unsupported protocol
         /// version, ...).
         reason: String,
@@ -406,6 +411,7 @@ fn translate_event(
                         fullname,
                         instance_label,
                         server_id: id_hint,
+                        protocol_version: None,
                         reason: err.to_string(),
                     });
                 }
@@ -422,6 +428,7 @@ fn translate_event(
                     fullname,
                     instance_label,
                     server_id: Some(txt.server_id),
+                    protocol_version: Some(txt.protocol_version),
                     reason: err.to_string(),
                 });
             }

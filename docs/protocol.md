@@ -1,7 +1,10 @@
 # StreamDeck v2 — Wire Protocol & Profile Format
 
-Status: protocol version **7** (`pv=7`, ALPN `streamdeck/7`), profile schema
-version **1**. v2 added server-authoritative shared profiles for real-time sync
+Status: current protocol version **7**, rolling compatibility window **v6–v7**
+(`SUPPORTED_PROTOCOL_VERSIONS = [6, 7]`, ALPN `streamdeck/7` and `streamdeck/6`),
+profile schema version **1**. v0.4.32 added the rolling three-version
+compatibility window: server and client negotiate the highest common ALPN and
+serve a version-specific view to older peers. v2 added server-authoritative shared profiles for real-time sync
 (`HelloAccepted.profiles`, `ProfilesChanged`, profile RPCs). v3 added
 app-authored custom actions with inline scripts and typed steps
 (`ProfilesState.custom_actions`, `CustomActionSave`/`CustomActionDelete`,
@@ -30,8 +33,9 @@ portable profile JSON. Server configuration and action/script definitions are in
 
 | Constant | Value | Notes |
 |---|---|---|
-| `PROTOCOL_VERSION` | `7` | Negotiated in `Hello`; advertised as mDNS `pv` |
-| `ALPN` | `streamdeck/7` | QUIC/TLS ALPN; versioned so mismatched builds fail at handshake |
+| `PROTOCOL_VERSION` | `7` | Current (highest) protocol version; advertised as the primary mDNS `pv` |
+| `SUPPORTED_PROTOCOL_VERSIONS` | `[6, 7]` | Rolling window of at most 3 versions; v8 would be `[6, 7, 8]` |
+| `ALPN` / `SUPPORTED_ALPNS` | `streamdeck/7` / both v7 and v6 | QUIC/TLS offers and accepts the supported window; negotiates its highest common version |
 | `MDNS_SERVICE_TYPE` | `_streamdeck._udp.local.` | QUIC runs over UDP; service type reflects that |
 | `DEFAULT_PORT` | `41920` | UDP port for QUIC; configurable, advertised via SRV |
 | `MAX_FRAME_BYTES` | `4194304` (4 MiB) | Length-prefixed JSON payload hard limit; fits a maximum 2 MiB profile bundle plus envelope overhead |
@@ -129,7 +133,7 @@ Rules:
 
 ## 3. Transport and TLS
 
-- QUIC v1 over UDP, TLS 1.3 only, ALPN `streamdeck/7`, using `quinn` and
+- QUIC v1 over UDP, TLS 1.3 only, ALPN offers `streamdeck/7` and `streamdeck/6`, using `quinn` and
   `rustls` with the `ring` crypto provider. No TCP, no HTTP, no CA, no
   `platform-verifier`.
 - **Server certificate:** self-signed ECDSA (P-384 default from rcgen 0.14),
@@ -950,13 +954,13 @@ Step types (`tag = "type"`):
 
 | Version knob | Current | Incompatible change handling |
 |---|---|---|
-| ALPN | `streamdeck/7` | Client and server fail TLS if versions differ; mDNS `pv` lets UI hide incompatible servers before dialing |
-| `Hello.protocol_version` | `7` | Server returns `unsupported_protocol` (defense in depth) |
-| mDNS TXT `pv` | `7` | Client marks incompatible and does not auto-connect |
+| ALPN | `streamdeck/7` + `streamdeck/6` | Peers offer/accept the supported window and negotiate the highest common version; mDNS `pv` has one legacy alias per older supported version |
+| `Hello.protocol_version` | negotiated from ALPN (6 or 7) | Server accepts the rolling window and requires Hello to match the negotiated ALPN; otherwise returns `unsupported_protocol` |
+| mDNS TXT `pv` | primary `7` plus legacy alias `6` | Server advertises one alias per older supported version so old clients that compare `pv` exactly can still discover it |
 | Profile `schema_version` | `1` | Import rejects other versions; future migrations run before validation |
 | mDNS `proto` | `quic` | Unknown transport rejected |
 
-Rules for evolving protocol v7 without a bump:
+Rules for evolving within a protocol version without a bump:
 
 - Add optional fields with serde defaults; clients/servers ignore unknown object
   fields. Never change field meaning, enum tag names, or requiredness. (Examples:
@@ -974,13 +978,24 @@ Rules for evolving protocol v7 without a bump:
 - Protocol and profile schemas version independently. A server may support
   multiple profile schema versions in its importer, but this version supports
   exactly 1.
-- Protocol v7 is intentionally incompatible with v1–v6 peers (ALPN, `pv`, and
-  `Hello.protocol_version` all differ): v3 added custom actions, catalog
-  replacement events, and executable bundle content; v4 added the
-  `ActionCountdown` event variant; v5 added the `Folder` step variant; v6 adds
-  the `rename_server` request/reply and `ServerRenamed` event variant; v7 adds
-  `CustomAction.repeat_after_ms` and `ExecuteDisposition::Stopped`. Older
-  peers cannot decode these safely. Update the server and all clients together.
+- **Rolling window (v0.4.32):** both sides offer all versions in
+  `SUPPORTED_PROTOCOL_VERSIONS`; ALPN selects the highest common one. In v0.4.32
+  that is v6 and v7. When v8 is introduced, both sides must support v8, v7 and
+  v6; when v9 is introduced, v6 is dropped. Earlier protocol steps were: v3
+  custom actions/catalog events; v4 countdowns; v5 folder steps; v6 live
+  rename; v7 `CustomAction.repeat_after_ms` and
+  `ExecuteDisposition::Stopped`.
+- **Per-version views:** v6 clients cannot decode `repeat_after_ms` (the
+  `CustomAction` type is strict) or `stopped`, so every reply/event is projected
+  for the negotiated version. v6 views omit those fields and never receive
+  `stopped`; a v6 Execute of a repeat-enabled action runs once without the loop.
+  A v6 save/import preserves the server-owned repeat interval by action ID.
+- v0.4.30 clients (v6-only) require an exact `pv=6` mDNS record. The server
+  therefore publishes a distinct legacy service alias with `pv=6`, same server
+  ID, certificate and port, while current clients use the normal `pv=7` record.
+  v0.4.32+ clients count all versions as one logical server in the discovery
+  cache. A v0.4.30 picker may briefly show the pv7 alias as an incompatible
+  service alongside the usable pv6 card; tap that card once to connect/update.
 - Adding new `CustomActionStep` variants is breaking for older peers because
   step payloads are strictly validated; bump the protocol version or document a
   safe-ignore rule before doing so.

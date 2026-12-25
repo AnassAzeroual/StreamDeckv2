@@ -890,6 +890,71 @@ async fn pairing_disabled_accepts_anonymous_hello_and_runs_scripts() {
 }
 
 // ---------------------------------------------------------------------------
+// Rolling protocol compatibility: a legacy ALPN/Hello session is served too.
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+async fn legacy_v6_hello_receives_snapshot_and_executes_an_action() {
+    let data_dir = temp_data_dir("legacy-protocol");
+    let loaded = loopback_loaded("legacy-protocol", PairingMode::Disabled);
+    let shutdown = CancellationToken::new();
+    let server = serve(loaded, data_dir.clone(), shutdown.clone())
+        .await
+        .expect("server starts");
+
+    let endpoint = ClientEndpoint::new().expect("client endpoint");
+    let conn = tokio::time::timeout(
+        Duration::from_secs(5),
+        endpoint.connect_with_protocol(
+            server.local_addr(),
+            server.server_id(),
+            server.fingerprint(),
+            6,
+        ),
+    )
+    .await
+    .expect("connect timed out")
+    .expect("legacy connect failed");
+    assert_eq!(
+        streamdeck_transport::negotiated_protocol_version(&conn),
+        Some(6)
+    );
+    let (mut send_stream, mut recv_stream) =
+        open_control_stream(&conn).await.expect("control stream");
+    let client = android_client(ClientId::new());
+    let hello_id = send(
+        &mut send_stream,
+        ClientRequest::Hello {
+            protocol_version: 6,
+            client: client.clone(),
+            token: None,
+        },
+    )
+    .await;
+    let hello_reply = read_reply(&mut recv_stream).await;
+    assert_eq!(hello_reply.id, hello_id);
+    assert!(matches!(
+        hello_reply.reply,
+        ServerReply::HelloAccepted { .. }
+    ));
+    let mut events = accept_event_stream(&conn).await.expect("event stream");
+    assert!(matches!(
+        read_event(&mut events).await,
+        ServerEvent::Snapshot { .. }
+    ));
+
+    let (request_id, run_id, _) = execute(&mut send_stream, &mut recv_stream, "demo.python").await;
+    let outcome = expect_simple_run(&mut events, "demo.python", request_id, run_id, 1, 2).await;
+    assert_eq!(outcome, ExecutionOutcome::Succeeded);
+
+    shutdown.cancel();
+    let _ = read_event(&mut events).await;
+    server.shutdown().await.expect("shutdown");
+    endpoint.close(0, b"done");
+    cleanup(&data_dir);
+}
+
+// ---------------------------------------------------------------------------
 // Live PC rename: persisted, broadcast to all sessions, visible to new Hello.
 // ---------------------------------------------------------------------------
 

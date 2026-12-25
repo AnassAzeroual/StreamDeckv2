@@ -18,6 +18,7 @@ import { UiErrorService } from './core/ui/ui-error';
 import { ClientStore } from './core/state/client-store';
 import { isRootRoute, syncTargetFor } from './core/state/navigation';
 import { StartupAutoConnect } from './core/state/startup-auto-connect';
+import { ClientUpdate } from './core/platform/client-update';
 
 @Component({
   selector: 'app-root',
@@ -32,8 +33,23 @@ export class App {
   private readonly router = inject(Router);
   private readonly location = inject(Location);
   private readonly startupAutoConnect = inject(StartupAutoConnect);
+  private readonly update = inject(ClientUpdate);
 
   constructor() {
+    // Update availability must not depend on a successful deck connection:
+    // protocol mismatches and offline servers still need an install path.
+    effect(() => this.update.start(this.store.snapshot()?.client?.platform));
+    effect(() => {
+      const snapshot = this.store.snapshot();
+      const serverVersion = snapshot?.connection.serverVersion;
+      if (serverVersion) {
+        this.update.observeServerVersion(
+          serverVersion,
+          snapshot?.client.appVersion ?? null,
+          snapshot?.client.platform ?? null,
+        );
+      }
+    });
     // State changes (disconnect, pairing, reconnect) invalidate the current
     // route. The effect runs in the zoneless app and only navigates when the
     // path is incompatible with the snapshot.

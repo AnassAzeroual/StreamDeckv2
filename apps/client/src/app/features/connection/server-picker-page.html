@@ -48,8 +48,34 @@
           Discovery is starting… PCs on the same Wi‑Fi will appear here automatically.
         </app-banner>
       }
+      @if (showUpdateBanner()) {
+        <section class="picker-update-banner" data-testid="picker-update-banner">
+          <div class="picker-update-icon" aria-hidden="true">
+            <app-icon name="download" [size]="20" />
+          </div>
+          <div class="picker-update-copy">
+            <strong>Update available</strong>
+            <span>
+              StreamDeck {{ updateStatus()?.latestVersion ?? 'update' }} is ready. You can update
+              before choosing a PC.
+            </span>
+          </div>
+          <button
+            type="button"
+            class="primary-button"
+            (click)="tapUpdate()"
+            [disabled]="updateDownloading()"
+            data-testid="picker-update-install"
+          >
+            @if (updateDownloading()) {
+              <app-spinner [size]="15" />
+            }
+            {{ updateCtaLabel() }}
+          </button>
+        </section>
+      }
 
-      @if (rows().length === 0) {
+      @if (rows().length === 0 && updateRequired().length === 0) {
         <div class="empty-state">
           <div class="empty-radar" aria-hidden="true">
             <app-icon name="radio" [size]="34" />
@@ -159,11 +185,85 @@
         </ul>
       }
 
-      @if (incompatible().length > 0) {
+      @if (updateRequired().length > 0) {
+        <section class="update-required" aria-label="Updates required to connect">
+          <ul class="update-required-list">
+            @for (entry of updateRequired(); track entry.instanceLabel + '|' + entry.reason) {
+              <li>
+                <div class="server-card update-required-card" data-testid="server-update-required">
+                  <div class="server-icon" aria-hidden="true">
+                    <app-icon name="monitor" [size]="24" />
+                  </div>
+                  <div class="server-main">
+                    <div class="server-title-row">
+                      <span class="server-name wrap-anywhere">{{ incompatibleName(entry) }}</span>
+                      <span class="chip chip-update">Update required</span>
+                    </div>
+                    <div class="server-meta wrap-anywhere">
+                      Protocol v{{ entry.protocolVersion }} · this client supports up to v7
+                    </div>
+                    <div class="server-meta wrap-anywhere">{{ entry.reason }}</div>
+                    <div class="server-warning">
+                      <app-icon name="circle-alert" [size]="14" />
+                      <span>
+                        This PC's server is newer than your client. Download the compatible version
+                        to connect.
+                      </span>
+                    </div>
+                  </div>
+                  <div class="server-cta update-required-cta">
+                    @if (updateActionable()) {
+                      <button
+                        type="button"
+                        class="primary-button update-download-button"
+                        (click)="tapUpdate()"
+                        [disabled]="updateDownloading()"
+                        data-testid="server-update-download"
+                      >
+                        @if (updateDownloading()) {
+                          <app-spinner [size]="15" />
+                        }
+                        {{ updateCtaLabel(true) }}
+                      </button>
+                    } @else {
+                      <div class="update-required-fallback">
+                        @if (updateChecking()) {
+                          <app-spinner [size]="15" />
+                          <span class="server-meta">Checking for an update…</span>
+                        } @else {
+                          <button
+                            type="button"
+                            class="primary-button update-download-button"
+                            (click)="retryUpdate()"
+                            data-testid="server-update-retry"
+                          >
+                            Check for updates
+                          </button>
+                        }
+                        <a
+                          class="link-button small"
+                          [href]="releasesUrl"
+                          target="_blank"
+                          rel="noopener"
+                          data-testid="server-update-release-link"
+                        >
+                          Open release page
+                        </a>
+                      </div>
+                    }
+                  </div>
+                </div>
+              </li>
+            }
+          </ul>
+        </section>
+      }
+
+      @if (otherIncompatible().length > 0) {
         <section class="incompatible" aria-label="Incompatible services">
           <h2><app-icon name="circle-alert" [size]="16" /> Incompatible services</h2>
           <ul>
-            @for (entry of incompatible(); track entry.instanceLabel + '|' + entry.reason) {
+            @for (entry of otherIncompatible(); track entry.instanceLabel + '|' + entry.reason) {
               <li>
                 <strong>{{ entry.instanceLabel || 'Unknown device' }}</strong> — {{ entry.reason }}
               </li>

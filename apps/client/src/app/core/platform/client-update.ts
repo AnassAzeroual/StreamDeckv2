@@ -213,6 +213,20 @@ export class ClientUpdate {
     void this.checkDesktop();
   }
 
+  /**
+   * Re-run the check after an error or a stale result.
+   *
+   * The startup check is intentionally once per session; this explicit retry
+   * clears that latch without discarding the rest of app state.
+   */
+  retry(clientPlatform: string | null | undefined): void {
+    if (this.rawStatus()?.phase === 'checking') return;
+    this.stopPolling();
+    this.started = false;
+    this.rawStatus.set(null);
+    this.start(clientPlatform);
+  }
+
   /** Download the available APK, or reopen the installer after a cancel/permission step. */
   install(): void {
     const current = this.status();

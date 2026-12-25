@@ -945,6 +945,8 @@ export type IncompatibleServerDto_Deserialize = {
 	instanceLabel: string,
 	/**  Server ID (if parseable). */
 	serverId?: string | null,
+	/**  Protocol version advertised by a parsed TXT record, when known. */
+	protocolVersion?: number | null,
 	/**  Why it cannot be used. */
 	reason: string,
 };
@@ -955,6 +957,8 @@ export type IncompatibleServerDto_Serialize = {
 	instanceLabel: string,
 	/**  Server ID (if parseable). */
 	serverId: string | null,
+	/**  Protocol version advertised by a parsed TXT record, when known. */
+	protocolVersion: number | null,
 	/**  Why it cannot be used. */
 	reason: string,
 };

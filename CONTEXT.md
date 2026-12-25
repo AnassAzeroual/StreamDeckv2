@@ -1,6 +1,6 @@
 # StreamDeck v2 — Project Context
 
-> Last updated: 2026-12-25 (v0.4.31 release). Keep this
+> Last updated: 2026-12-25 (v0.4.32 release). Keep this
 > file in sync when releasing or changing architecture, workflows, or platform
 > requirements.
 
@@ -18,7 +18,8 @@ StreamDeck v2 is a local-first virtual Stream Deck:
 
 Repository: <https://github.com/AnassAzeroual/StreamDeckv2>  
 License: MIT OR Apache-2.0  
-Current version: **0.4.31** (release/tag `v0.4.31`). Protocol: **v7**, ALPN `streamdeck/7`.
+Current version: **0.4.32** (release/tag `v0.4.32`). Protocol: **v7**, supported window v6+v7
+(ALPN `streamdeck/7`, `streamdeck/6`).
 
 Primary platforms:
 
@@ -367,8 +368,25 @@ designated requirements use certificate root
 `51768819789` (rerun after runner acquisition), macOS `51768826233`, Windows
 `51768829913`. See `docs/release-v0.4.31.md` for checksums and verification.
 
+### Release assets at v0.4.32
+
+The standard ten-asset layout. This is the compatibility-recovery release:
+v6+v7 dual protocol, dual mDNS advertisements, and update-check UI independent
+of the connection. Fill in CI, asset checksums and the final tag after the
+release workflows complete.
+
 ## Recent fixes and invariants (do not regress)
 
+- **v0.4.32 — rolling protocol compatibility + independent updates.**
+  `SUPPORTED_PROTOCOL_VERSIONS=[6,7]`; server/client offer both ALPNs and use
+  the negotiated version for Hello. `ServerReply/ServerEvent/ProfilesState::
+  for_protocol` strips `repeat_after_ms` and `stopped` for v6. The engine's
+  `execute_for_protocol` treats a repeat action as one-shot for v6; legacy
+  saves preserve repeats. mDNS publishes a separate v6 alias via
+  `Advertiser::start_with_supported_protocols` because v0.4.30 compares `pv`
+  exactly. `ClientUpdate` now starts in the app shell, with picker banner and
+  protocol-mismatch update cards. The rolling window is max 3: future v8 must
+  support8,7,6; update path must stay independent of protocol compatibility.
 - **v0.4.31 — repeating actions (protocol v7).** `CustomAction.repeat_after_ms`
   (minimum 100 ms) makes a momentary/drop action repeat after each fully
   successful run, waiting with the normal `ActionCountdown` (Number style).
@@ -378,8 +396,8 @@ designated requirements use certificate root
   concurrency policies and folder actions are rejected. A repeat run is one
   admitted run (so `running` remains true through the countdown) and does not
   resume after a server restart. Client-core clears the stop request's pending
-  entry without a flash. Protocol v7 is intentionally incompatible with v0.4.30
-  and older peers.
+  entry without a flash. Protocol v7 was initially a hard cutover; v0.4.32
+  restored the v6 compatibility window.
 - **v0.4.31 — stable macOS code-signing identity.** The macOS CI and local
   install helper sign both bundles with the persistent self-signed
   `StreamDeck Local Code Signing` certificate (SHA-1
@@ -523,7 +541,8 @@ designated requirements use certificate root
 | [docs/macos.md](docs/macos.md) | Mac support matrix, install, permissions, key mapping note. |
 | [docs/android-setup.md](docs/android-setup.md) | Android toolchain, build and verification. |
 | [docs/device-validation.md](docs/device-validation.md) | Validation evidence/logs for phone+Windows, latest device checks. |
-| [docs/release-v0.4.31.md](docs/release-v0.4.31.md) | Latest release notes: repeating actions, script availability, protocol v7, stable signing. |
+| [docs/release-v0.4.32.md](docs/release-v0.4.32.md) | Latest release notes: rolling v6/v7 compatibility, independent updates, protocol-update UI. |
+| [docs/release-v0.4.31.md](docs/release-v0.4.31.md) | Prior release notes: repeating actions, script availability, protocol v7, stable signing. |
 | [docs/release-v0.4.30.md](docs/release-v0.4.30.md) | Prior macOS parity, native updater and CI release notes. |
 | [docs/release-v0.4.29.md](docs/release-v0.4.29.md) | Prior macOS universal client/server release notes. |
 | [docs/release-v0.4.28.md](docs/release-v0.4.28.md) | QR crash root cause/fix (ML Kit/R8). |
@@ -531,7 +550,7 @@ designated requirements use certificate root
 | [docs/release-v0.4.26.md](docs/release-v0.4.26.md) | Fresh-profile server installer fix. |
 | [docs/roadmap.md](docs/roadmap.md) | Remaining work/acceptance criteria. |
 
-## Current known limitations (as of v0.4.31)
+## Current known limitations (as of v0.4.32)
 
 - Not notarized/Developer ID signed on macOS; no Apple credentials configured.
   The self-signed persistent identity is only a TCC stability measure, not
@@ -541,7 +560,7 @@ designated requirements use certificate root
 - Android v0.4.30 and newer use the same new debug signing key; an install from
   v0.4.27–v0.4.29 needs one uninstall/reinstall.
 - Repeating actions are process-lifetime only; a server restart does not resume
-  them. v0.4.31 is protocol v7 and requires matching clients.
+  them. v0.4.32 speaks v6 and v7; v6 clients treat repeat actions as one-shot.
 - Two-PC / DHCP change / Wi-Fi roam soak and long Android Doze behavior are not
   fully device-validated; the long-idle reconnect retry fix is unit-tested.
 - Barcode/QR pairing uses the rotating six-digit PIN flow; QR/PAKE hardening,

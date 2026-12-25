@@ -23,7 +23,9 @@ use rustls::{
     pki_types::{CertificateDer, ServerName, UnixTime},
 };
 use sha2::{Digest, Sha256};
-use streamdeck_protocol::{ALPN, CertificateFingerprint, ServerId, tls_server_name};
+use streamdeck_protocol::{
+    CertificateFingerprint, SUPPORTED_ALPNS, ServerId, alpn_for_protocol_version, tls_server_name,
+};
 
 use crate::TransportError;
 use crate::config::{
@@ -180,7 +182,7 @@ impl ClientEndpoint {
     /// Connect to `addr` and authenticate the server by its pinned certificate.
     ///
     /// The TLS SNI is derived from `server_id` (`<uuid>.streamdeck.local`), the
-    /// ALPN is [`ALPN`], and the server certificate is accepted only if its
+    /// ALPN offers every supported version, and the server certificate is accepted only if its
     /// SHA-256 fingerprint equals `expected_fingerprint`. Store the fingerprint
     /// from the first pairing and require the same value on every later
     /// connection; a mismatch is treated as an identity change.
@@ -201,6 +203,43 @@ impl ClientEndpoint {
         server_id: ServerId,
         expected_fingerprint: CertificateFingerprint,
     ) -> Result<quinn::Connection, TransportError> {
+        self.connect_with_alpn_offers(addr, server_id, expected_fingerprint, &SUPPORTED_ALPNS)
+            .await
+    }
+
+    /// Connect while offering only one supported protocol's ALPN.
+    ///
+    /// Useful for compatibility tests and a controlled fallback to an older
+    /// peer. Production callers should normally use [`Self::connect`], which
+    /// offers the full negotiated window.
+    ///
+    /// # Errors
+    ///
+    /// Same as [`Self::connect`], plus [`TransportError::Config`] when
+    /// `protocol_version` is outside [`streamdeck_protocol::SUPPORTED_PROTOCOL_VERSIONS`].
+    pub async fn connect_with_protocol(
+        &self,
+        addr: SocketAddr,
+        server_id: ServerId,
+        expected_fingerprint: CertificateFingerprint,
+        protocol_version: u16,
+    ) -> Result<quinn::Connection, TransportError> {
+        let Some(alpn) = alpn_for_protocol_version(protocol_version) else {
+            return Err(TransportError::Config(format!(
+                "protocol version {protocol_version} is not supported"
+            )));
+        };
+        self.connect_with_alpn_offers(addr, server_id, expected_fingerprint, &[alpn])
+            .await
+    }
+
+    async fn connect_with_alpn_offers(
+        &self,
+        addr: SocketAddr,
+        server_id: ServerId,
+        expected_fingerprint: CertificateFingerprint,
+        alpns: &[&[u8]],
+    ) -> Result<quinn::Connection, TransportError> {
         let provider = ring_provider();
         let verifier = Arc::new(PinnedServerCert {
             expected: expected_fingerprint,
@@ -211,7 +250,7 @@ impl ClientEndpoint {
             .dangerous()
             .with_custom_certificate_verifier(verifier)
             .with_no_client_auth();
-        tls.alpn_protocols = vec![ALPN.to_vec()];
+        tls.alpn_protocols = alpns.iter().map(|alpn| alpn.to_vec()).collect();
 
         let crypto = QuicClientConfig::try_from(tls)
             .map_err(|err| TransportError::TlsConfig(err.to_string()))?;

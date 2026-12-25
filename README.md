@@ -33,9 +33,28 @@ Prebuilt downloads are attached to the latest GitHub Release:
 | **macOS server app** | `StreamDeck-Server-App-<version>-macos-universal.dmg` | Universal **Apple Silicon (M1–M6) + Intel** server control center + CLI in the DMG. Self-signed after v0.4.30 (not notarized): right-click → **Open**, then grant **Accessibility** for input actions and **Local Network**. See [docs/macos.md](docs/macos.md). |
 | **Linux** | build from source | See [docs/configuration.md](docs/configuration.md) and the quickstart below. |
 
-Each release also includes `SHA256SUMS.txt` and a macOS `.dmg.sha256`. Server,
-Windows client, Android APK and macOS DMG speak **protocol v7**; download matching
-versions together. The repository and releases are public.
+Each release also includes `SHA256SUMS.txt` and a macOS `.dmg.sha256`. v0.4.32
+speaks **protocol v6 and v7** so older clients can reconnect and update.
+Download matching or newer compatible versions together. The repository and
+releases are public.
+
+## What's new in v0.4.32
+
+- **Rolling protocol compatibility (v6 + v7):** the v0.4.32 client and server
+  both speak v6 and v7. The server advertises a legacy v6 mDNS alias beside its
+  normal v7 advertisement, so v0.4.30 clients can reconnect to a v0.4.32 server
+  and receive the update hint instead of getting stuck at protocol mismatch.
+  A v0.4.30 picker may require one tap on the v6-compatible card.
+  v6 clients get a compatible view: repeat fields are omitted and repeat
+  actions run once (update the client to use the repeating loop).
+- **Update check is independent of the connection:** it starts at app startup
+  and the server picker shows an **Update available** banner. A
+  protocol-incompatible macOS server appears as an **Update required** card with
+  its protocol mismatch explained and a **Download compatible version** button.
+- **Rolling support window:** current + previous two protocol versions, at most
+  three. A future v8 must support v8, v7 and v6. The update path does not depend
+  on this window.
+- See [docs/release-v0.4.32.md](docs/release-v0.4.32.md).
 
 ## What's new in v0.4.31
 
@@ -466,7 +485,7 @@ flowchart LR
   instance `<name> [<id8>]`, TXT `id/name/proto/pv/fp/pair/os`; auto address
   updates + active `verify()` for DHCP changes.
 - **Transport:** QUIC v1 over UDP (`quinn` + `rustls` ring + `rcgen`),
-  self-signed cert pinned by SHA-256, ALPN `streamdeck/7` (protocol v7), keepalive
+  self-signed cert pinned by SHA-256, ALPN `streamdeck/7` + `streamdeck/6` (v7 with v6 compatibility), keepalive
   5 s / idle 15 s, ordered streams. No TCP listener.
 - **Security:** six-digit rotating PIN + default PC approval → 256-bit bearer
   token (hashed server-side); actions are invoked by ID and execute only on the
@@ -653,13 +672,13 @@ acceptance criteria.
 | Starter profile bundle (15/32/40) | **Done** | 3 empty layout presets (15/32/40), no demo keys/actions; validated |
 | `streamdeck-input` (macro DSL + enigo worker) | **Implemented** | 23 unit tests + doctest; no OS input injected in tests |
 | `streamdeck-script` (preflight + process-tree runner) | **Implemented** | 6 unit + 21 integration tests (Python/PowerShell/timeout/cancel/cap) |
-| `streamdeck-discovery` + `streamdeck-transport` | **Implemented** | 12 + 13 tests (+doctests); 2 mDNS loopback tests are `#[ignore]` by default |
-| `streamdeck-engine` | **Implemented** | 49 tests: steps/delays, fail-fast, toggle, repeat, concurrency, dedupe, cancellation, state ordering |
+| `streamdeck-discovery` + `streamdeck-transport` | **Implemented** | 13 + 2 unit tests (+doctests); 3 mDNS loopback tests are `#[ignore]` by default and 4 transport loopback tests require `--features client,server` |
+| `streamdeck-engine` | **Implemented** | 50 tests: steps/delays, fail-fast, toggle, repeat, concurrency, dedupe, cancellation, state ordering |
 | `streamdeck-update` (shared updater helpers) | **Implemented** | 15 tests: version parsing/comparison, GitHub release metadata + asset allowlist, PowerShell quoting/runner, macOS checksum parsing + native DMG helper; shared by the server installer, server app and Tauri client |
-| `streamdeck-server` | **Implemented (PC server)** | 79 unit + 10 QUIC loopback (+1 ignored) + 1 console-approval e2e tests; `--check`, mDNS, QUIC, pairing/token, fixed/no-PIN modes, remove/re-pair, `--unpair`, shared deck state (profiles + custom actions), live catalog recompile/broadcast, inline script execution, `--import-profiles`, execute, state, logs, shutdown |
+| `streamdeck-server` | **Implemented (PC server)** | 80 unit + 11 QUIC loopback (+1 ignored) + 1 console-approval e2e tests; `--check`, mDNS, QUIC, pairing/token, fixed/no-PIN modes, remove/re-pair, `--unpair`, shared deck state (profiles + custom actions), live catalog recompile/broadcast, inline script execution, `--import-profiles`, execute, state, logs, shutdown |
 | `streamdeck-server-app` (native Rust GUI) | **Implemented; Windows release verified** | egui/eframe 0.38.1 + egui_glow + tray-icon 0.28; tray/background, live logs, connected clients, compatibility, per-device PINs (Argon2id), GUI pairing approval. 7 lib tests + device-PIN loopback e2e; all six pages captured. See [docs/server-app.md](docs/server-app.md). |
-| `streamdeck-client-core` | **Implemented** | 46 tests: shared deck cache/apply/bootstrap, online mutation gating, custom action export/import, storage/pairing, discovery cache, state projection, supervisor |
-| Tauri shell + Angular 22 UI + typed IPC | **Implemented; phone and Windows UI validated** | 29 commands, 7 events, generated bindings; `npm run build` + 152 Vitest tests green; Windows release exe/NSIS built and launched (`target\release\streamdeck-client.exe`); server picker, deck/folders, settings, profiles/import/export, key editor, ActionBuilder, app picker/hotkey recorder, dirty guard and delete confirmation validated on S25 Ultra + Windows. React UI removed; see [Angular migration audit](docs/angular-migration-audit.md). |
+| `streamdeck-client-core` | **Implemented** | 48 tests: shared deck cache/apply/bootstrap, online mutation gating, custom action export/import, storage/pairing, discovery cache, state projection, supervisor |
+| Tauri shell + Angular 22 UI + typed IPC | **Implemented; phone and Windows UI validated** | 29 commands, 7 events, generated bindings; `npm run build` + 157 Vitest tests green; Windows release exe/NSIS built and launched (`target\release\streamdeck-client.exe`); server picker, deck/folders, settings, profiles/import/export, key editor, ActionBuilder, app picker/hotkey recorder, dirty guard and delete confirmation validated on S25 Ultra + Windows. React UI removed; see [Angular migration audit](docs/angular-migration-audit.md). |
 | Android `gen/android` + overlay + release APK | **Built and validated on S25 Ultra (Android 17)** | targetSdk 37, API 37 `ACCESS_LOCAL_NETWORK` prompt/denial verified, MulticastLock lifecycle, 16 KB-aligned native lib; minimal header, **keep-screen-on**, and landscape deck reflow (header unchanged, keys 8×5 for a 5×8 profile) validated on device (screenshots 66–67; [keep-screen-on](docs/device-validation.md#android-keep-screen-on-2026-12-19), [landscape](docs/device-validation.md#header-and-android-landscape-2026-12-19)) |
 | Full live phone ↔ PC session | **Validated** | Discover → pair → execute → live state/feedback → profiles export/import → multi-PC switch → reconnect, over Wi-Fi/QUIC; see [device-validation](docs/device-validation.md) |
 | Real-time profile sync (Windows ↔ Android) | **Implemented and validated** | Protocol v2 shared profiles: Windows-added key migrated to Android; Android key appeared live on Windows; Windows key appeared live on Android; shared active profile switched both ways; server restart persistence; per-server set in `shared_profiles.json`; see [profile-sync validation](docs/device-validation.md#follow-up-profile-sync-2026-12-17) |
@@ -720,9 +739,9 @@ The mDNS multicast loopback tests are `#[ignore]` by default (they need a
 multicast-capable host); run them with
 `cargo test -p streamdeck-discovery -- --ignored --test-threads=1` and
 `cargo test -p streamdeck-server -- --ignored`. CI runs the core workspace suite
-on Ubuntu, Windows and macOS. The server has 79 unit + 10 QUIC loopback (+1
-ignored) + 1 console-approval e2e tests; client core has 46 tests, the protocol
-50+1, input 23, script 26, engine 49, discovery 12, transport 13, update 15
+on Ubuntu, Windows and macOS. The server has 80 unit + 11 QUIC loopback (+1
+ignored) + 1 console-approval e2e tests; client core has 48 tests, the protocol
+52+1, input 23, script 26, engine 50, discovery 13, transport 13, update 15
 (+doctests). The real-QUIC loopback suite was stress-run 15 times after fixing
 an accept-control-stream/extra-stream rejector race found during verification.
 

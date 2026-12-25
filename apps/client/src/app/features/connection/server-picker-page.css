@@ -269,6 +269,88 @@
       color: var(--muted);
     }
 
+    .picker-update-banner {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 4px 0 8px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      background: rgba(8, 47, 63, 0.62);
+    }
+
+    .picker-update-icon {
+      flex: 0 0 auto;
+      display: grid;
+      place-items: center;
+      width: 38px;
+      height: 38px;
+      border-radius: 11px;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      background: rgba(56, 189, 248, 0.1);
+      color: #7dd3fc;
+    }
+
+    .picker-update-copy {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      color: var(--muted);
+      font-size: 0.8rem;
+    }
+
+    .picker-update-copy strong {
+      color: var(--text);
+      font-size: 0.88rem;
+    }
+
+    .picker-update-banner .primary-button {
+      flex: 0 0 auto;
+    }
+
+    .update-required {
+      margin: 8px 0 4px;
+    }
+
+    .update-required-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .update-required-card {
+      border-color: rgba(245, 158, 11, 0.34);
+      background: linear-gradient(160deg, rgba(24, 27, 39, 0.96), rgba(13, 18, 30, 0.96));
+    }
+
+    .chip-update {
+      color: #f7ca77;
+      border-color: rgba(245, 158, 11, 0.35);
+      background: rgba(245, 158, 11, 0.1);
+    }
+
+    .update-required-cta {
+      flex: 0 0 auto;
+    }
+
+    .update-required-fallback {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 6px;
+    }
+
+    .update-download-button {
+      white-space: nowrap;
+    }
+
     .picker-footer {
       margin-top: 18px;
       padding-top: 12px;
@@ -323,5 +405,38 @@
 
       .server-cta {
         display: none;
+      }
+
+      .picker-update-banner {
+        flex-wrap: wrap;
+      }
+
+      .picker-update-copy {
+        flex-basis: calc(100% - 52px);
+      }
+
+      .picker-update-banner .primary-button {
+        width: 100%;
+      }
+
+      .update-required-card {
+        flex-wrap: wrap;
+      }
+
+      .update-required-cta {
+        display: block;
+        width: 100%;
+      }
+
+      .update-download-button {
+        width: 100%;
+      }
+
+      .update-required-fallback {
+        width: 100%;
+      }
+
+      .update-required-fallback .link-button {
+        flex-basis: 100%;
       }
     }

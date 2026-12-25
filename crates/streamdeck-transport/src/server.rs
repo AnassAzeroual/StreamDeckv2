@@ -13,7 +13,7 @@ use std::{fmt, net::SocketAddr, sync::Arc, time::Duration};
 
 use quinn::crypto::rustls::QuicServerConfig;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
-use streamdeck_protocol::ALPN;
+use streamdeck_protocol::{SUPPORTED_ALPNS, protocol_version_for_alpn};
 
 use crate::TransportError;
 use crate::config::{KEEP_ALIVE_INTERVAL, MAX_IDLE_TIMEOUT, ring_provider, transport_config};
@@ -72,7 +72,8 @@ impl fmt::Debug for ServerEndpoint {
 impl ServerEndpoint {
     /// Bind a TLS 1.3 / QUIC listener using `identity`.
     ///
-    /// The ALPN list contains exactly [`ALPN`]. The transport uses the default
+    /// The ALPN list contains every version in
+    /// [`streamdeck_protocol::SUPPORTED_ALPNS`]. The transport uses the default
     /// keep-alive/idle settings ([`KEEP_ALIVE_INTERVAL`], [`MAX_IDLE_TIMEOUT`]);
     /// use [`Self::bind_with`] to override them.
     ///
@@ -113,7 +114,7 @@ impl ServerEndpoint {
                 vec![CertificateDer::from(identity.cert_der().to_vec())],
                 PrivateKeyDer::from(PrivatePkcs8KeyDer::from(identity.key_der().to_vec())),
             )?;
-        tls.alpn_protocols = vec![ALPN.to_vec()];
+        tls.alpn_protocols = SUPPORTED_ALPNS.iter().map(|alpn| alpn.to_vec()).collect();
 
         let crypto = QuicServerConfig::try_from(tls)
             .map_err(|err| TransportError::TlsConfig(err.to_string()))?;
@@ -130,7 +131,8 @@ impl ServerEndpoint {
     /// certificate, or an aborted TLS handshake) are returned as
     /// [`TransportError::Connection`]; a server accept loop should log and
     /// continue on those errors. A peer that completes TLS without negotiating
-    /// [`ALPN`] is closed and reported as [`TransportError::AlpnMismatch`].
+    /// a supported StreamDeck ALPN is absent is closed and reported as
+    /// [`TransportError::AlpnMismatch`].
     ///
     /// # Errors
     ///
@@ -150,7 +152,11 @@ impl ServerEndpoint {
             .handshake_data()
             .and_then(|data| data.downcast::<quinn::crypto::rustls::HandshakeData>().ok())
             .and_then(|data| data.protocol);
-        if negotiated.as_deref() != Some(ALPN) {
+        if negotiated
+            .as_deref()
+            .and_then(protocol_version_for_alpn)
+            .is_none()
+        {
             connection.close(0u32.into(), b"alpn mismatch");
             return Err(TransportError::AlpnMismatch);
         }

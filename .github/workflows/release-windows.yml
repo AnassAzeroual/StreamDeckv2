@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing release tag to attach the Windows artifacts to (e.g. v0.4.31)
+        description: Existing release tag to attach the Windows artifacts to (e.g. v0.4.32)
         required: true
-        default: v0.4.31
+        default: v0.4.32
 
 permissions:
   contents: write

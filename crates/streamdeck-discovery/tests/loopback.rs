@@ -187,3 +187,59 @@ async fn incompatible_protocol_version_is_reported_not_resolved() {
     advertiser.shutdown().await.expect("shutdown advertiser");
     browser.shutdown().await.expect("shutdown browser");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires multicast loopback; run with --ignored"]
+async fn advertises_supported_protocols_as_separate_compatible_aliases() {
+    let txt = sample_txt(PairingMode::Pin);
+    let server_id = txt.server_id;
+    let advertiser = Advertiser::start_with_supported_protocols(
+        txt.clone(),
+        41920,
+        DiscoveryOptions::default(),
+        &[6, 7],
+    )
+    .expect("advertise both protocols");
+    let (browser, mut events) = Browser::start(BrowserConfig::default()).expect("browser");
+
+    let mut seen = Vec::new();
+    while seen.len() < 2 {
+        let event = wait_for(&mut events, Duration::from_secs(10), |event| {
+            matches!(event, DiscoveryEvent::Resolved(server) if server.txt.server_id == server_id)
+        })
+        .await;
+        if let DiscoveryEvent::Resolved(server) = event
+            && !seen.contains(&server.txt.protocol_version)
+        {
+            seen.push(server.txt.protocol_version);
+        }
+    }
+    seen.sort_unstable();
+    assert_eq!(seen, [6, 7]);
+
+    let mut updated = txt.clone();
+    updated.pairing = PairingMode::Disabled;
+    advertiser.update(updated.clone()).expect("update aliases");
+    let mut updated_seen = Vec::new();
+    while updated_seen.len() < 2 {
+        let event = wait_for(&mut events, Duration::from_secs(10), |event| {
+            matches!(
+                event,
+                DiscoveryEvent::Resolved(server)
+                    if server.txt.server_id == server_id
+                        && server.txt.pairing == PairingMode::Disabled
+            )
+        })
+        .await;
+        if let DiscoveryEvent::Resolved(server) = event
+            && !updated_seen.contains(&server.txt.protocol_version)
+        {
+            updated_seen.push(server.txt.protocol_version);
+        }
+    }
+    updated_seen.sort_unstable();
+    assert_eq!(updated_seen, [6, 7]);
+
+    advertiser.shutdown().await.expect("shutdown advertiser");
+    browser.shutdown().await.expect("shutdown browser");
+}

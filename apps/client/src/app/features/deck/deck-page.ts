@@ -123,18 +123,6 @@ export class DeckPage {
 
   constructor() {
     effect(() => {
-      this.update.start(this.store.snapshot()?.client?.platform);
-    });
-    // The server reports its own app version in Hello/server-info. Use it as a
-    // GitHub-rate-limit-independent update hint for this client.
-    effect(() => {
-      this.update.observeServerVersion(
-        this.connection()?.serverVersion ?? null,
-        this.store.snapshot()?.client?.appVersion ?? null,
-        this.store.snapshot()?.client?.platform ?? null,
-      );
-    });
-    effect(() => {
       const status = this.update.status();
       if (!status || status.phase === this.lastUpdatePhase) return;
       this.lastUpdatePhase = status.phase;

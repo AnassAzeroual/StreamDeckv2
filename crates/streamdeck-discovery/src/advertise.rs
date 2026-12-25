@@ -24,7 +24,8 @@ use std::{
 
 use mdns_sd::{DaemonEvent, Receiver, ServiceDaemon, ServiceInfo, instance_name_unescaped};
 use streamdeck_protocol::{
-    DiscoveryTxt, MDNS_SERVICE_TYPE, ServerId, mdns_host_name, mdns_instance_name,
+    DiscoveryTxt, MAX_INSTANCE_LABEL_BYTES, MDNS_SERVICE_TYPE, ServerId, mdns_host_name,
+    mdns_instance_name,
 };
 
 use crate::error::DiscoveryError;
@@ -139,6 +140,12 @@ pub struct Advertiser {
     options: DiscoveryOptions,
     state: Arc<Mutex<AdvertiserState>>,
     closed: AtomicBool,
+    /// Protocol version represented by this advertisement when it is a legacy
+    /// alias (the primary advertisement has `None`).
+    compat_version: Option<u16>,
+    /// Additional legacy advertisements for the same server, port and
+    /// certificate.
+    compat_advertisers: Vec<Advertiser>,
 }
 
 impl fmt::Debug for Advertiser {
@@ -172,14 +179,58 @@ impl Advertiser {
         port: u16,
         options: DiscoveryOptions,
     ) -> Result<Self, DiscoveryError> {
+        Self::start_for_version(txt, port, options, None)
+    }
+
+    /// Advertise one server as multiple protocol versions.
+    ///
+    /// Clients older than the compatibility window filter on an exact mDNS
+    /// `pv` value before opening QUIC. This publishes the normal service plus
+    /// one legacy alias per additional version, all pointing at the same port
+    /// and certificate. `txt.protocol_version` is the current version.
+    ///
+    /// # Errors
+    ///
+    /// Same as [`Self::start`]. If any alias cannot be registered, the
+    /// advertisements created so far are dropped (best-effort goodbye).
+    pub fn start_with_supported_protocols(
+        txt: DiscoveryTxt,
+        port: u16,
+        options: DiscoveryOptions,
+        protocol_versions: &[u16],
+    ) -> Result<Self, DiscoveryError> {
+        let mut primary = Self::start(txt.clone(), port, options)?;
+        for &version in protocol_versions {
+            if version == txt.protocol_version {
+                continue;
+            }
+            let mut legacy = txt.clone();
+            legacy.protocol_version = version;
+            let alias = Self::start_for_version(legacy, port, options, Some(version))?;
+            tracing::info!(
+                version,
+                fullname = %alias.fullname(),
+                "mDNS compatibility advertisement active"
+            );
+            primary.compat_advertisers.push(alias);
+        }
+        Ok(primary)
+    }
+
+    fn start_for_version(
+        txt: DiscoveryTxt,
+        port: u16,
+        options: DiscoveryOptions,
+        compat_version: Option<u16>,
+    ) -> Result<Self, DiscoveryError> {
         options.validate()?;
         if port == 0 {
             return Err(DiscoveryError::InvalidPort(port));
         }
 
         let server_id = txt.server_id;
-        let instance_label = mdns_instance_name(&txt.name, server_id);
-        let info = build_service_info(&txt, &instance_label, port, options)?;
+        let instance_label = Self::instance_label_for(&txt, compat_version);
+        let info = build_service_info(&txt, &instance_label, port, options, compat_version)?;
 
         let daemon = ServiceDaemon::new()?;
         let fullname = info.get_fullname().to_owned();
@@ -210,7 +261,16 @@ impl Advertiser {
             options,
             state,
             closed: AtomicBool::new(false),
+            compat_version,
+            compat_advertisers: Vec::new(),
         })
+    }
+
+    fn instance_label_for(txt: &DiscoveryTxt, compat_version: Option<u16>) -> String {
+        match compat_version {
+            Some(version) => legacy_instance_label(txt, version),
+            None => mdns_instance_name(&txt.name, txt.server_id),
+        }
     }
 
     /// Republish the advertisement with updated TXT metadata and/or display name.
@@ -235,6 +295,7 @@ impl Advertiser {
         if txt.server_id != self.server_id {
             return Err(DiscoveryError::ServerIdMismatch);
         }
+        let alias_template = txt.clone();
 
         let old_fullname = lock_state(&self.state).fullname.clone();
 
@@ -245,10 +306,16 @@ impl Advertiser {
             if state.name_conflict && state.txt.name == txt.name {
                 state.instance_label.clone()
             } else {
-                mdns_instance_name(&txt.name, self.server_id)
+                Self::instance_label_for(&txt, self.compat_version)
             }
         };
-        let info = build_service_info(&txt, &instance_label, self.port, self.options)?;
+        let info = build_service_info(
+            &txt,
+            &instance_label,
+            self.port,
+            self.options,
+            self.compat_version,
+        )?;
         let new_fullname = info.get_fullname().to_owned();
         self.daemon.register(info.clone())?;
 
@@ -267,6 +334,17 @@ impl Advertiser {
         state.instance_label = instance_name_unescaped(info.get_fullname());
         info.get_hostname().clone_into(&mut state.hostname);
         state.name_conflict = false;
+        drop(state);
+
+        // Keep every legacy advertisement in lockstep with the primary
+        // display name, pairing mode and other TXT metadata.
+        for alias in &self.compat_advertisers {
+            if let Some(version) = alias.compat_version {
+                let mut legacy = alias_template.clone();
+                legacy.protocol_version = version;
+                alias.update(legacy)?;
+            }
+        }
         Ok(())
     }
 
@@ -338,6 +416,9 @@ impl Advertiser {
             }
             Err(err) => tracing::debug!(%err, "mDNS daemon shutdown skipped"),
         }
+        for alias in &self.compat_advertisers {
+            Box::pin(alias.shutdown()).await?;
+        }
         Ok(())
     }
 }
@@ -366,8 +447,12 @@ fn build_service_info(
     instance_label: &str,
     port: u16,
     options: DiscoveryOptions,
+    compat_version: Option<u16>,
 ) -> Result<ServiceInfo, DiscoveryError> {
-    let host = mdns_host_name(txt.server_id);
+    let host = match compat_version {
+        Some(version) => legacy_host_name(txt.server_id, version),
+        None => mdns_host_name(txt.server_id),
+    };
     let properties = txt.to_properties();
     let mut info = ServiceInfo::new(
         MDNS_SERVICE_TYPE,
@@ -381,6 +466,27 @@ fn build_service_info(
     info.set_host_ttl(options.host_ttl_secs)?;
     info.set_other_ttl(options.other_ttl_secs)?;
     Ok(info)
+}
+
+fn legacy_instance_label(txt: &DiscoveryTxt, version: u16) -> String {
+    let simple = txt.server_id.as_uuid().simple().to_string();
+    let suffix = format!(" [{}] v{version}", &simple[..8]);
+    let budget = MAX_INSTANCE_LABEL_BYTES.saturating_sub(suffix.len());
+    let mut base = String::new();
+    for ch in txt.name.as_str().chars() {
+        if base.len() + ch.len_utf8() > budget {
+            break;
+        }
+        base.push(ch);
+    }
+    let base = base.trim_end();
+    let base = if base.is_empty() { "StreamDeck" } else { base };
+    format!("{base}{suffix}")
+}
+
+fn legacy_host_name(server_id: ServerId, version: u16) -> String {
+    let simple = server_id.as_uuid().simple().to_string();
+    format!("sd-v{version}-{simple}.local.")
 }
 
 fn spawn_monitor(receiver: Receiver<DaemonEvent>, state: Arc<Mutex<AdvertiserState>>) {
@@ -497,5 +603,20 @@ mod tests {
         let err = Advertiser::start(sample_txt(), 41920, DiscoveryOptions::new(1, 300))
             .expect_err("invalid host TTL must be rejected");
         assert!(matches!(err, DiscoveryError::InvalidTtl { .. }));
+    }
+
+    #[test]
+    fn legacy_aliases_have_distinct_valid_names_and_hosts() {
+        let txt = sample_txt();
+        let primary = mdns_instance_name(&txt.name, txt.server_id);
+        let legacy = legacy_instance_label(&txt, 6);
+        assert_ne!(legacy, primary);
+        assert!(legacy.ends_with(" v6"));
+        assert!(legacy.len() <= MAX_INSTANCE_LABEL_BYTES);
+        assert_ne!(
+            legacy_host_name(txt.server_id, 6),
+            mdns_host_name(txt.server_id)
+        );
+        assert!(legacy_host_name(txt.server_id, 6).starts_with("sd-v6-"));
     }
 }

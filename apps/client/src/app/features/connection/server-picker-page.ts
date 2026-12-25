@@ -12,6 +12,7 @@ import type {
 } from '../../core/api/bindings';
 import { ClientApi } from '../../core/api/client-api';
 import { errorMessage } from '../../core/api/api-error';
+import { ClientUpdate, isUpdateActionable } from '../../core/platform/client-update';
 import { ClientStore } from '../../core/state/client-store';
 import { StartupAutoConnect } from '../../core/state/startup-auto-connect';
 import { Banner } from '../../core/ui/banner';
@@ -44,6 +45,9 @@ interface ServerRow {
   readonly isLast: boolean;
 }
 
+/** Highest wire protocol spoken by this client build (matches Rust PROTOCOL_VERSION). */
+const CLIENT_PROTOCOL_VERSION = 7;
+
 @Component({
   selector: 'app-connect-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -57,6 +61,7 @@ export class ConnectPage {
   private readonly toasts = inject(ToastService);
   private readonly location = inject(Location);
   private readonly startupAutoConnect = inject(StartupAutoConnect);
+  protected readonly update = inject(ClientUpdate);
 
   protected readonly discovery = computed<DiscoveryStatus | null>(
     () => this.store.snapshot()?.discovery ?? null,
@@ -71,6 +76,33 @@ export class ConnectPage {
   protected readonly showBack = this.store.isConnected;
   protected readonly clientVersion = computed(
     () => this.store.snapshot()?.client?.appVersion ?? '',
+  );
+  protected readonly updateStatus = this.update.status;
+  protected readonly updateActionable = computed(() => isUpdateActionable(this.update.status()));
+  protected readonly updateDownloading = computed(
+    () => this.update.status()?.phase === 'downloading',
+  );
+  protected readonly updateChecking = computed(
+    () => this.update.status()?.phase === 'checking',
+  );
+  protected readonly releasesUrl =
+    'https://github.com/AnassAzeroual/StreamDeckv2/releases/latest';
+  /** Protocol mismatches where the server is newer than this client build. */
+  protected readonly updateRequired = computed(() =>
+    this.incompatible().filter(
+      (entry) =>
+        entry.protocolVersion != null && entry.protocolVersion > CLIENT_PROTOCOL_VERSION,
+    ),
+  );
+  protected readonly otherIncompatible = computed(() =>
+    this.incompatible().filter(
+      (entry) =>
+        entry.protocolVersion == null || entry.protocolVersion <= CLIENT_PROTOCOL_VERSION,
+    ),
+  );
+  /** A general update banner is only needed when no specific server needs attention. */
+  protected readonly showUpdateBanner = computed(
+    () => this.updateActionable() && this.updateRequired().length === 0,
   );
 
   protected readonly busy = signal(false);
@@ -140,6 +172,55 @@ export class ConnectPage {
 
   protected platformLabel(server: ServerDto): string {
     return PLATFORM_LABEL[server.platform] ?? 'PC';
+  }
+
+  protected incompatibleName(entry: IncompatibleServer): string {
+    const label = entry.instanceLabel.trim();
+    const separator = label.lastIndexOf(' [');
+    return separator > 0 ? label.slice(0, separator) : label || 'StreamDeck server';
+  }
+
+  protected updateCtaLabel(compatibleServer = false): string {
+    const status = this.update.status();
+    switch (status?.phase) {
+      case 'downloading': {
+        const progress =
+          status.totalBytes > 0
+            ? ` ${Math.min(100, Math.round((status.bytesDownloaded / status.totalBytes) * 100))}%`
+            : '';
+        return `Downloading update…${progress}`;
+      }
+      case 'ready':
+      case 'permission':
+      case 'installing':
+        return 'Continue update';
+      default:
+        return compatibleServer ? 'Download compatible version' : 'Install update';
+    }
+  }
+
+  protected tapUpdate(): void {
+    const status = this.update.status();
+    if (!status) return;
+    if (status.phase === 'available') {
+      this.update.install();
+      const after = this.update.status();
+      if (after?.phase === 'error') {
+        this.toasts.show('error', after.error ?? 'Could not start update download');
+      } else {
+        this.toasts.show('info', `Downloading StreamDeck ${status.latestVersion ?? 'update'}…`);
+      }
+    } else if (
+      status.phase === 'ready' ||
+      status.phase === 'permission' ||
+      status.phase === 'installing'
+    ) {
+      this.update.install();
+    }
+  }
+
+  protected retryUpdate(): void {
+    this.update.retry(this.store.snapshot()?.client?.platform);
   }
 
   protected async connect(row: ServerRow): Promise<void> {

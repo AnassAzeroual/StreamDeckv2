@@ -530,6 +530,8 @@ pub struct IncompatibleServerDto {
     pub instance_label: String,
     /// Server ID (if parseable).
     pub server_id: Option<String>,
+    /// Protocol version advertised by a parsed TXT record, when known.
+    pub protocol_version: Option<u16>,
     /// Why it cannot be used.
     pub reason: String,
 }
@@ -1073,6 +1075,7 @@ pub fn server_list_dto(list: &ServerList) -> ServerListDto {
             .map(|entry| IncompatibleServerDto {
                 instance_label: entry.instance_label.clone(),
                 server_id: entry.server_id.map(|id| id.to_string()),
+                protocol_version: entry.protocol_version,
                 reason: entry.reason.clone(),
             })
             .collect(),
@@ -1639,6 +1642,7 @@ pub fn app_snapshot_dto(snapshot: &CoreSnapshot) -> AppSnapshotDto {
             .map(|entry| IncompatibleServerDto {
                 instance_label: entry.instance_label.clone(),
                 server_id: entry.server_id.map(|id| id.to_string()),
+                protocol_version: entry.protocol_version,
                 reason: entry.reason.clone(),
             })
             .collect(),

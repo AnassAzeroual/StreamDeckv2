@@ -21,8 +21,8 @@ use streamdeck_engine::{
 use streamdeck_input::{InputHealth, InputStatus, InputWorker};
 use streamdeck_protocol::{
     CertificateFingerprint, ClientId, ClientPlatform, DiscoveryTxt, FeedbackMode, PROTOCOL_VERSION,
-    PairingMode, ProfileBundle, ProfileImportMode, ProfilesState, ScriptLanguage, ServerId,
-    ServerInfo, ServerPlatform, TransportProtocol,
+    PairingMode, ProfileBundle, ProfileImportMode, ProfilesState, SUPPORTED_PROTOCOL_VERSIONS,
+    ScriptLanguage, ServerId, ServerInfo, ServerPlatform, TransportProtocol,
 };
 use streamdeck_script::ScriptRunnerKind;
 use streamdeck_transport::{ServerEndpoint, ServerOptions, TransportError};
@@ -998,7 +998,12 @@ fn start_advertiser(
         loaded.config.discovery.host_ttl_secs,
         loaded.config.discovery.other_ttl_secs,
     );
-    match Advertiser::start(txt, local_addr.port(), options) {
+    match Advertiser::start_with_supported_protocols(
+        txt,
+        local_addr.port(),
+        options,
+        &SUPPORTED_PROTOCOL_VERSIONS,
+    ) {
         Ok(advertiser) => {
             tracing::info!(fullname = %advertiser.fullname(), "mDNS service advertised");
             Some(Arc::new(advertiser))

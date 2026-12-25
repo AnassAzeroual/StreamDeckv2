@@ -24,7 +24,8 @@ use streamdeck_protocol::{
 use streamdeck_transport::quinn::Connection;
 use streamdeck_transport::{
     ClientEndpoint, ServerEndpoint, ServerIdentity, TransportError, accept_control_stream,
-    accept_event_stream, open_control_stream, open_event_stream, read_frame, write_frame,
+    accept_event_stream, negotiated_protocol_version, open_control_stream, open_event_stream,
+    read_frame, write_frame,
 };
 
 fn temp_dir(tag: &str) -> PathBuf {
@@ -170,6 +171,31 @@ async fn pinned_handshake_rejects_wrong_pin_and_echoes_frames() {
 
     send.finish().expect("finish control stream");
     conn.close(0u32.into(), b"done");
+    client.wait_idle().await;
+    server.shutdown();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn server_accepts_both_legacy_and_current_alpn() {
+    let server = spawn_server("both-alpn", |conn: Connection| async move {
+        let _ = conn.closed().await;
+    });
+    let client = ClientEndpoint::new().expect("client endpoint");
+
+    let legacy = client
+        .connect_with_protocol(server.addr, server.server_id, server.fingerprint, 6)
+        .await
+        .expect("legacy ALPN handshake");
+    assert_eq!(negotiated_protocol_version(&legacy), Some(6));
+    legacy.close(0u32.into(), b"done");
+
+    let current = client
+        .connect(server.addr, server.server_id, server.fingerprint)
+        .await
+        .expect("current ALPN handshake");
+    assert_eq!(negotiated_protocol_version(&current), Some(7));
+    current.close(0u32.into(), b"done");
+
     client.wait_idle().await;
     server.shutdown();
 }

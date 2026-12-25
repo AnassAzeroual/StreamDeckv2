@@ -15,7 +15,7 @@
 //! changes as [`ClientEvent::ServersChanged`].
 
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fmt,
     net::IpAddr,
     sync::{Arc, Mutex, MutexGuard},
@@ -97,6 +97,9 @@ pub struct IncompatibleServer {
     pub instance_label: String,
     /// Server ID (if the TXT record was parseable).
     pub server_id: Option<ServerId>,
+    /// Protocol version advertised by a parsed TXT record (`None` when the TXT
+    /// record was malformed).
+    pub protocol_version: Option<u16>,
     /// Human-readable reason.
     pub reason: String,
 }
@@ -114,6 +117,9 @@ pub struct ServerList {
 struct CacheRecord {
     txt: DiscoveryTxt,
     fullname: String,
+    /// Every DNS-SD fullname currently advertising this server (a dual
+    /// protocol server has one alias per supported legacy version).
+    live_fullnames: BTreeSet<String>,
     hostname: String,
     port: u16,
     addresses: Vec<IpAddr>,
@@ -129,7 +135,8 @@ impl CacheRecord {
         let observed = vec![server.txt.fingerprint];
         Self {
             txt: server.txt,
-            fullname: server.fullname,
+            fullname: server.fullname.clone(),
+            live_fullnames: BTreeSet::from([server.fullname]),
             hostname: server.hostname,
             port: server.port,
             addresses: sort_addresses(server.addresses),
@@ -193,6 +200,7 @@ impl ServerCache {
                 fullname,
                 instance_label,
                 server_id,
+                protocol_version,
                 reason,
             } => {
                 self.incompatible.retain(|entry| entry.fullname != fullname);
@@ -200,6 +208,7 @@ impl ServerCache {
                     fullname,
                     instance_label,
                     server_id,
+                    protocol_version,
                     reason,
                 });
                 true
@@ -219,6 +228,12 @@ impl ServerCache {
         };
         let id = server.txt.server_id;
         if let Some(record) = self.records.get_mut(&id) {
+            if record.txt.name != server.txt.name {
+                // A rename retires all previous instance labels. Old removal
+                // events for those labels must not affect the new instances.
+                record.live_fullnames.clear();
+            }
+            record.live_fullnames.insert(server.fullname.clone());
             if record.txt.fingerprint != server.txt.fingerprint {
                 if !record
                     .observed_fingerprints
@@ -233,7 +248,14 @@ impl ServerCache {
                     record.observed_fingerprints.push(server.txt.fingerprint);
                 }
             }
+            // A dual-protocol server advertises the same id once per legacy
+            // protocol (for old clients that only accept their exact `pv`).
+            // This client treats both advertisements as the same server and
+            // keeps the highest advertised version for display. The actual
+            // session version comes from ALPN negotiation.
+            let advertised_version = record.txt.protocol_version.max(server.txt.protocol_version);
             record.txt = server.txt;
+            record.txt.protocol_version = advertised_version;
             record.fullname = server.fullname;
             record.hostname = server.hostname;
             record.port = server.port;
@@ -258,7 +280,7 @@ impl ServerCache {
         let id = server_id.or_else(|| {
             self.records
                 .iter()
-                .find(|(_, record)| record.fullname == fullname)
+                .find(|(_, record)| record.live_fullnames.contains(fullname))
                 .map(|(id, _)| *id)
         });
         let Some(id) = id else {
@@ -267,7 +289,16 @@ impl ServerCache {
         let Some(record) = self.records.get_mut(&id) else {
             return changed;
         };
-        if record.fullname != fullname && server_id.is_none() {
+        // A dual-protocol server has multiple active fullnames. Removing one
+        // alias must not take the server offline while another is still live.
+        if !record.live_fullnames.remove(fullname) {
+            return changed;
+        }
+        if let Some(survivor) = record.live_fullnames.iter().next() {
+            if record.fullname == fullname {
+                record.fullname = survivor.clone();
+                changed = true;
+            }
             return changed;
         }
         if record.online && record.offline_since_ms.is_none() {
@@ -574,6 +605,63 @@ mod tests {
     }
 
     #[test]
+    fn dual_protocol_advertisements_merge_to_one_server_at_highest_version() {
+        let mut cache = ServerCache::new();
+        let id = ServerId::new();
+        let mut current = discovered("Studio PC", id, fp(1), 41920);
+        current.txt.protocol_version = 7;
+        cache.apply(DiscoveryEvent::Resolved(current), 1_000);
+        let mut legacy = discovered("Studio PC", id, fp(1), 41920);
+        legacy.txt.protocol_version = 6;
+        legacy.fullname = "Studio PC [legacy]".to_owned();
+        cache.apply(DiscoveryEvent::Resolved(legacy), 1_100);
+        let list = cache.list(&BTreeMap::new(), &BTreeMap::new());
+        assert_eq!(list.servers.len(), 1);
+        assert_eq!(list.servers[0].protocol_version, 7);
+        assert!(list.incompatible.is_empty());
+    }
+
+    #[test]
+    fn removing_one_dual_protocol_alias_keeps_the_server_online() {
+        let mut cache = ServerCache::new();
+        let id = ServerId::new();
+        let mut current = discovered("Studio PC", id, fp(1), 41920);
+        current.txt.protocol_version = 7;
+        current.fullname = "Studio PC [current]".to_owned();
+        let current_fullname = current.fullname.clone();
+        cache.apply(DiscoveryEvent::Resolved(current), 1_000);
+        let mut legacy = discovered("Studio PC", id, fp(1), 41920);
+        legacy.txt.protocol_version = 6;
+        legacy.fullname = "Studio PC [legacy]".to_owned();
+        let legacy_fullname = legacy.fullname.clone();
+        cache.apply(DiscoveryEvent::Resolved(legacy), 1_100);
+
+        assert!(cache.apply(
+            DiscoveryEvent::Removed {
+                fullname: legacy_fullname,
+                server_id: Some(id),
+            },
+            2_000
+        ));
+        let list = cache.list(&BTreeMap::new(), &BTreeMap::new());
+        assert_eq!(list.servers.len(), 1);
+        assert!(list.servers[0].online);
+        assert_eq!(list.servers[0].fullname, current_fullname);
+        assert!(!cache.sweep(2_000 + OFFLINE_GRACE_MS));
+        assert!(cache.list(&BTreeMap::new(), &BTreeMap::new()).servers[0].online);
+
+        assert!(cache.apply(
+            DiscoveryEvent::Removed {
+                fullname: current_fullname,
+                server_id: Some(id),
+            },
+            3_000
+        ));
+        assert!(cache.sweep(3_000 + OFFLINE_GRACE_MS));
+        assert!(!cache.list(&BTreeMap::new(), &BTreeMap::new()).servers[0].online);
+    }
+
+    #[test]
     fn removal_is_delayed_by_grace_period() {
         let mut cache = ServerCache::new();
         let id = ServerId::new();
@@ -666,6 +754,7 @@ mod tests {
                 fullname: "Old._streamdeck._udp.local.".to_owned(),
                 instance_label: "Old Rig".to_owned(),
                 server_id: Some(id),
+                protocol_version: Some(7),
                 reason: "protocol version 2 unsupported".to_owned(),
             },
             1,
@@ -689,6 +778,7 @@ mod tests {
                 fullname: "Other._streamdeck._udp.local.".to_owned(),
                 instance_label: "Other".to_owned(),
                 server_id: None,
+                protocol_version: None,
                 reason: "malformed TXT".to_owned(),
             },
             3,

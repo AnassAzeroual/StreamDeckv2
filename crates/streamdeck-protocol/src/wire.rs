@@ -61,7 +61,19 @@ use crate::{
 /// and broadcast `ServerEvent::ServerRenamed`. Version 7 adds repeating
 /// actions (`CustomAction.repeat_after_ms`) and the `stopped` execute
 /// disposition used when pressing an active repeat action to stop it.
+///
+/// [`SUPPORTED_PROTOCOL_VERSIONS`] is the rolling compatibility window (at most
+/// three versions): v0.4.32 accepts v6 and v7, and a future v8 would accept
+/// v8, v7 and v6. Older nodes receive a version-specific view rather than
+/// unknown fields or enum variants.
 pub const PROTOCOL_VERSION: u16 = 7;
+
+/// Wire protocol versions this build can speak.
+///
+/// The window is rolling and capped at three versions: when a new current
+/// version is introduced, the oldest one is dropped. v0.4.32 speaks v6 and v7;
+/// v8 would speak v8, v7 and v6.
+pub const SUPPORTED_PROTOCOL_VERSIONS: [u16; 2] = [6, 7];
 
 /// ALPN identifier for the QUIC/TLS handshake.
 ///
@@ -71,6 +83,54 @@ pub const PROTOCOL_VERSION: u16 = 7;
 /// [`ErrorCode::UnsupportedProtocol`]. mDNS `pv` lets the UI hide incompatible
 /// servers before connecting.
 pub const ALPN: &[u8] = b"streamdeck/7";
+
+/// ALPN for the previous protocol version.
+pub const ALPN_V6: &[u8] = b"streamdeck/6";
+
+/// ALPN identifiers offered/accepted by this build, current version first.
+pub const SUPPORTED_ALPNS: [&[u8]; 2] = [ALPN, ALPN_V6];
+
+/// Whether this build can speak `version`.
+#[must_use]
+pub fn is_supported_protocol_version(version: u16) -> bool {
+    SUPPORTED_PROTOCOL_VERSIONS.contains(&version)
+}
+
+/// ALPN identifier for `version`, or `None` when it is not supported.
+#[must_use]
+pub const fn alpn_for_protocol_version(version: u16) -> Option<&'static [u8]> {
+    match version {
+        6 => Some(ALPN_V6),
+        7 => Some(ALPN),
+        _ => None,
+    }
+}
+
+/// Protocol version represented by a negotiated ALPN, or `None` for unknown.
+#[must_use]
+pub fn protocol_version_for_alpn(alpn: &[u8]) -> Option<u16> {
+    SUPPORTED_PROTOCOL_VERSIONS
+        .iter()
+        .copied()
+        .find(|version| alpn_for_protocol_version(*version) == Some(alpn))
+}
+
+/// Human-readable list of the supported protocol versions, e.g. `6, 7`.
+#[must_use]
+pub fn supported_protocol_versions_label() -> String {
+    SUPPORTED_PROTOCOL_VERSIONS
+        .iter()
+        .map(u16::to_string)
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// Whether a protocol version can represent repeating actions and their
+/// stop-on-second-press disposition (introduced in v7).
+#[must_use]
+pub const fn supports_repeat_actions(protocol_version: u16) -> bool {
+    protocol_version >= 7
+}
 
 /// Hard upper bound for one framed message (payload bytes, excluding prefix).
 ///
@@ -155,6 +215,18 @@ pub struct ProfilesState {
 }
 
 impl ProfilesState {
+    /// Return the shared state as representable for `protocol_version`.
+    ///
+    /// v6 clients use strict custom-action decoding and cannot represent the
+    /// v7 repeat interval, so that metadata is omitted from their view.
+    #[must_use]
+    pub fn for_protocol(mut self, protocol_version: u16) -> Self {
+        if !supports_repeat_actions(protocol_version) {
+            strip_repeat_after_ms(&mut self);
+        }
+        self
+    }
+
     /// Whether the shared set has been initialized.
     #[must_use]
     pub fn is_initialized(&self) -> bool {
@@ -499,6 +571,59 @@ pub enum ServerReply {
     },
 }
 
+impl ServerReply {
+    /// Return the representation this reply must use for an older peer.
+    ///
+    /// v6 clients use strict custom-action decoding and don't know
+    /// [`ExecuteDisposition::Stopped`], so repeating metadata is omitted and a
+    /// v7-only stop response is never put on a v6 wire. Newer versions return
+    /// the reply unchanged.
+    #[must_use]
+    pub fn for_protocol(self, protocol_version: u16) -> Self {
+        if supports_repeat_actions(protocol_version) {
+            return self;
+        }
+        match self {
+            Self::HelloAccepted {
+                session_id,
+                server,
+                catalog,
+                profiles,
+                applications,
+                system_actions,
+                user_accounts,
+            } => Self::HelloAccepted {
+                session_id,
+                server,
+                catalog,
+                profiles: profiles.for_protocol(protocol_version),
+                applications,
+                system_actions,
+                user_accounts,
+            },
+            Self::ProfilesAccepted {
+                state,
+                added,
+                replaced,
+            } => Self::ProfilesAccepted {
+                state: state.for_protocol(protocol_version),
+                added,
+                replaced,
+            },
+            Self::ExecuteAccepted {
+                disposition: ExecuteDisposition::Stopped,
+                ..
+            } => Self::Error {
+                error: RpcError::new(
+                    ErrorCode::UnsupportedProtocol,
+                    "repeating actions require a newer client; update StreamDeck",
+                ),
+            },
+            other => other,
+        }
+    }
+}
+
 /// One reply frame, correlated with [`RequestFrame::id`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReplyFrame {
@@ -610,6 +735,32 @@ pub enum ServerEvent {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         retry_after_ms: Option<u64>,
     },
+}
+
+impl ServerEvent {
+    /// Return the representation this event must use for an older peer.
+    ///
+    /// v6 clients reject unknown fields on `CustomAction`; only
+    /// [`ServerEvent::ProfilesChanged`] carries custom actions, so the repeat
+    /// setting is removed for them. Other events are unchanged.
+    #[must_use]
+    pub fn for_protocol(self, protocol_version: u16) -> Self {
+        if supports_repeat_actions(protocol_version) {
+            return self;
+        }
+        match self {
+            Self::ProfilesChanged { state } => Self::ProfilesChanged {
+                state: state.for_protocol(protocol_version),
+            },
+            other => other,
+        }
+    }
+}
+
+fn strip_repeat_after_ms(state: &mut ProfilesState) {
+    for action in &mut state.custom_actions {
+        action.repeat_after_ms = None;
+    }
 }
 
 /// Error returned while encoding or decoding a frame.
@@ -1062,6 +1213,99 @@ mod tests {
         let decoded: ServerEvent =
             decode_frame(&encode_frame(&catalog_event).expect("encode")).expect("decode");
         assert_eq!(decoded, catalog_event);
+    }
+
+    #[test]
+    fn supported_protocol_window_maps_both_alpns() {
+        assert_eq!(SUPPORTED_PROTOCOL_VERSIONS, [6, 7]);
+        assert!(is_supported_protocol_version(6));
+        assert!(is_supported_protocol_version(7));
+        assert!(!is_supported_protocol_version(5));
+        assert!(!is_supported_protocol_version(8));
+        assert_eq!(protocol_version_for_alpn(b"streamdeck/6"), Some(6));
+        assert_eq!(protocol_version_for_alpn(b"streamdeck/7"), Some(7));
+        assert_eq!(protocol_version_for_alpn(b"streamdeck/8"), None);
+        assert_eq!(SUPPORTED_ALPNS.len(), 2);
+        assert!(!supports_repeat_actions(6));
+        assert!(supports_repeat_actions(7));
+    }
+
+    #[test]
+    fn v6_views_strip_repeat_state_and_never_emit_stopped() {
+        let custom_action = CustomAction {
+            id: ActionId::new("custom.repeat").unwrap(),
+            name: DisplayName::new("Repeat script").unwrap(),
+            description: None,
+            icon: IconName::Terminal,
+            color: None,
+            feedback: crate::FeedbackMode::Momentary,
+            initial_active: false,
+            concurrency: crate::ConcurrencyPolicy::Drop,
+            repeat_after_ms: Some(1_000),
+            steps: vec![CustomActionStep::Script {
+                language: ScriptLanguage::Python,
+                code: "print('hi')".to_owned(),
+                timeout_ms: Some(5_000),
+                delay_ms: 0,
+            }],
+        };
+        let state = ProfilesState {
+            revision: 7,
+            active_profile_id: None,
+            profiles: Vec::new(),
+            custom_actions: vec![custom_action.clone()],
+        };
+
+        let v6_state = state.clone().for_protocol(6);
+        assert!(v6_state.custom_actions[0].repeat_after_ms.is_none());
+        let v6_json = serde_json::to_string(&v6_state).unwrap();
+        assert!(!v6_json.contains("repeat_after_ms"));
+        let v7_state = state.clone().for_protocol(7);
+        assert_eq!(v7_state.custom_actions[0].repeat_after_ms, Some(1_000));
+
+        let reply = ServerReply::ProfilesAccepted {
+            state: state.clone(),
+            added: 0,
+            replaced: 0,
+        };
+        assert!(matches!(
+            reply.clone().for_protocol(6),
+            ServerReply::ProfilesAccepted { state, .. }
+                if state.custom_actions[0].repeat_after_ms.is_none()
+        ));
+        assert!(matches!(
+            reply.for_protocol(7),
+            ServerReply::ProfilesAccepted { state, .. }
+                if state.custom_actions[0].repeat_after_ms == Some(1_000)
+        ));
+        let event = ServerEvent::ProfilesChanged { state };
+        assert!(matches!(
+            event.clone().for_protocol(6),
+            ServerEvent::ProfilesChanged { state }
+                if state.custom_actions[0].repeat_after_ms.is_none()
+        ));
+        assert!(matches!(
+            event.for_protocol(7),
+            ServerEvent::ProfilesChanged { state }
+                if state.custom_actions[0].repeat_after_ms == Some(1_000)
+        ));
+
+        let stopped = ServerReply::ExecuteAccepted {
+            action_id: custom_action.id,
+            run_id: RunId::new(),
+            disposition: ExecuteDisposition::Stopped,
+        };
+        assert!(matches!(
+            stopped.clone().for_protocol(6),
+            ServerReply::Error { error } if error.code == ErrorCode::UnsupportedProtocol
+        ));
+        assert!(matches!(
+            stopped.for_protocol(7),
+            ServerReply::ExecuteAccepted {
+                disposition: ExecuteDisposition::Stopped,
+                ..
+            }
+        ));
     }
 
     #[test]

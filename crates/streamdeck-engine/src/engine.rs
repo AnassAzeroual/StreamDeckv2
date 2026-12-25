@@ -44,6 +44,7 @@ use streamdeck_protocol::wire::sanitize_message;
 use streamdeck_protocol::{
     ActionCountdown, ActionId, ClientId, ErrorCode, ExecuteDisposition, ExecutionOutcome,
     RequestId, RpcError, RunId, ServerEvent, ServerReply, StateSnapshot, TimestampMs, WaitStyle,
+    supports_repeat_actions,
 };
 use streamdeck_script::ScriptId;
 use thiserror::Error;
@@ -396,6 +397,42 @@ impl EngineHandle {
         request_id: RequestId,
         action_id: ActionId,
     ) -> Result<ExecuteAdmission, RpcError> {
+        self.execute_with_repeat_policy(client_id, request_id, action_id, true)
+            .await
+    }
+
+    /// Admit an `Execute` using a negotiated protocol version's feature set.
+    ///
+    /// A v6 client does not know about repeating actions: a repeat-enabled
+    /// action is executed once without a repeat wait, so the server never sends
+    /// it the v7-only `stopped` disposition. Update the client to use repeat.
+    ///
+    /// # Errors
+    ///
+    /// Same as [`EngineHandle::execute`].
+    pub async fn execute_for_protocol(
+        &self,
+        client_id: ClientId,
+        request_id: RequestId,
+        action_id: ActionId,
+        protocol_version: u16,
+    ) -> Result<ExecuteAdmission, RpcError> {
+        self.execute_with_repeat_policy(
+            client_id,
+            request_id,
+            action_id,
+            supports_repeat_actions(protocol_version),
+        )
+        .await
+    }
+
+    async fn execute_with_repeat_policy(
+        &self,
+        client_id: ClientId,
+        request_id: RequestId,
+        action_id: ActionId,
+        allow_repeat: bool,
+    ) -> Result<ExecuteAdmission, RpcError> {
         if self.shutdown.is_cancelled() {
             return Err(shutting_down_error());
         }
@@ -404,6 +441,7 @@ impl EngineHandle {
             client_id,
             request_id,
             action_id,
+            allow_repeat,
             reply: reply_tx,
         };
         if self.cmd_tx.send(command).is_err() {
@@ -565,6 +603,7 @@ enum EngineCommand {
         client_id: ClientId,
         request_id: RequestId,
         action_id: ActionId,
+        allow_repeat: bool,
         reply: oneshot::Sender<Result<ExecuteAdmission, RpcError>>,
     },
     Subscribe {
@@ -664,9 +703,10 @@ impl EngineActor {
                 client_id,
                 request_id,
                 action_id,
+                allow_repeat,
                 reply,
             } => {
-                let result = self.admit(client_id, request_id, action_id);
+                let result = self.admit(client_id, request_id, action_id, allow_repeat);
                 let _ = reply.send(result);
             }
             EngineCommand::Subscribe { reply } => {
@@ -776,6 +816,7 @@ impl EngineActor {
         client_id: ClientId,
         request_id: RequestId,
         action_id: ActionId,
+        allow_repeat: bool,
     ) -> Result<ExecuteAdmission, RpcError> {
         let now = Instant::now();
         let key: DedupeKey = (client_id, request_id);
@@ -791,7 +832,7 @@ impl EngineActor {
         }
 
         // 2. Validate the action. Errors here are not cached.
-        let action = self.registry.definition_owned(&action_id).ok_or_else(|| {
+        let mut action = self.registry.definition_owned(&action_id).ok_or_else(|| {
             RpcError::new(
                 ErrorCode::UnknownAction,
                 format!("unknown action \"{action_id}\""),
@@ -802,6 +843,11 @@ impl EngineActor {
                 ErrorCode::ActionDisabled,
                 format!("action \"{action_id}\" is disabled"),
             ));
+        }
+        if !allow_repeat && action.repeat_after_ms.is_some() {
+            let mut one_shot = (*action).clone();
+            one_shot.repeat_after_ms = None;
+            action = Arc::new(one_shot);
         }
 
         // 3. Apply the concurrency policy and admit atomically.
@@ -2001,6 +2047,52 @@ mod tests {
             tokio::time::timeout(Duration::from_millis(200), h.calls.recv())
                 .await
                 .is_err()
+        );
+        h.engine.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn legacy_protocol_runs_a_repeat_action_once_without_countdown() {
+        let mut action = momentary_action("repeat.legacy", "hello_python", "drop");
+        action["repeat_after_ms"] = json!(100);
+        let mut h = harness(vec![action], &["hello_python"]);
+        let (mut events, _) = h.handle.subscribe().await.expect("subscribe");
+        let admission = h
+            .handle
+            .execute_for_protocol(
+                ClientId::new(),
+                RequestId::new(),
+                ActionId::new("repeat.legacy").unwrap(),
+                6,
+            )
+            .await
+            .expect("legacy admission");
+        assert_eq!(admission.disposition, ExecuteDisposition::Started);
+        assert_eq!(
+            expect_state(&mut events, "repeat.legacy", false, true).await,
+            1
+        );
+        assert_eq!(next_call(&mut h.calls).await, "script:hello_python");
+        assert_eq!(
+            expect_state(&mut events, "repeat.legacy", false, false).await,
+            2
+        );
+        assert_eq!(
+            expect_finished(&mut events, admission.run_id).await,
+            ExecutionOutcome::Succeeded
+        );
+        assert!(
+            tokio::time::timeout(Duration::from_millis(200), h.calls.recv())
+                .await
+                .is_err()
+        );
+        assert!(
+            h.handle
+                .snapshot()
+                .await
+                .expect("snapshot")
+                .countdowns
+                .is_empty()
         );
         h.engine.shutdown().await;
     }

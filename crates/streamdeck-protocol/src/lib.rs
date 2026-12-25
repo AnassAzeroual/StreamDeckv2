@@ -72,9 +72,11 @@ pub use text::{
     ColorHex, DisplayName, KeyLabel, ProfileName, SlotIndex, StateRevision, TextError, TimestampMs,
 };
 pub use wire::{
-    ALPN, ClientInfo, ClientRequest, ErrorCode, ExecuteDisposition, FrameError,
+    ALPN, ALPN_V6, ClientInfo, ClientRequest, ErrorCode, ExecuteDisposition, FrameError,
     MAX_ERROR_MESSAGE_CHARS, MAX_FRAME_BYTES, PROTOCOL_VERSION, ProfileImportMode, ProfilesState,
-    ReplyFrame, RequestFrame, RpcError, ServerEvent, ServerInfo, ServerReply, ShutdownReason,
-    decode_frame, decode_payload, encode_frame, sanitize_message, validate_catalog,
+    ReplyFrame, RequestFrame, RpcError, SUPPORTED_ALPNS, SUPPORTED_PROTOCOL_VERSIONS, ServerEvent,
+    ServerInfo, ServerReply, ShutdownReason, alpn_for_protocol_version, decode_frame,
+    decode_payload, encode_frame, is_supported_protocol_version, protocol_version_for_alpn,
+    sanitize_message, supported_protocol_versions_label, supports_repeat_actions, validate_catalog,
     validate_frame_length,
 };

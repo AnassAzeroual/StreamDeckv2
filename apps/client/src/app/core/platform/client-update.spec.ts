@@ -114,4 +114,28 @@ describe('version comparison and server update hints', () => {
     expect(status?.latestVersion).toBe('0.4.99');
     TestBed.resetTestingModule();
   });
+
+  it('can retry a failed native update check on demand', () => {
+    const native = {
+      updateSupported: () => true,
+      checkForUpdate: vi.fn(() => true),
+      updateStatusJson: () =>
+        JSON.stringify({ phase: 'error', currentVersion: '0.4.31', error: 'offline' }),
+      downloadAndInstallUpdate: vi.fn(),
+    };
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: NativeBridge, useValue: native },
+        { provide: ClientApi, useValue: {} },
+      ],
+    });
+    const service = TestBed.inject(ClientUpdate);
+    service.start('android');
+    expect(service.status()?.phase).toBe('error');
+    expect(native.checkForUpdate).toHaveBeenCalledTimes(1);
+    service.retry('android');
+    expect(service.status()?.phase).toBe('error');
+    expect(native.checkForUpdate).toHaveBeenCalledTimes(2);
+    TestBed.resetTestingModule();
+  });
 });

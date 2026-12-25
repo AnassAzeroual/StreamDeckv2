@@ -14,7 +14,10 @@ use std::{fmt, str::FromStr};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use crate::{PROTOCOL_VERSION, ids::ServerId, text::DisplayName};
+use crate::{
+    SUPPORTED_PROTOCOL_VERSIONS, ids::ServerId, supported_protocol_versions_label,
+    text::DisplayName,
+};
 
 /// DNS-SD service type advertised by every `StreamDeck` v2 PC server.
 ///
@@ -412,12 +415,14 @@ pub enum DiscoveryTxtError {
         protocol: String,
     },
     /// The application protocol version is incompatible.
-    #[error("server speaks protocol version {found}, but this build supports {supported}")]
+    #[error(
+        "server speaks protocol version {found}, but this build supports protocol versions {supported}"
+    )]
     UnsupportedProtocolVersion {
         /// Version advertised by the server.
         found: u16,
-        /// Version supported by this build.
-        supported: u16,
+        /// Versions supported by this build, formatted for display.
+        supported: String,
     },
 }
 
@@ -527,14 +532,14 @@ impl DiscoveryTxt {
     /// # Errors
     ///
     /// Returns [`DiscoveryTxtError::UnsupportedProtocolVersion`] when the
-    /// advertised version differs from [`PROTOCOL_VERSION`].
+    /// advertised version is outside [`SUPPORTED_PROTOCOL_VERSIONS`].
     pub fn ensure_compatible(&self) -> Result<(), DiscoveryTxtError> {
-        if self.protocol_version == PROTOCOL_VERSION {
+        if SUPPORTED_PROTOCOL_VERSIONS.contains(&self.protocol_version) {
             Ok(())
         } else {
             Err(DiscoveryTxtError::UnsupportedProtocolVersion {
                 found: self.protocol_version,
-                supported: PROTOCOL_VERSION,
+                supported: supported_protocol_versions_label(),
             })
         }
     }
@@ -545,6 +550,7 @@ mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
     use super::*;
+    use crate::PROTOCOL_VERSION;
 
     fn sample() -> DiscoveryTxt {
         DiscoveryTxt {
@@ -599,9 +605,11 @@ mod tests {
             txt.ensure_compatible(),
             Err(DiscoveryTxtError::UnsupportedProtocolVersion {
                 found: PROTOCOL_VERSION + 1,
-                supported: PROTOCOL_VERSION
+                supported: "6, 7".to_owned()
             })
         );
+        txt.protocol_version = PROTOCOL_VERSION - 1;
+        assert!(txt.ensure_compatible().is_ok());
     }
 
     #[test]

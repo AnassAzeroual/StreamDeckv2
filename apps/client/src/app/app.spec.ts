@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from './app';
+import { ClientUpdate } from './core/platform/client-update';
 import { ClientStore } from './core/state/client-store';
 import { UiErrorService } from './core/ui/ui-error';
 import type { AppSnapshotDto_Serialize as AppSnapshot } from './core/api/bindings';
@@ -23,11 +24,13 @@ describe('App shell', () => {
   });
 
   async function create(store: ReturnType<typeof fakeStore>) {
+    const update = { start: vi.fn(), observeServerVersion: vi.fn() };
     await TestBed.configureTestingModule({
       imports: [App],
       providers: [
         provideRouter([]),
         { provide: ClientStore, useValue: store },
+        { provide: ClientUpdate, useValue: update },
       ],
     }).compileComponents();
     return TestBed.createComponent(App);
@@ -66,5 +69,21 @@ describe('App shell', () => {
     fixture.detectChanges();
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
     expect(text).toContain('Starting StreamDeck');
+  });
+
+  it('starts the client update check at app startup, before a server connection', async () => {
+    const update = { start: vi.fn(), observeServerVersion: vi.fn() };
+    await TestBed.configureTestingModule({
+      imports: [App],
+      providers: [
+        provideRouter([]),
+        { provide: ClientStore, useValue: fakeStore(null) },
+        { provide: ClientUpdate, useValue: update },
+      ],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(update.start).toHaveBeenCalled();
   });
 });

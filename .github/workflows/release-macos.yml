@@ -10,14 +10,14 @@ name: Build macOS apps
 #
 # Trigger it manually (Actions -> Build macOS apps -> Run workflow) with the
 # tag of an existing release, or from the API/CLI:
-#   gh workflow run release-macos.yml -f tag=v0.4.31
+#   gh workflow run release-macos.yml -f tag=v0.4.32
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing release tag to attach the macOS artifacts to (e.g. v0.4.31)
+        description: Existing release tag to attach the macOS artifacts to (e.g. v0.4.32)
         required: true
-        default: v0.4.31
+        default: v0.4.32
 
 permissions:
   contents: write

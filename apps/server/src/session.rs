@@ -43,12 +43,14 @@ use std::{
 
 use streamdeck_protocol::{
     ClientId, ClientInfo, ClientPlatform, ClientRequest, ClientToken, CustomAction, ErrorCode,
-    InstalledApplication, PROTOCOL_VERSION, PairingMode, PairingPin, ReplyFrame, RequestFrame,
+    InstalledApplication, PairingMode, PairingPin, ProfilesState, ReplyFrame, RequestFrame,
     RpcError, ServerEvent, ServerReply, SessionId, ShutdownReason, StateSnapshot,
-    SystemActionDescriptor, TimestampMs, UserAccountDescriptor,
+    SystemActionDescriptor, TimestampMs, UserAccountDescriptor, is_supported_protocol_version,
+    supported_protocol_versions_label, supports_repeat_actions,
 };
 use streamdeck_transport::{
-    TransportError, accept_control_stream, open_event_stream, quinn, read_frame, write_frame,
+    TransportError, accept_control_stream, negotiated_protocol_version, open_event_stream, quinn,
+    read_frame, write_frame,
 };
 use tokio::{sync::broadcast, task::JoinHandle};
 use tokio_util::sync::CancellationToken;
@@ -236,6 +238,11 @@ enum SessionExit {
 pub async fn run_session(conn: quinn::Connection, ctx: Arc<SessionContext>) {
     let peer = conn.remote_address();
     tracing::info!(%peer, "QUIC connection accepted");
+    let Some(protocol_version) = negotiated_protocol_version(&conn) else {
+        tracing::warn!(%peer, "connection did not negotiate a supported StreamDeck ALPN");
+        conn.close(CLOSE_PROTOCOL_ERROR.into(), b"unsupported protocol");
+        return;
+    };
 
     let (mut send, mut recv) =
         match tokio::time::timeout(ctx.handshake_timeout, accept_control_stream(&conn)).await {
@@ -259,7 +266,7 @@ pub async fn run_session(conn: quinn::Connection, ctx: Arc<SessionContext>) {
     // itself. The rejector exits when the connection closes.
     spawn_stream_rejector(&conn);
 
-    let exit = run_handshake(&conn, &ctx, &mut send, &mut recv).await;
+    let exit = run_handshake(&conn, &ctx, &mut send, &mut recv, protocol_version).await;
     match exit {
         SessionExit::Disconnected | SessionExit::ServerShutdown | SessionExit::Replaced => {
             tracing::info!(%peer, ?exit, "session ended");
@@ -291,6 +298,7 @@ async fn run_handshake(
     ctx: &Arc<SessionContext>,
     send: &mut quinn::SendStream,
     recv: &mut quinn::RecvStream,
+    negotiated_version: u16,
 ) -> SessionExit {
     let mut pair_failures: u32 = 0;
     let mut first_frame = true;
@@ -332,17 +340,21 @@ async fn run_handshake(
                 client,
                 token,
             } => {
-                if protocol_version != PROTOCOL_VERSION {
+                if !is_supported_protocol_version(protocol_version)
+                    || protocol_version != negotiated_version
+                {
                     tracing::warn!(
                         peer_version = protocol_version,
+                        negotiated_version,
                         "client protocol version is not supported"
                     );
                     let reply = ServerReply::Error {
                         error: RpcError::new(
                             ErrorCode::UnsupportedProtocol,
                             format!(
-                                "this server supports protocol version {PROTOCOL_VERSION}; \
-                                 update the client"
+                                "this server supports protocol versions {}; negotiated version is \
+                                 {negotiated_version}; update the client",
+                                supported_protocol_versions_label()
                             ),
                         ),
                     };
@@ -353,6 +365,7 @@ async fn run_handshake(
                         reply,
                         CLOSE_PROTOCOL_ERROR,
                         b"unsupported protocol",
+                        negotiated_version,
                     )
                     .await;
                 }
@@ -364,6 +377,7 @@ async fn run_handshake(
                         ServerReply::Error { error },
                         CLOSE_PROTOCOL_ERROR,
                         b"invalid hello",
+                        negotiated_version,
                     )
                     .await;
                 }
@@ -397,7 +411,16 @@ async fn run_handshake(
                     }
                 };
                 if authenticated {
-                    return run_authenticated(conn, ctx, send, recv, request_id, client).await;
+                    return run_authenticated(
+                        conn,
+                        ctx,
+                        send,
+                        recv,
+                        request_id,
+                        client,
+                        negotiated_version,
+                    )
+                    .await;
                 }
 
                 if token.is_some() {
@@ -416,13 +439,19 @@ async fn run_handshake(
                         ctx.pairing.mode()
                     },
                 };
-                if write_reply(send, request_id, reply).await.is_err() {
+                if write_reply(send, request_id, reply, negotiated_version)
+                    .await
+                    .is_err()
+                {
                     return SessionExit::Disconnected;
                 }
             }
             ClientRequest::Pair { client, pin } => {
                 let reply = handle_pair(ctx, &client, &pin, &mut pair_failures).await;
-                if write_reply(send, request_id, reply).await.is_err() {
+                if write_reply(send, request_id, reply, negotiated_version)
+                    .await
+                    .is_err()
+                {
                     return SessionExit::Disconnected;
                 }
             }
@@ -442,7 +471,10 @@ async fn run_handshake(
                         "not authenticated; send Hello and pair first",
                     ),
                 };
-                if write_reply(send, request_id, reply).await.is_err() {
+                if write_reply(send, request_id, reply, negotiated_version)
+                    .await
+                    .is_err()
+                {
                     return SessionExit::Disconnected;
                 }
             }
@@ -996,8 +1028,13 @@ async fn send_hello_and_open_events(
     client_id: ClientId,
     session_id: SessionId,
     reply_and_snapshot: (ReplyFrame, StateSnapshot),
+    protocol_version: u16,
 ) -> Result<quinn::SendStream, SessionExit> {
     let (hello_reply, snapshot) = reply_and_snapshot;
+    let hello_reply = ReplyFrame {
+        id: hello_reply.id,
+        reply: hello_reply.reply.for_protocol(protocol_version),
+    };
     if let Err(error) = write_frame(send, &hello_reply).await {
         tracing::debug!(client_id = %client_id, %error, "could not write hello_accepted");
         ctx.sessions.remove(&client_id, session_id);
@@ -1012,7 +1049,8 @@ async fn send_hello_and_open_events(
             return Err(SessionExit::StreamError);
         }
     };
-    if let Err(error) = write_frame(&mut event_send, &ServerEvent::Snapshot { snapshot }).await {
+    let snapshot_event = ServerEvent::Snapshot { snapshot }.for_protocol(protocol_version);
+    if let Err(error) = write_frame(&mut event_send, &snapshot_event).await {
         tracing::warn!(client_id = %client_id, %error, "could not send initial snapshot");
         ctx.sessions.remove(&client_id, session_id);
         conn.close(CLOSE_PROTOCOL_ERROR.into(), b"snapshot failed");
@@ -1029,6 +1067,7 @@ fn publish_presence(
     client_id: ClientId,
     session_id: SessionId,
     session_cancel: &CancellationToken,
+    protocol_version: u16,
 ) {
     ctx.presence.register(ConnectedClient {
         client_id,
@@ -1037,7 +1076,7 @@ fn publish_presence(
         platform: client_platform_label(client.platform).to_owned(),
         app_version: client.app_version.clone(),
         peer: conn.remote_address().to_string(),
-        protocol_version: PROTOCOL_VERSION,
+        protocol_version,
         connected_at: TimestampMs::now(),
         last_seen: TimestampMs::now(),
         cancel: session_cancel.clone(),
@@ -1104,6 +1143,7 @@ async fn run_authenticated(
     recv: &mut quinn::RecvStream,
     hello_request_id: streamdeck_protocol::RequestId,
     client: ClientInfo,
+    protocol_version: u16,
 ) -> SessionExit {
     let client_id = client.client_id;
     let session_id = SessionId::new();
@@ -1120,6 +1160,7 @@ async fn run_authenticated(
                 *reply,
                 CLOSE_SHUTDOWN,
                 b"server shutting down",
+                protocol_version,
             )
             .await;
         }
@@ -1148,6 +1189,7 @@ async fn run_authenticated(
         client_id,
         session_id,
         (hello_reply, snapshot),
+        protocol_version,
     )
     .await
     {
@@ -1155,15 +1197,32 @@ async fn run_authenticated(
         Err(exit) => return exit,
     };
 
-    publish_presence(ctx, conn, &client, client_id, session_id, &session_cancel);
+    publish_presence(
+        ctx,
+        conn,
+        &client,
+        client_id,
+        session_id,
+        &session_cancel,
+        protocol_version,
+    );
     let forwarder = tokio::spawn(forward_events(
         conn.clone(),
         event_send,
         events,
         ctx.shutdown.clone(),
         session_cancel.clone(),
+        protocol_version,
     ));
-    let exit = control_loop(ctx, send, recv, client_id, &session_cancel).await;
+    let exit = control_loop(
+        ctx,
+        send,
+        recv,
+        client_id,
+        &session_cancel,
+        protocol_version,
+    )
+    .await;
     close_authenticated_session(conn, forwarder, client_id, exit).await;
     ctx.presence.remove_if(&client_id, session_id);
     ctx.sessions.remove(&client_id, session_id);
@@ -1192,6 +1251,7 @@ async fn dispatch_request(
     request_id: streamdeck_protocol::RequestId,
     first: bool,
     request: ClientRequest,
+    protocol_version: u16,
 ) -> ServerReply {
     match request {
         ClientRequest::Hello { .. } => late_hello_reply(first),
@@ -1202,7 +1262,11 @@ async fn dispatch_request(
             ),
         },
         ClientRequest::Execute { action_id } => {
-            match ctx.engine.execute(client_id, request_id, action_id).await {
+            match ctx
+                .engine
+                .execute_for_protocol(client_id, request_id, action_id, protocol_version)
+                .await
+            {
                 Ok(admission) => admission.into_reply(),
                 Err(error) => ServerReply::Error { error },
             }
@@ -1219,15 +1283,21 @@ async fn dispatch_request(
             let before = ctx.profiles.custom_actions();
             profile_outcome(ctx, ctx.profiles.activate(profile_id), before).await
         }
-        ClientRequest::ProfilesImport { bundle, mode } => {
+        ClientRequest::ProfilesImport { mut bundle, mode } => {
+            if !supports_repeat_actions(protocol_version) {
+                preserve_repeats_for_legacy(&mut bundle.custom_actions, &ctx.profiles.state());
+            }
             let before = ctx.profiles.custom_actions();
             profile_outcome(ctx, ctx.profiles.import(&bundle, mode), before).await
         }
         ClientRequest::ProfilesBootstrap {
             profiles,
             active_profile_id,
-            custom_actions,
+            mut custom_actions,
         } => {
+            if !supports_repeat_actions(protocol_version) {
+                preserve_repeats_for_legacy(&mut custom_actions, &ctx.profiles.state());
+            }
             let before = ctx.profiles.custom_actions();
             profile_outcome(
                 ctx,
@@ -1237,7 +1307,12 @@ async fn dispatch_request(
             )
             .await
         }
-        ClientRequest::CustomActionSave { action } => {
+        ClientRequest::CustomActionSave { mut action } => {
+            if !supports_repeat_actions(protocol_version) {
+                let mut actions = vec![action];
+                preserve_repeats_for_legacy(&mut actions, &ctx.profiles.state());
+                action = actions.pop().expect("one action");
+            }
             let before = ctx.profiles.custom_actions();
             profile_outcome(ctx, ctx.profiles.save_custom_action(action), before).await
         }
@@ -1261,6 +1336,19 @@ async fn dispatch_request(
     }
 }
 
+/// Keep server-owned repeat settings when a v6 client sends a custom-action
+/// list that cannot contain the v7 field. Matching IDs inherit their existing
+/// interval; actions new to the server remain non-repeating.
+fn preserve_repeats_for_legacy(actions: &mut [CustomAction], state: &ProfilesState) {
+    for action in actions {
+        action.repeat_after_ms = state
+            .custom_actions
+            .iter()
+            .find(|existing| existing.id == action.id)
+            .and_then(|existing| existing.repeat_after_ms);
+    }
+}
+
 /// Control loop for an authenticated session.
 async fn control_loop(
     ctx: &Arc<SessionContext>,
@@ -1268,6 +1356,7 @@ async fn control_loop(
     recv: &mut quinn::RecvStream,
     client_id: ClientId,
     session_cancel: &CancellationToken,
+    protocol_version: u16,
 ) -> SessionExit {
     let mut first = true;
     loop {
@@ -1287,9 +1376,20 @@ async fn control_loop(
         };
         let request_id = frame.id;
         ctx.presence.touch(&client_id);
-        let reply = dispatch_request(ctx, client_id, request_id, first, frame.request).await;
+        let reply = dispatch_request(
+            ctx,
+            client_id,
+            request_id,
+            first,
+            frame.request,
+            protocol_version,
+        )
+        .await;
         first = false;
-        if write_reply(send, request_id, reply).await.is_err() {
+        if write_reply(send, request_id, reply, protocol_version)
+            .await
+            .is_err()
+        {
             return SessionExit::Disconnected;
         }
     }
@@ -1351,19 +1451,18 @@ async fn forward_events(
     mut events: broadcast::Receiver<ServerEvent>,
     shutdown: CancellationToken,
     session_cancel: CancellationToken,
+    protocol_version: u16,
 ) -> SessionExit {
     loop {
         tokio::select! {
             biased;
             () = shutdown.cancelled() => {
-                if let Err(error) = write_frame(
-                    &mut event_send,
-                    &ServerEvent::ServerShutdown {
-                        reason: ShutdownReason::ShuttingDown,
-                        retry_after_ms: None,
-                    },
-                )
-                .await
+                let shutdown_event = ServerEvent::ServerShutdown {
+                    reason: ShutdownReason::ShuttingDown,
+                    retry_after_ms: None,
+                }
+                .for_protocol(protocol_version);
+                if let Err(error) = write_frame(&mut event_send, &shutdown_event).await
                 {
                     tracing::warn!(%error, "could not send server-shutdown event");
                 }
@@ -1379,6 +1478,7 @@ async fn forward_events(
             }
             event = events.recv() => match event {
                 Ok(event) => {
+                    let event = event.for_protocol(protocol_version);
                     if write_frame(&mut event_send, &event).await.is_err() {
                         session_cancel.cancel();
                         return SessionExit::Disconnected;
@@ -1407,12 +1507,13 @@ async fn write_reply(
     send: &mut quinn::SendStream,
     request_id: streamdeck_protocol::RequestId,
     reply: ServerReply,
+    protocol_version: u16,
 ) -> Result<(), TransportError> {
     write_frame(
         send,
         &ReplyFrame {
             id: request_id,
-            reply,
+            reply: reply.for_protocol(protocol_version),
         },
     )
     .await
@@ -1427,8 +1528,9 @@ async fn close_with_reply(
     reply: ServerReply,
     code: u32,
     reason: &'static [u8],
+    protocol_version: u16,
 ) -> SessionExit {
-    if let Err(error) = write_reply(send, request_id, reply).await {
+    if let Err(error) = write_reply(send, request_id, reply, protocol_version).await {
         tracing::warn!(%error, "could not send error reply before closing connection");
     }
     if let Err(error) = send.finish() {
@@ -1693,5 +1795,39 @@ mod tests {
             .await
             .expect("claim released after persistence failure");
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn legacy_custom_action_save_preserves_server_owned_repeat_interval() {
+        use streamdeck_protocol::{
+            ActionId, ConcurrencyPolicy, CustomActionStep, FeedbackMode, IconName, WaitStyle,
+        };
+
+        let mut action = CustomAction {
+            id: ActionId::new("custom.repeat").unwrap(),
+            name: DisplayName::new("Repeat script").unwrap(),
+            description: None,
+            icon: IconName::Terminal,
+            color: None,
+            feedback: FeedbackMode::Momentary,
+            initial_active: false,
+            concurrency: ConcurrencyPolicy::Drop,
+            repeat_after_ms: None,
+            steps: vec![CustomActionStep::Wait {
+                ms: 1,
+                style: WaitStyle::Number,
+            }],
+        };
+        let state = ProfilesState {
+            revision: 1,
+            active_profile_id: None,
+            profiles: Vec::new(),
+            custom_actions: vec![CustomAction {
+                repeat_after_ms: Some(15_000),
+                ..action.clone()
+            }],
+        };
+        preserve_repeats_for_legacy(std::slice::from_mut(&mut action), &state);
+        assert_eq!(action.repeat_after_ms, Some(15_000));
     }
 }
