@@ -330,7 +330,7 @@ cargo build -p streamdeck-server --release      # target/release/streamdeck-serv
 cd apps/client
 npm install
 npm run build          # Angular 22 production build -> dist/streamdeck-angular/browser
-npm run test:ci        # 160 Vitest tests
+npm run test:ci        # 165 Vitest tests
 npm run tauri build -- --bundles nsis           # target/release/streamdeck-client.exe + installer
 npm run tauri dev      # desktop shell (starts Angular dev server on :4200)
 

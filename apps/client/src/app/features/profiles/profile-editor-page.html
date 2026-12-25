@@ -554,28 +554,39 @@
                   <h2>Key appearance</h2>
                   <p>Override the action’s default icon and color for this key.</p>
                 </div>
+                @if (key.icon !== null || key.color !== null) {
+                  <button
+                    type="button"
+                    class="ghost-button small"
+                    data-testid="reset-key-appearance"
+                    [disabled]="busy()"
+                    (click)="resetKeyAppearance(effectiveFocusSlot())"
+                  >
+                    Reset appearance
+                  </button>
+                }
               </div>
 
               <div class="key-editor-appearance">
-                <label class="field">
-                  <span>Icon</span>
-                  <select data-testid="key-icon" (change)="setKeyIcon(effectiveFocusSlot(), $event)">
-                    <option value="" [selected]="key.icon === null">
-                      Default
-                      @if (focusAction(); as action) {
-                        ({{ iconLabel(action.icon) }})
-                      }
-                    </option>
-                    @for (icon of iconNames; track icon) {
-                      <option [value]="icon" [selected]="key.icon === icon">
-                        {{ iconLabel(icon) }} — {{ icon }}
-                      </option>
-                    }
-                  </select>
-                </label>
+                <div class="key-appearance-field">
+                  <div class="key-appearance-label">
+                    <span class="field-label">Icon</span>
+                    <span class="key-appearance-hint">Choose the symbol shown on the key.</span>
+                  </div>
+                  <app-key-icon-picker
+                    [selected]="key.icon"
+                    [defaultIcon]="focusAction()?.icon ?? null"
+                    (iconChange)="setKeyIcon(effectiveFocusSlot(), $event)"
+                  />
+                </div>
 
-                <div class="field">
-                  <span>Color</span>
+                <div class="key-appearance-field">
+                  <div class="key-appearance-label">
+                    <span class="field-label">Color</span>
+                    <span class="key-appearance-hint"
+                      >Pick a preset or choose any custom color.</span
+                    >
+                  </div>
                   <app-key-color-picker
                     [selected]="key.color"
                     (colorChange)="setKeyColor(effectiveFocusSlot(), $event)"
@@ -856,25 +867,21 @@
           }
 
           @if (selectedKey(); as key) {
-            <label class="field">
-              <span>Icon</span>
-              <select data-testid="key-icon" (change)="setKeyIcon(selectedSlot(), $event)">
-                <option value="" [selected]="key.icon === null">
-                  Default
-                  @if (selectedAction(); as action) {
-                    ({{ iconLabel(action.icon) }})
-                  }
-                </option>
-                @for (icon of iconNames; track icon) {
-                  <option [value]="icon" [selected]="key.icon === icon">
-                    {{ iconLabel(icon) }} — {{ icon }}
-                  </option>
-                }
-              </select>
-            </label>
+            <div class="key-appearance-field">
+              <div class="key-appearance-label">
+                <span class="field-label">Icon</span>
+              </div>
+              <app-key-icon-picker
+                [selected]="key.icon"
+                [defaultIcon]="selectedAction()?.icon ?? null"
+                (iconChange)="setKeyIcon(selectedSlot(), $event)"
+              />
+            </div>
 
-            <div class="field">
-              <span>Color</span>
+            <div class="key-appearance-field">
+              <div class="key-appearance-label">
+                <span class="field-label">Color</span>
+              </div>
               <app-key-color-picker
                 [selected]="key.color"
                 (colorChange)="setKeyColor(selectedSlot(), $event)"

@@ -35,7 +35,7 @@ import { Icon } from '../../core/ui/icon';
 import { PageFrame } from '../../core/ui/page-frame';
 import { Spinner } from '../../core/ui/spinner';
 import { ToastService } from '../../core/ui/toast';
-import { ICON_LABELS, ICON_NAMES } from '../../core/ui/icons';
+import { ICON_LABELS } from '../../core/ui/icons';
 import { ActionBuilder } from './action-builder';
 import {
   CREATE_GROUPS,
@@ -58,6 +58,7 @@ import {
 import { DeleteActionConfirm } from './delete-action-confirm';
 import { DiscardChangesConfirm } from './discard-changes-confirm';
 import { KeyColorPicker } from './key-color-picker';
+import { KeyIconPicker } from './key-icon-picker';
 import {
   IDLE_DRAG,
   cancelPointerDrag,
@@ -105,6 +106,7 @@ import {
     DeleteActionConfirm,
     DiscardChangesConfirm,
     KeyColorPicker,
+    KeyIconPicker,
   ],
   templateUrl: './profile-editor-page.html',
   styleUrl: './profile-editor-page.css',
@@ -126,8 +128,6 @@ export class ProfileEditorPage {
   private readonly route = inject(ActivatedRoute);
   protected readonly location = inject(Location);
 
-  protected readonly iconNames = ICON_NAMES;
-  protected readonly iconLabels = ICON_LABELS;
   protected readonly presets = PROFILE_PRESETS;
   protected readonly minGrid = MIN_GRID;
   protected readonly maxGrid = MAX_GRID;
@@ -433,13 +433,16 @@ export class ProfileEditorPage {
     }
   }
 
-  protected setKeyIcon(slot: number, event: Event): void {
-    const value = valueOf(event);
-    this.patchKey(slot, { icon: value || null });
+  protected setKeyIcon(slot: number, icon: string | null): void {
+    this.patchKey(slot, { icon });
   }
 
   protected setKeyColor(slot: number, color: string | null): void {
     this.patchKey(slot, { color });
+  }
+
+  protected resetKeyAppearance(slot: number): void {
+    this.patchKey(slot, { icon: null, color: null });
   }
 
   protected setAction(slot: number, event: Event): void {

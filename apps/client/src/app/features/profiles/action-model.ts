@@ -21,16 +21,26 @@ export const DEFAULT_REPEAT_AFTER_MS = 60_000;
 /** Server-side minimum repeat interval. */
 export const MIN_REPEAT_AFTER_MS = 100;
 
-export const COLOR_SWATCHES = [
-  '#38bdf8',
-  '#22c55e',
-  '#f97316',
-  '#ef4444',
-  '#a855f7',
-  '#facc15',
-  '#ec4899',
-  '#64748b',
+export const COLOR_OPTIONS = [
+  { value: '#38bdf8', label: 'Sky' },
+  { value: '#22d3ee', label: 'Cyan' },
+  { value: '#2dd4bf', label: 'Teal' },
+  { value: '#22c55e', label: 'Green' },
+  { value: '#84cc16', label: 'Lime' },
+  { value: '#facc15', label: 'Yellow' },
+  { value: '#f59e0b', label: 'Amber' },
+  { value: '#f97316', label: 'Orange' },
+  { value: '#ef4444', label: 'Red' },
+  { value: '#f43f5e', label: 'Rose' },
+  { value: '#ec4899', label: 'Pink' },
+  { value: '#d946ef', label: 'Fuchsia' },
+  { value: '#a855f7', label: 'Purple' },
+  { value: '#6366f1', label: 'Indigo' },
+  { value: '#64748b', label: 'Slate' },
+  { value: '#94a3b8', label: 'Steel' },
 ] as const;
+
+export const COLOR_SWATCHES = COLOR_OPTIONS.map((option) => option.value);
 
 export function emptyKey(slot: number): ProfileKey {
   return { slot, actionId: null, label: null, icon: null, color: null };

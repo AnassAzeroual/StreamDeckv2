@@ -598,6 +598,16 @@ describe('ProfileEditorPage', () => {
     fixture.detectChanges();
     expect(root.querySelector('[data-testid="key-preview"]')?.textContent).toContain('My Script 2');
 
+    root.querySelector<HTMLButtonElement>('.icon-choice[title="Star"]')!.click();
+    root.querySelector<HTMLButtonElement>('button[title="Teal"]')!.click();
+    fixture.detectChanges();
+    expect(
+      root
+        .querySelector<HTMLElement>('[data-testid="key-preview"]')
+        ?.style.getPropertyValue('--key-accent'),
+    ).toBe('#2dd4bf');
+    expect(root.querySelector('[data-testid="reset-key-appearance"]')).not.toBeNull();
+
     root.querySelector<HTMLButtonElement>('[data-testid="save-key"]')!.click();
     await fixture.whenStable();
     await Promise.resolve();
@@ -608,6 +618,27 @@ describe('ProfileEditorPage', () => {
       slot: 0,
       actionId: 'custom.1',
       label: null,
+      icon: 'star',
+      color: '#2dd4bf',
     });
+  });
+
+  it('resets overridden icon and color from the appearance card', async () => {
+    const fixture = await create({ slot: '0', mode: 'edit', depth: '0' });
+    const root = fixture.nativeElement as HTMLElement;
+
+    root.querySelector<HTMLButtonElement>('.icon-choice[title="Star"]')!.click();
+    root.querySelector<HTMLButtonElement>('button[title="Teal"]')!.click();
+    fixture.detectChanges();
+
+    root.querySelector<HTMLButtonElement>('[data-testid="reset-key-appearance"]')!.click();
+    fixture.detectChanges();
+
+    expect(root.querySelector('[data-testid="reset-key-appearance"]')).toBeNull();
+    expect(
+      root
+        .querySelector<HTMLElement>('[data-testid="key-preview"]')
+        ?.style.getPropertyValue('--key-accent'),
+    ).toBe('');
   });
 });
