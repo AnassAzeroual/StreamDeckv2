@@ -224,4 +224,11 @@ describe('deck view', () => {
       keyClasses(key({ slot: 0, countdownSeconds: null, countdownStyle: 'ring' })),
     ).not.toContain('key-wait-ring');
   });
+
+  it('paints the lit state only for active keys using Toggle feedback', () => {
+    expect(keyClasses(key({ slot: 0, feedback: 'toggle', active: true }))).toContain('key-active');
+    expect(keyClasses(key({ slot: 0, feedback: 'momentary', active: true }))).not.toContain(
+      'key-active',
+    );
+  });
 });

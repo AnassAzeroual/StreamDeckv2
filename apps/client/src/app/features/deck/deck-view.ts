@@ -171,7 +171,9 @@ export function keyClasses(key: DeckKey): string {
   const classes = ['key-tile'];
   if (key.unavailableReason !== null) classes.push('key-unavailable');
   if (key.unavailableReason === 'offline') classes.push('key-offline');
-  if (key.active) classes.push('key-active');
+  // `active` is durable toggle state. Don't paint it on a key whose feedback is
+  // Momentary (for example after switching a previously-on toggle action).
+  if (key.active && key.feedback === 'toggle') classes.push('key-active');
   if (key.running) classes.push('key-running');
   if (key.pending) classes.push('key-pending');
   if (key.flash) classes.push(`key-flash-${key.flash}`);
