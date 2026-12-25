@@ -23,44 +23,75 @@
   </label>
 
   @if (!isFolderAction()) {
-    <div class="inline-fields">
-      <label class="field">
-        <span>Feedback</span>
-        <select
-          [value]="action().feedback"
-          data-testid="action-feedback"
-          (change)="setFeedback($event)"
-        >
-          <option value="momentary">Momentary (flash only)</option>
-          <option value="toggle">Toggle (stays lit)</option>
-        </select>
-      </label>
-      <label class="field">
-        <span>If pressed while running</span>
-        <select
-          [value]="action().concurrency"
-          data-testid="action-concurrency"
-          (change)="setConcurrency($event)"
-        >
-          <option value="drop">Ignore (keep running)</option>
-          <option value="queue">Queue one</option>
-          <option value="cancel_previous">Restart (cancel previous)</option>
-          @if (action().feedback !== 'toggle') {
-            <option value="parallel">Run in parallel</option>
-          }
-        </select>
-      </label>
-    </div>
-    @if (action().feedback === 'toggle') {
-      <label class="checkbox-row">
-        <input
-          type="checkbox"
-          [checked]="action().initialActive"
-          data-testid="action-initial-active"
-          (change)="setInitialActive($event)"
-        />
-        <span>Start lit when the server starts</span>
-      </label>
+    @if (!isRepeating()) {
+      <div class="inline-fields">
+        <label class="field">
+          <span>Feedback</span>
+          <select
+            [value]="action().feedback"
+            data-testid="action-feedback"
+            (change)="setFeedback($event)"
+          >
+            <option value="momentary">Momentary (flash only)</option>
+            <option value="toggle">Toggle (stays lit)</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>If pressed while running</span>
+          <select
+            [value]="action().concurrency"
+            data-testid="action-concurrency"
+            (change)="setConcurrency($event)"
+          >
+            <option value="drop">Ignore (keep running)</option>
+            <option value="queue">Queue one</option>
+            <option value="cancel_previous">Restart (cancel previous)</option>
+            @if (action().feedback !== 'toggle') {
+              <option value="parallel">Run in parallel</option>
+            }
+          </select>
+        </label>
+      </div>
+      @if (action().feedback === 'toggle') {
+        <label class="checkbox-row">
+          <input
+            type="checkbox"
+            [checked]="action().initialActive"
+            data-testid="action-initial-active"
+            (change)="setInitialActive($event)"
+          />
+          <span>Start lit when the server starts</span>
+        </label>
+      }
+    }
+
+    <label class="checkbox-row">
+      <input
+        type="checkbox"
+        [checked]="isRepeating()"
+        data-testid="action-repeat-enabled"
+        (change)="setRepeatEnabled($event)"
+      />
+      <span>Repeat until stopped</span>
+    </label>
+    @if (isRepeating()) {
+      <div class="inline-fields">
+        <label class="field narrow">
+          <span>Repeat after (ms)</span>
+          <input
+            type="number"
+            [min]="minRepeatAfterMs"
+            step="1000"
+            [value]="action().repeatAfterMs ?? ''"
+            data-testid="action-repeat-after"
+            (input)="setRepeatAfter($event)"
+          />
+        </label>
+      </div>
+      <p class="hint">
+        After the action completes, wait this long (with a countdown on the key), then run it again.
+        Press the key again while it is repeating to stop it.
+      </p>
     }
   }
 

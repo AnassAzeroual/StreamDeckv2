@@ -224,7 +224,7 @@ Exact paths and CLI behavior are in [configuration.md](./configuration.md).
 `streamdeck-discovery` wraps `mdns-sd`:
 
 - Advertise `_streamdeck._udp.local.` with TXT `id`, `name`, `proto=quic`,
-  `pv=6`, `fp`, `pair=pin|disabled`, `os`; port is carried by SRV.
+  `pv=7`, `fp`, `pair=pin|disabled`, `os`; port is carried by SRV.
 - `enable_addr_auto()` so interface address changes are republished automatically;
   host TTL 60 s, PTR/TXT TTL 300 s (shorter staleness, modest traffic).
 - `register()` re-announces updated TXT (for example if pairing mode changes).
@@ -238,7 +238,7 @@ Client discovery details are in §6.3. Naming and TXT semantics are specified in
 
 ### 4.4 Transport and sessions
 
-- QUIC v1 over UDP, ALPN `streamdeck/6`, TLS 1.3 only, port 41920.
+- QUIC v1 over UDP, ALPN `streamdeck/7`, TLS 1.3 only, port 41920.
 - Server certificate is self-signed and pinned; client custom verifier checks the
   SHA-256 of the presented DER certificate. No platform trust store, CA, or
   `rustls-platform-verifier` is involved (important for Android).
@@ -689,7 +689,7 @@ sequenceDiagram
     MDNS-->>CC: ServiceResolved (addresses, port, TXT)
     CC->>UI: server card (name, host, pv)
     UI->>CC: tap server → connect
-    CC->>SRV: QUIC TLS, pin SHA-256 = TXT.fp, ALPN streamdeck/6
+    CC->>SRV: QUIC TLS, pin SHA-256 = TXT.fp, ALPN streamdeck/7
     CC->>SRV: Hello(protocol_version=6, client, token=null)
     SRV-->>CC: AuthRequired(pairing=pin)
     UI->>CC: enter 6-digit PIN
@@ -959,7 +959,7 @@ and profiles are never included in profile exports.
   [roadmap.md](./roadmap.md). Release build needs a signing keystore; never commit
   it.
 - **Updates:** protocol version and profile schema are independent. mDNS `pv` lets
-  the client hide incompatible servers; ALPN `streamdeck/6` prevents mixed-version
+  the client hide incompatible servers; ALPN `streamdeck/7` prevents mixed-version
   TLS sessions. Pairings and TLS identity survive app/server upgrades; schema
   migrations run before validation. Protocol v6 requires updating server and all
   clients together (v1/v2 peers are hidden as incompatible).

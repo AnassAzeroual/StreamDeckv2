@@ -20,7 +20,7 @@ use streamdeck_input::{MAX_MACRO_OPS, MacroOp, validate_macro};
 pub use streamdeck_protocol::ConcurrencyPolicy;
 use streamdeck_protocol::{
     ActionCatalog, ActionDescriptor, ActionId, ColorHex, DisplayName, FeedbackMode, IconName,
-    MAX_ACTIONS_IN_CATALOG, ProfileId, WaitStyle,
+    MAX_ACTIONS_IN_CATALOG, MIN_REPEAT_AFTER_MS, ProfileId, WaitStyle,
 };
 use streamdeck_script::ScriptId;
 use thiserror::Error;
@@ -156,6 +156,9 @@ pub struct ActionDef {
     /// Admission policy for concurrent requests.
     #[serde(default)]
     pub concurrency: ConcurrencyPolicy,
+    /// Repeat interval after a completed run; `None` disables repeating.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repeat_after_ms: Option<u64>,
     /// Disabled actions stay in the catalog but cannot execute.
     #[serde(default = "default_enabled")]
     pub enabled: bool,
@@ -267,6 +270,14 @@ pub enum ActionConfigError {
     ToggleParallel {
         /// Action ID.
         id: ActionId,
+    },
+    /// Repeating actions must use the start/stop-compatible defaults.
+    #[error("action \"{id}\": {reason}")]
+    InvalidRepeat {
+        /// Action ID.
+        id: ActionId,
+        /// Why the repeat configuration is rejected.
+        reason: &'static str,
     },
     /// `initial_active` set on a momentary action.
     #[error("action \"{id}\": initial_active is only allowed with feedback \"toggle\"")]
@@ -447,6 +458,23 @@ fn validate_definition(
     }
     if !definition.is_toggle() && definition.initial_active {
         return Err(ActionConfigError::InitialActiveOnMomentary { id: id.clone() });
+    }
+    if let Some(repeat_after_ms) = definition.repeat_after_ms {
+        let reason = if repeat_after_ms < MIN_REPEAT_AFTER_MS {
+            "repeat_after_ms must be at least 100"
+        } else if definition.feedback != FeedbackMode::Momentary {
+            "repeat_after_ms requires momentary feedback"
+        } else if definition.concurrency != ConcurrencyPolicy::Drop {
+            "repeat_after_ms requires concurrency \"drop\""
+        } else {
+            ""
+        };
+        if !reason.is_empty() {
+            return Err(ActionConfigError::InvalidRepeat {
+                id: id.clone(),
+                reason,
+            });
+        }
     }
 
     // Wait-before delays and Wait steps have no upper bound (hour-long or

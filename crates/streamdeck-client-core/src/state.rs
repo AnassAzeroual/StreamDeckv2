@@ -311,6 +311,24 @@ impl StateProjection {
         )
     }
 
+    /// Clear a pending request after the server replies that it stopped an
+    /// active repeating action. A stop has no `execution_finished` event for
+    /// this request; the cancelled active run reports its own terminal event.
+    pub fn register_execute_stopped(
+        &mut self,
+        request_id: RequestId,
+        action_id: &ActionId,
+    ) -> bool {
+        let matched = matches!(
+            self.pending.get(&request_id),
+            Some(pending) if &pending.action_id == action_id
+        );
+        if matched {
+            self.pending.remove(&request_id);
+        }
+        matched
+    }
+
     /// Clear a pending request after a pre-admission RPC error or timeout.
     pub fn fail_execute(
         &mut self,
@@ -752,6 +770,21 @@ mod tests {
 
         // A late final delta still applies by revision.
         assert!(projection.apply_action_state(2, state("mic.toggle", false, false)));
+    }
+
+    #[test]
+    fn stopped_execute_clears_pending_without_a_flash() {
+        let mut projection = projection_with_catalog();
+        projection.apply_snapshot(&snapshot(1, vec![state("mic.toggle", false, true)]));
+        let request_id = RequestId::new();
+        let action = action_id("mic.toggle");
+        projection.optimistic_execute(request_id, action.clone(), 1_000);
+        assert!(projection.pending_for_action(&action));
+
+        assert!(projection.register_execute_stopped(request_id, &action));
+        assert!(!projection.pending_for_action(&action));
+        assert_eq!(projection.flash_for(&action), None);
+        assert!(!projection.register_execute_stopped(request_id, &action));
     }
 
     #[test]

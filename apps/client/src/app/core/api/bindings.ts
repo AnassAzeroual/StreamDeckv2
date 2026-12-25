@@ -587,6 +587,8 @@ export type CustomActionDto_Deserialize = {
 	initialActive: boolean,
 	/**  Concurrency policy. */
 	concurrency: ConcurrencyDto,
+	/**  Repeat interval after each completed run; omitted when not repeating. */
+	repeatAfterMs?: number | null,
 	/**  Ordered steps. */
 	steps: CustomActionStepDto_Deserialize[],
 };
@@ -609,6 +611,8 @@ export type CustomActionDto_Serialize = {
 	initialActive: boolean,
 	/**  Concurrency policy. */
 	concurrency: ConcurrencyDto,
+	/**  Repeat interval after each completed run; omitted when not repeating. */
+	repeatAfterMs?: number,
 	/**  Ordered steps. */
 	steps: CustomActionStepDto_Serialize[],
 };

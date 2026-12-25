@@ -1,6 +1,6 @@
 # StreamDeck v2 — Wire Protocol & Profile Format
 
-Status: protocol version **6** (`pv=6`, ALPN `streamdeck/6`), profile schema
+Status: protocol version **7** (`pv=7`, ALPN `streamdeck/7`), profile schema
 version **1**. v2 added server-authoritative shared profiles for real-time sync
 (`HelloAccepted.profiles`, `ProfilesChanged`, profile RPCs). v3 added
 app-authored custom actions with inline scripts and typed steps
@@ -13,7 +13,10 @@ show a delay countdown in place of the key icon. v5 adds **folder actions**
 client UI with an always-present Back button. v6 adds **live PC renaming**
 (`RenameServer`, `ServerReply::ServerRenamed`, broadcast
 `ServerEvent::ServerRenamed`): the connected client can rename the PC, the
-server persists `[identity] name`, updates mDNS, and syncs every client. The normative Rust types live in
+server persists `[identity] name`, updates mDNS, and syncs every client. v7 adds
+**repeating actions** (`CustomAction.repeat_after_ms`) with a repeat countdown
+and `ExecuteDisposition::Stopped`, returned when pressing an active repeat
+action stops it. The normative Rust types live in
 [`crates/streamdeck-protocol`](../crates/streamdeck-protocol/src/lib.rs); see
 [ADR-0007](./adr/0007-in-app-actions-and-inline-scripts.md).
 
@@ -27,8 +30,8 @@ portable profile JSON. Server configuration and action/script definitions are in
 
 | Constant | Value | Notes |
 |---|---|---|
-| `PROTOCOL_VERSION` | `6` | Negotiated in `Hello`; advertised as mDNS `pv` |
-| `ALPN` | `streamdeck/6` | QUIC/TLS ALPN; versioned so mismatched builds fail at handshake |
+| `PROTOCOL_VERSION` | `7` | Negotiated in `Hello`; advertised as mDNS `pv` |
+| `ALPN` | `streamdeck/7` | QUIC/TLS ALPN; versioned so mismatched builds fail at handshake |
 | `MDNS_SERVICE_TYPE` | `_streamdeck._udp.local.` | QUIC runs over UDP; service type reflects that |
 | `DEFAULT_PORT` | `41920` | UDP port for QUIC; configurable, advertised via SRV |
 | `MAX_FRAME_BYTES` | `4194304` (4 MiB) | Length-prefixed JSON payload hard limit; fits a maximum 2 MiB profile bundle plus envelope overhead |
@@ -126,7 +129,7 @@ Rules:
 
 ## 3. Transport and TLS
 
-- QUIC v1 over UDP, TLS 1.3 only, ALPN `streamdeck/6`, using `quinn` and
+- QUIC v1 over UDP, TLS 1.3 only, ALPN `streamdeck/7`, using `quinn` and
   `rustls` with the `ring` crypto provider. No TCP, no HTTP, no CA, no
   `platform-verifier`.
 - **Server certificate:** self-signed ECDSA (P-384 default from rcgen 0.14),
@@ -357,7 +360,7 @@ rotate it after success and locks it for `pairing_pin_ttl_secs` after
 | `pair_accepted` | `client_id`, `token` | Pairing approved; token issued. Client then sends `Hello` with the token. |
 | `hello_accepted` | `session_id`, `server`, `catalog: { actions: [...] }`, `profiles: ProfilesState`, optional `applications: [InstalledApplication]`, optional `system_actions: [SystemActionDescriptor]`, optional `user_accounts: [UserAccountDescriptor]` | Authenticated. The server opens the event stream; first event is `Snapshot`. `profiles.revision == 0` with an empty list means the server has no shared profiles yet; the client should send `profiles_bootstrap`. `applications` (additive, optional) is a best-effort snapshot of GUI applications installed on the PC; entries are `{ name, path, optional args[], optional icon }`. `icon` is an optional `data:image/png;base64,...` (≤ `MAX_APP_ICON_CHARS` = 20,000 chars per app, ≤ `MAX_APP_ICON_TOTAL_CHARS` = 1,600,000 chars per list) extracted on the server's OS and intended for the key chooser/Launch picker; malformed or oversized icons are dropped and clients fall back to a generated monogram. Icons are sent only in `hello_accepted`, not in snapshots. `system_actions` (additive, optional, ≤ `MAX_SYSTEM_ACTIONS` = 16) is the server-selected OS action list for its own platform; entries are `{ id, name, optional description, icon, target, optional args[] }` (e.g. `os.lock`, `os.sleep`, `os.sign_out`, `os.restart`, `os.shutdown` on Windows; `osascript` on macOS; `systemctl poweroff` on Linux). Clients render these as the **OS actions** chooser category and turn a chosen entry into a Launch custom action; nothing executes until the user presses the bound key. `user_accounts` (additive, optional, ≤ `MAX_USER_ACCOUNTS` = 32) lists local OS accounts that **currently have a signed-in session**, each as `{ name, session_id, session_state }`; no passwords or credentials are accepted, stored, or sent, and there is no auto-login. Clients render them as the **User accounts** chooser category for password-less session-switch and one-key toggle actions (`switch_session` / `toggle_session` helper requests). Older servers omit `icon`/`applications`/`system_actions`/`user_accounts` (clients treat them as absent); older clients ignore unknown fields. No protocol bump is required. |
 | `profiles_accepted` | `state: ProfilesState`, `added: u32`, `replaced: u32` | Shared-profile operation accepted; `state` is authoritative after the operation. `added`/`replaced` are non-zero only for imports/bootstrap. |
-| `execute_accepted` | `action_id`, `run_id`, `disposition: "started" \| "queued" \| "duplicate"` | Request admitted. Completion arrives via `execution_finished`; state via `action_state_changed`. `duplicate` means the same `(client_id, request_id)` was already admitted; the same `run_id` is returned and nothing new is executed. |
+| `execute_accepted` | `action_id`, `run_id`, `disposition: "started" \| "queued" \| "duplicate" \| "stopped"` | Request admitted. Completion arrives via `execution_finished`; state via `action_state_changed`. `duplicate` means the same `(client_id, request_id)` was already admitted; the same `run_id` is returned and nothing new is executed. `stopped` means an active repeating action was cancelled by this press; no new run started and no `execution_finished` is sent for the stop request itself (the cancelled run reports its own terminal event). |
 | `pong` | `nonce`, `server_time_ms` | Round-trip/diagnostic probe; timestamps are Unix ms. |
 | `server_renamed` | `server: ServerInfo` | Reply to `rename_server` (and **event** type below): the PC now uses the new `server.name`. Server ID, platform, app version and protocol version are unchanged; pairings remain valid. |
 | `error` | `error: { code, message, retryable }` | Request failed. Execution failures that occur *after* admission use `execution_finished` instead. |
@@ -890,6 +893,7 @@ parsing. Export sorts each profile's keys by slot and emits pretty JSON.
 | `name` / `description` / `icon` / `color` | Same validated types/limits as catalog actions |
 | `feedback` | `momentary` (default) or `toggle`; `toggle` + `parallel` rejected; `initial_active` only for toggle |
 | `concurrency` | `drop` (default), `queue`, `cancel_previous`, `parallel` |
+| `repeat_after_ms` | Optional; at least 100. After all steps finish successfully, wait this many milliseconds (with a countdown), then run again indefinitely. Pressing the action again while it is active stops it. Requires momentary feedback and `drop` concurrency; folder actions cannot repeat. |
 | `steps` | 1..=32 typed steps (multi-action = multiple steps); fail-fast, total delay ≤600 s |
 
 Step types (`tag = "type"`):
@@ -946,13 +950,13 @@ Step types (`tag = "type"`):
 
 | Version knob | Current | Incompatible change handling |
 |---|---|---|
-| ALPN | `streamdeck/6` | Client and server fail TLS if versions differ; mDNS `pv` lets UI hide incompatible servers before dialing |
-| `Hello.protocol_version` | `6` | Server returns `unsupported_protocol` (defense in depth) |
-| mDNS TXT `pv` | `6` | Client marks incompatible and does not auto-connect |
+| ALPN | `streamdeck/7` | Client and server fail TLS if versions differ; mDNS `pv` lets UI hide incompatible servers before dialing |
+| `Hello.protocol_version` | `7` | Server returns `unsupported_protocol` (defense in depth) |
+| mDNS TXT `pv` | `7` | Client marks incompatible and does not auto-connect |
 | Profile `schema_version` | `1` | Import rejects other versions; future migrations run before validation |
 | mDNS `proto` | `quic` | Unknown transport rejected |
 
-Rules for evolving protocol v6 without a bump:
+Rules for evolving protocol v7 without a bump:
 
 - Add optional fields with serde defaults; clients/servers ignore unknown object
   fields. Never change field meaning, enum tag names, or requiredness. (Examples:
@@ -970,11 +974,12 @@ Rules for evolving protocol v6 without a bump:
 - Protocol and profile schemas version independently. A server may support
   multiple profile schema versions in its importer, but this version supports
   exactly 1.
-- Protocol v6 is intentionally incompatible with v1–v5 peers (ALPN, `pv`, and
+- Protocol v7 is intentionally incompatible with v1–v6 peers (ALPN, `pv`, and
   `Hello.protocol_version` all differ): v3 added custom actions, catalog
   replacement events, and executable bundle content; v4 added the
   `ActionCountdown` event variant; v5 added the `Folder` step variant; v6 adds
-  the `rename_server` request/reply and `ServerRenamed` event variant. Older
+  the `rename_server` request/reply and `ServerRenamed` event variant; v7 adds
+  `CustomAction.repeat_after_ms` and `ExecuteDisposition::Stopped`. Older
   peers cannot decode these safely. Update the server and all clients together.
 - Adding new `CustomActionStep` variants is breaking for older peers because
   step payloads are strictly validated; bump the protocol version or document a

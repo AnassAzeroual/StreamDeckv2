@@ -27,11 +27,11 @@ use std::{
 
 use streamdeck_protocol::{
     ActionCatalog, ActionId, CertificateFingerprint, ClientInfo, ClientPlatform, ClientRequest,
-    ClientToken, CustomAction, ErrorCode, InstalledApplication, PROTOCOL_VERSION, PairingMode,
-    PairingPin, Profile, ProfileBundle, ProfileId, ProfileImportMode, ProfilesState, ReplyFrame,
-    RequestFrame, RequestId, RpcError, ScriptLanguage, ServerEvent, ServerId, ServerInfo,
-    ServerReply, StateSnapshot, SystemActionDescriptor, UserAccountDescriptor,
-    wire::validate_catalog,
+    ClientToken, CustomAction, ErrorCode, ExecuteDisposition, InstalledApplication,
+    PROTOCOL_VERSION, PairingMode, PairingPin, Profile, ProfileBundle, ProfileId,
+    ProfileImportMode, ProfilesState, ReplyFrame, RequestFrame, RequestId, RpcError,
+    ScriptLanguage, ServerEvent, ServerId, ServerInfo, ServerReply, StateSnapshot,
+    SystemActionDescriptor, UserAccountDescriptor, wire::validate_catalog,
 };
 use streamdeck_transport::{
     ClientEndpoint, accept_event_stream, open_control_stream,
@@ -1855,17 +1855,25 @@ impl SessionRun {
             Ok(reply) => match reply.reply {
                 ServerReply::ExecuteAccepted {
                     action_id: accepted,
+                    disposition,
                     ..
                 } => {
                     let mut shared = lock_shared(&self.ctx.shared);
                     if shared.generation != self.generation {
                         return LoopControl::Stopped;
                     }
-                    if !shared
-                        .view
-                        .projection
-                        .register_execute_accepted(request_id, &accepted)
-                    {
+                    let registered = if disposition == ExecuteDisposition::Stopped {
+                        shared
+                            .view
+                            .projection
+                            .register_execute_stopped(request_id, &accepted)
+                    } else {
+                        shared
+                            .view
+                            .projection
+                            .register_execute_accepted(request_id, &accepted)
+                    };
+                    if !registered {
                         debug!(?request_id, "accepted execute was no longer pending");
                     }
                     LoopControl::Continue

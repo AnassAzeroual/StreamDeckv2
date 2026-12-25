@@ -33,6 +33,8 @@ pub const MAX_CUSTOM_ACTION_STEPS: usize = 32;
 pub const MAX_SCRIPT_CODE_BYTES: usize = 64 * 1024;
 /// Maximum script timeout accepted from an app-authored action (120 s).
 pub const MAX_SCRIPT_TIMEOUT_MS: u64 = 120_000;
+/// Minimum repeat delay for a repeating action (100 ms).
+pub const MIN_REPEAT_AFTER_MS: u64 = 100;
 /// Maximum hotkey/chord string length.
 pub const MAX_HOTKEY_CHARS: usize = 128;
 /// Maximum literal text length for a text step.
@@ -229,6 +231,13 @@ pub struct CustomAction {
     /// Concurrency admission policy.
     #[serde(default)]
     pub concurrency: ConcurrencyPolicy,
+    /// If set, run the steps again after waiting this many milliseconds.
+    ///
+    /// The wait uses the normal long-wait countdown. Pressing a repeating
+    /// action while it is active stops it instead of starting another run.
+    /// Repeating actions require momentary feedback and `drop` concurrency.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repeat_after_ms: Option<u64>,
     /// Ordered, non-empty execution steps.
     pub steps: Vec<CustomActionStep>,
 }
@@ -264,6 +273,32 @@ impl CustomAction {
             return Err(err(format!(
                 "action \"{id}\": initial_active is only allowed with feedback \"toggle\""
             )));
+        }
+        if let Some(repeat_after_ms) = self.repeat_after_ms {
+            if repeat_after_ms < MIN_REPEAT_AFTER_MS {
+                return Err(err(format!(
+                    "action \"{id}\": repeat_after_ms must be at least {MIN_REPEAT_AFTER_MS}"
+                )));
+            }
+            if self.feedback != FeedbackMode::Momentary {
+                return Err(err(format!(
+                    "action \"{id}\": repeat_after_ms requires momentary feedback"
+                )));
+            }
+            if self.concurrency != ConcurrencyPolicy::Drop {
+                return Err(err(format!(
+                    "action \"{id}\": repeat_after_ms requires concurrency \"drop\""
+                )));
+            }
+            if self
+                .steps
+                .iter()
+                .any(|step| matches!(step, CustomActionStep::Folder { .. }))
+            {
+                return Err(err(format!(
+                    "action \"{id}\": folder actions cannot repeat"
+                )));
+            }
         }
         if self.steps.is_empty() {
             return Err(err(format!("action \"{id}\": steps must not be empty")));
@@ -457,6 +492,7 @@ mod tests {
             feedback: FeedbackMode::Momentary,
             initial_active: false,
             concurrency: ConcurrencyPolicy::Drop,
+            repeat_after_ms: None,
             steps: vec![CustomActionStep::Script {
                 language: ScriptLanguage::Python,
                 code: code.to_owned(),
@@ -585,6 +621,42 @@ mod tests {
         let mut action = script_action("print(1)");
         action.initial_active = true;
         assert!(action.validate().is_err());
+    }
+
+    #[test]
+    fn repeat_rules_are_validated_and_round_trip() {
+        let mut action = script_action("print(1)");
+        action.repeat_after_ms = Some(MIN_REPEAT_AFTER_MS);
+        action.validate().expect("minimum repeat delay");
+        let json = serde_json::to_string(&action).expect("serialize repeat");
+        assert!(json.contains("\"repeat_after_ms\":100"));
+        let parsed: CustomAction = serde_json::from_str(&json).expect("parse repeat");
+        assert_eq!(parsed, action);
+
+        action.repeat_after_ms = Some(MIN_REPEAT_AFTER_MS - 1);
+        assert!(action.validate().is_err());
+        action.repeat_after_ms = Some(60_000);
+
+        action.feedback = FeedbackMode::Toggle;
+        assert!(action.validate().is_err());
+        action.feedback = FeedbackMode::Momentary;
+        action.concurrency = ConcurrencyPolicy::Queue;
+        assert!(action.validate().is_err());
+        action.concurrency = ConcurrencyPolicy::Drop;
+
+        action.steps = vec![CustomActionStep::Folder {
+            profile_id: ProfileId::new(),
+        }];
+        assert!(action.validate().is_err());
+
+        // Legacy actions omit the optional field entirely.
+        let legacy = script_action("print(1)");
+        let json = serde_json::to_string(&legacy).expect("serialize legacy");
+        assert!(!json.contains("repeat_after_ms"));
+        assert_eq!(
+            serde_json::from_str::<CustomAction>(&json).expect("parse legacy"),
+            legacy
+        );
     }
 
     #[test]

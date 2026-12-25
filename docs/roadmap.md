@@ -33,7 +33,7 @@ can build on without re-deciding fundamentals.
       protocol v3 custom actions/inline scripts (`CustomAction`,
       `CustomActionStep`, save/delete RPCs, `catalog_changed`, bundle
       `custom_actions`); protocol v4 wait countdowns (`ActionCountdown`,
-      countdowns in snapshots); protocol v5 folder steps and v6 live PC rename; 47+1 tests.
+      countdowns in snapshots); protocol v5 folder steps, v6 live PC rename, v7 repeat actions; 50+1 tests.
 - [x] Example server config/scripts/profile bundle (checked against validation).
 - [x] Client project structure and dependencies; Tauri v2 + React/Vite skeleton.
 - [x] Research: verified APIs and pitfalls for mdns-sd, quinn/rustls/rcgen,
@@ -86,7 +86,7 @@ and streams state.
 - [x] Engine: action registry/config validation; state store + revision; dedupe;
       concurrency policies (`drop`, `queue`, `cancel_previous`, `parallel`);
       sequential steps/delays; toggle on success; cancellation; final state before
-      `execution_finished`; event broadcast; wait countdown start/end and snapshot remaining; 47 tests with fake/real executors.
+      `execution_finished`; event broadcast; wait countdown start/end and snapshot remaining; repeat-until-stopped with repeat countdown; 49 tests with fake/real executors.
 - [x] Server config: TOML schema, defaults, `--check`, path/action/script
       validation, clean sample config (0 demo actions/scripts; the 16-action/9-script demo catalog lives under apps/server/tests/fixtures/demo/ for tests).
 - [x] Identity/data: UUID, TLS cert/key/identity.txt, paired clients (hashed
@@ -143,7 +143,7 @@ across test restarts (temp data dirs).
       verify); ConnectionSupervisor (pin+token auth, Hello/Pair, RPC timeouts,
       idempotent execute, **shared-profile bootstrap/apply/broadcast and profile
       RPCs**, reconnect backoff, server switch, pairing store); StateProjection
-      (offline/missing/pending/running/active/flash precedence); 45 tests.
+      (offline/missing/pending/running/active/flash precedence); 46 tests.
 - [x] Tauri shell: narrow DTOs, tauri-specta commands/events (23 commands, 7
       events), bindings export; identity/name; token/pinned-fingerprint storage in
       app data; profile file dialogs + fs; CSP/capabilities.
@@ -329,9 +329,9 @@ summary (2026-12-24):
 
 - **Architecture, protocol, workspace, ADRs, research, config/profile samples:**
   implemented; shipped config and starter profiles are demo-free (the demo catalog lives only in apps/server/tests/fixtures/demo/ for tests).
-- **Libraries:** protocol (49+1 tests), input (23), script (6 unit + 21
+- **Libraries:** protocol (50+1 tests), input (23), script (6 unit + 21
   integration), discovery (12 + 2 ignored loopback), transport (13 + doctest),
-  engine (47) — the core suite passes on the current macOS host. The CI workflow
+  engine (49) — the core suite passes on the current macOS host. The CI workflow
   runs it on Ubuntu, Windows and macOS; physical platform behavior still needs
   device validation.
 - **Server:** config/`--check`, identity/TLS, mDNS, QUIC sessions, Hello/Pair/
@@ -343,7 +343,7 @@ summary (2026-12-24):
   system steps — 79 unit + 10 QUIC loopback (+1 ignored) + 1 console e2e tests
   green; mDNS
   advertise test `#[ignore]` by default (passes with `--ignored` on the dev host).
-- **Client:** `streamdeck-client-core` (45 tests), Tauri shell with 29 typed
+- **Client:** `streamdeck-client-core` (46 tests), Tauri shell with 29 typed
   commands + 7 events and committed bindings, Angular 22 UI; `npm run build` and
   `cargo check -p streamdeck-client` green; Windows release exe built and driven
   for sync + action-builder tests.

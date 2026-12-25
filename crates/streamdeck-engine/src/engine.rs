@@ -817,6 +817,33 @@ impl EngineActor {
             );
         };
 
+        // A repeat action is a start/stop button: while active, another press
+        // stops it. This intentionally overrides the ordinary concurrency
+        // policy (repeat actions are validated to use `drop`).
+        if action.repeat_after_ms.is_some() && self.has_active(&action_id) {
+            let (cancels, queued) = {
+                let runtime = self.runtimes.entry(action_id.clone()).or_default();
+                let cancels: Vec<CancellationToken> = runtime
+                    .active
+                    .values()
+                    .map(|active| active.cancel.clone())
+                    .collect();
+                (cancels, runtime.queued.take())
+            };
+            for cancel in &cancels {
+                cancel.cancel();
+            }
+            if let Some(queued) = queued {
+                self.emit_cancelled(&action_id, &queued);
+            }
+            record(&mut self.dedupe);
+            return Ok(ExecuteAdmission {
+                action_id,
+                run_id,
+                disposition: ExecuteDisposition::Stopped,
+            });
+        }
+
         let disposition = match action.concurrency {
             ConcurrencyPolicy::Drop => {
                 if self.has_active(&action_id) {
@@ -1115,59 +1142,82 @@ async fn execute_steps(
     signals: &WaitSignals,
     cancel: &CancellationToken,
 ) -> ExecutionOutcome {
-    for step in &action.steps {
-        if cancel.is_cancelled() {
-            return ExecutionOutcome::Cancelled;
-        }
-        let result = match step {
-            ActionStep::Wait { ms, style } => {
-                sleep_with_countdown(cancel, *ms, signals, *style).await
+    loop {
+        for step in &action.steps {
+            if cancel.is_cancelled() {
+                return ExecutionOutcome::Cancelled;
             }
-            ActionStep::Script { script, delay_ms } => {
-                match scripts.execute_script(script, context, cancel).await {
+            let result = match step {
+                ActionStep::Wait { ms, style } => {
+                    sleep_with_countdown(cancel, *ms, signals, *style).await
+                }
+                ActionStep::Script { script, delay_ms } => {
+                    match scripts.execute_script(script, context, cancel).await {
+                        Ok(()) => {
+                            sleep_with_countdown(cancel, *delay_ms, signals, WaitStyle::Number)
+                                .await
+                        }
+                        Err(failure) => Err(failure),
+                    }
+                }
+                ActionStep::Macro { ops, delay_ms } => {
+                    match macros.execute_macro(ops, cancel).await {
+                        Ok(()) => {
+                            sleep_with_countdown(cancel, *delay_ms, signals, WaitStyle::Number)
+                                .await
+                        }
+                        Err(failure) => Err(failure),
+                    }
+                }
+                ActionStep::OpenUrl { url, delay_ms } => match system.open_url(url, cancel).await {
                     Ok(()) => {
                         sleep_with_countdown(cancel, *delay_ms, signals, WaitStyle::Number).await
                     }
                     Err(failure) => Err(failure),
-                }
-            }
-            ActionStep::Macro { ops, delay_ms } => match macros.execute_macro(ops, cancel).await {
-                Ok(()) => sleep_with_countdown(cancel, *delay_ms, signals, WaitStyle::Number).await,
-                Err(failure) => Err(failure),
-            },
-            ActionStep::OpenUrl { url, delay_ms } => match system.open_url(url, cancel).await {
-                Ok(()) => sleep_with_countdown(cancel, *delay_ms, signals, WaitStyle::Number).await,
-                Err(failure) => Err(failure),
-            },
-            ActionStep::Launch {
-                target,
-                args,
-                delay_ms,
-            } => match system.launch(target, args, cancel).await {
-                Ok(()) => sleep_with_countdown(cancel, *delay_ms, signals, WaitStyle::Number).await,
-                Err(failure) => Err(failure),
-            },
-            ActionStep::SwitchProfile {
-                profile_id,
-                delay_ms,
-            } => match system.switch_profile(profile_id, cancel).await {
-                Ok(()) => sleep_with_countdown(cancel, *delay_ms, signals, WaitStyle::Number).await,
-                Err(failure) => Err(failure),
-            },
-        };
-        if let Err(failure) = result {
-            if cancel.is_cancelled() {
-                return ExecutionOutcome::Cancelled;
-            }
-            return ExecutionOutcome::Failed {
-                message: sanitize_message(failure.message()),
+                },
+                ActionStep::Launch {
+                    target,
+                    args,
+                    delay_ms,
+                } => match system.launch(target, args, cancel).await {
+                    Ok(()) => {
+                        sleep_with_countdown(cancel, *delay_ms, signals, WaitStyle::Number).await
+                    }
+                    Err(failure) => Err(failure),
+                },
+                ActionStep::SwitchProfile {
+                    profile_id,
+                    delay_ms,
+                } => match system.switch_profile(profile_id, cancel).await {
+                    Ok(()) => {
+                        sleep_with_countdown(cancel, *delay_ms, signals, WaitStyle::Number).await
+                    }
+                    Err(failure) => Err(failure),
+                },
             };
+            if let Err(failure) = result {
+                if cancel.is_cancelled() {
+                    return ExecutionOutcome::Cancelled;
+                }
+                return ExecutionOutcome::Failed {
+                    message: sanitize_message(failure.message()),
+                };
+            }
         }
-    }
-    if cancel.is_cancelled() {
-        ExecutionOutcome::Cancelled
-    } else {
-        ExecutionOutcome::Succeeded
+        if cancel.is_cancelled() {
+            return ExecutionOutcome::Cancelled;
+        }
+        let Some(repeat_after_ms) = action.repeat_after_ms else {
+            return ExecutionOutcome::Succeeded;
+        };
+        // A repeating action stays in the same admitted run. The repeat wait is
+        // cancellation-aware and uses the existing countdown event path.
+        if sleep_with_countdown(cancel, repeat_after_ms, signals, WaitStyle::Number)
+            .await
+            .is_err()
+        {
+            return ExecutionOutcome::Cancelled;
+        }
     }
 }
 
@@ -1845,6 +1895,112 @@ mod tests {
         assert_eq!(
             expect_finished(&mut events, admission.run_id).await,
             ExecutionOutcome::Succeeded
+        );
+        h.engine.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn repeating_action_runs_again_after_countdown_and_second_press_stops_it() {
+        let mut action = momentary_action("repeat.demo", "hello_python", "drop");
+        action["repeat_after_ms"] = json!(100);
+        let mut h = harness(vec![action], &["hello_python"]);
+        let (mut events, _) = h.handle.subscribe().await.expect("subscribe");
+        let client = ClientId::new();
+        let action_id = ActionId::new("repeat.demo").unwrap();
+
+        let admission = h
+            .handle
+            .execute(client, RequestId::new(), action_id.clone())
+            .await
+            .expect("first admission");
+        assert_eq!(admission.disposition, ExecuteDisposition::Started);
+        assert_eq!(
+            expect_state(&mut events, "repeat.demo", false, true).await,
+            1
+        );
+        assert_eq!(next_call(&mut h.calls).await, "script:hello_python");
+
+        match next_event(&mut events).await {
+            ServerEvent::ActionCountdown {
+                action_id,
+                remaining_ms,
+                total_ms,
+                style,
+            } => {
+                assert_eq!(action_id.as_str(), "repeat.demo");
+                assert_eq!(remaining_ms, 100);
+                assert_eq!(total_ms, Some(100));
+                assert_eq!(style, WaitStyle::Number);
+            }
+            other => panic!("expected repeat countdown, got {other:?}"),
+        }
+
+        // The interval elapses and the same admitted run executes the step again.
+        assert_eq!(next_call(&mut h.calls).await, "script:hello_python");
+
+        // A second press while the loop is active stops it, with no new run.
+        let stopped = h
+            .handle
+            .execute(client, RequestId::new(), action_id.clone())
+            .await
+            .expect("stop admission");
+        assert_eq!(stopped.disposition, ExecuteDisposition::Stopped);
+        assert_eq!(
+            expect_state(&mut events, "repeat.demo", false, false).await,
+            2
+        );
+        assert_eq!(
+            expect_finished(&mut events, admission.run_id).await,
+            ExecutionOutcome::Cancelled
+        );
+        assert!(
+            tokio::time::timeout(Duration::from_millis(200), h.calls.recv())
+                .await
+                .is_err()
+        );
+        let snapshot = h.handle.snapshot().await.expect("snapshot");
+        assert!(!snapshot.actions[0].running);
+        assert!(snapshot.countdowns.is_empty());
+        h.engine.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn repeating_action_stops_after_a_failed_step() {
+        let mut action = momentary_action("repeat.fail", "hello_python", "drop");
+        action["repeat_after_ms"] = json!(100);
+        let mut h = harness(vec![action], &["hello_python"]);
+        h.fake
+            .set_script("hello_python", ScriptBehavior::Fail("nope".to_owned()));
+        let (mut events, _) = h.handle.subscribe().await.expect("subscribe");
+        let admission = h
+            .handle
+            .execute(
+                ClientId::new(),
+                RequestId::new(),
+                ActionId::new("repeat.fail").unwrap(),
+            )
+            .await
+            .expect("admission");
+        assert_eq!(admission.disposition, ExecuteDisposition::Started);
+        assert_eq!(
+            expect_state(&mut events, "repeat.fail", false, true).await,
+            1
+        );
+        assert_eq!(next_call(&mut h.calls).await, "script:hello_python");
+        assert_eq!(
+            expect_state(&mut events, "repeat.fail", false, false).await,
+            2
+        );
+        assert_eq!(
+            expect_finished(&mut events, admission.run_id).await,
+            ExecutionOutcome::Failed {
+                message: "nope".to_owned()
+            }
+        );
+        assert!(
+            tokio::time::timeout(Duration::from_millis(200), h.calls.recv())
+                .await
+                .is_err()
         );
         h.engine.shutdown().await;
     }

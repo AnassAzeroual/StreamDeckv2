@@ -459,6 +459,9 @@ pub struct CustomActionDto {
     pub initial_active: bool,
     /// Concurrency policy.
     pub concurrency: ConcurrencyDto,
+    /// Repeat interval after each completed run; omitted when not repeating.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repeat_after_ms: Option<u64>,
     /// Ordered steps.
     pub steps: Vec<CustomActionStepDto>,
 }
@@ -1369,6 +1372,7 @@ pub fn custom_action_from_dto(dto: CustomActionDto) -> Result<CustomAction, IpcE
         feedback: feedback_from_dto(dto.feedback),
         initial_active: dto.initial_active,
         concurrency: concurrency_from_dto(dto.concurrency),
+        repeat_after_ms: dto.repeat_after_ms,
         steps,
     };
     action
@@ -1389,6 +1393,7 @@ pub fn custom_action_dto(action: &CustomAction) -> CustomActionDto {
         feedback: feedback_mode(action.feedback),
         initial_active: action.initial_active,
         concurrency: concurrency_dto(action.concurrency),
+        repeat_after_ms: action.repeat_after_ms,
         steps: action
             .steps
             .iter()

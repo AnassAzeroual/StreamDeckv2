@@ -248,6 +248,46 @@ describe('ActionBuilder', () => {
     });
   });
 
+  it('enables repeating with a 60s default and hides conflicting feedback settings', async () => {
+    const { fixture, latest } = await create(
+      action({ feedback: 'toggle', initialActive: true, concurrency: 'cancel_previous' }),
+    );
+    let root = fixture.nativeElement as HTMLElement;
+    const repeat = root.querySelector<HTMLInputElement>('[data-testid="action-repeat-enabled"]')!;
+    expect(repeat.checked).toBe(false);
+    expect(root.querySelector('[data-testid="action-feedback"]')).not.toBeNull();
+
+    repeat.checked = true;
+    repeat.dispatchEvent(new Event('change', { bubbles: true }));
+    fixture.detectChanges();
+    expect(latest().repeatAfterMs).toBe(60_000);
+    expect(latest().feedback).toBe('momentary');
+    expect(latest().initialActive).toBe(false);
+    expect(latest().concurrency).toBe('drop');
+    expect(root.querySelector('[data-testid="action-feedback"]')).toBeNull();
+    expect(root.querySelector('[data-testid="action-concurrency"]')).toBeNull();
+
+    const after = root.querySelector<HTMLInputElement>('[data-testid="action-repeat-after"]')!;
+    expect(after.value).toBe('60000');
+    after.value = '120000';
+    after.dispatchEvent(new Event('input', { bubbles: true }));
+    fixture.detectChanges();
+    expect(latest().repeatAfterMs).toBe(120_000);
+
+    after.value = '1';
+    after.dispatchEvent(new Event('input', { bubbles: true }));
+    fixture.detectChanges();
+    expect(latest().repeatAfterMs).toBe(100);
+
+    root = fixture.nativeElement as HTMLElement;
+    const toggle = root.querySelector<HTMLInputElement>('[data-testid="action-repeat-enabled"]')!;
+    toggle.checked = false;
+    toggle.dispatchEvent(new Event('change', { bubbles: true }));
+    fixture.detectChanges();
+    expect('repeatAfterMs' in latest()).toBe(false);
+    expect(root.querySelector('[data-testid="action-feedback"]')).not.toBeNull();
+  });
+
   it('blocks adding a script step when the server reports no interpreter', async () => {
     const { fixture, latest } = await create(action(), false, 'windows', []);
     const before = latest().steps.length;

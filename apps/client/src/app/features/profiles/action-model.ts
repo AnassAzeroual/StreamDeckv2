@@ -16,6 +16,11 @@ import type {
   UserAccountDto,
 } from '../../core/api/bindings';
 
+/** Default interval for a newly enabled repeating action (60 seconds). */
+export const DEFAULT_REPEAT_AFTER_MS = 60_000;
+/** Server-side minimum repeat interval. */
+export const MIN_REPEAT_AFTER_MS = 100;
+
 export const COLOR_SWATCHES = [
   '#38bdf8',
   '#22c55e',

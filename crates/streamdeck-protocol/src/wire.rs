@@ -58,8 +58,10 @@ use crate::{
 /// Version 5 adds folder actions (`CustomActionStep::Folder`) that open a
 /// folder page profile with a client-provided Back button. Version 6 adds
 /// live PC renaming: `ClientRequest::RenameServer`, `ServerReply::ServerRenamed`,
-/// and broadcast `ServerEvent::ServerRenamed`.
-pub const PROTOCOL_VERSION: u16 = 6;
+/// and broadcast `ServerEvent::ServerRenamed`. Version 7 adds repeating
+/// actions (`CustomAction.repeat_after_ms`) and the `stopped` execute
+/// disposition used when pressing an active repeat action to stop it.
+pub const PROTOCOL_VERSION: u16 = 7;
 
 /// ALPN identifier for the QUIC/TLS handshake.
 ///
@@ -68,7 +70,7 @@ pub const PROTOCOL_VERSION: u16 = 6;
 /// [`ClientRequest::Hello`] is a second check for fast fail with a structured
 /// [`ErrorCode::UnsupportedProtocol`]. mDNS `pv` lets the UI hide incompatible
 /// servers before connecting.
-pub const ALPN: &[u8] = b"streamdeck/6";
+pub const ALPN: &[u8] = b"streamdeck/7";
 
 /// Hard upper bound for one framed message (payload bytes, excluding prefix).
 ///
@@ -380,6 +382,10 @@ pub enum ExecuteDisposition {
     Queued,
     /// This request ID was already accepted; it was not re-executed.
     Duplicate,
+    /// A repeating action was active; this press stopped it. The returned
+    /// `run_id` belongs to the stop request and has no `execution_finished`
+    /// event; the cancelled active run reports its own terminal event.
+    Stopped,
 }
 
 /// Public server identity returned in handshake replies.
@@ -961,6 +967,7 @@ mod tests {
             feedback: crate::FeedbackMode::Momentary,
             initial_active: false,
             concurrency: crate::ConcurrencyPolicy::Drop,
+            repeat_after_ms: None,
             steps: vec![CustomActionStep::Script {
                 language: ScriptLanguage::Python,
                 code: "print('hi')".to_owned(),

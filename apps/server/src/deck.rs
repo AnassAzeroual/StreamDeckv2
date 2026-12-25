@@ -368,6 +368,7 @@ impl DeckRuntime {
                 feedback: action.feedback,
                 initial_active: action.initial_active,
                 concurrency: action.concurrency,
+                repeat_after_ms: action.repeat_after_ms,
                 enabled: true,
                 steps,
             });

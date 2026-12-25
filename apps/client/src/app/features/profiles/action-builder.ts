@@ -18,8 +18,10 @@ import { ApplicationPicker } from './application-picker';
 import { HotkeyRecorder } from './hotkey-recorder';
 import { prettyChord } from './hotkey-capture';
 import {
+  DEFAULT_REPEAT_AFTER_MS,
   LANGUAGES,
   MEDIA_KEYS,
+  MIN_REPEAT_AFTER_MS,
   STEP_TYPES,
   defaultStep,
   parseNumber,
@@ -60,11 +62,13 @@ export class ActionBuilder {
   protected readonly stepTypes = STEP_TYPES;
   protected readonly languages = LANGUAGES;
   protected readonly mediaKeys = MEDIA_KEYS;
+  protected readonly minRepeatAfterMs = MIN_REPEAT_AFTER_MS;
   protected readonly addType = signal<StepType>('hotkey');
   protected readonly recorderStep = signal<number | null>(null);
   protected readonly pickerStep = signal<number | null>(null);
 
   protected readonly isMacos = computed(() => this.platform() === 'macos');
+  protected readonly isRepeating = computed(() => this.action().repeatAfterMs != null);
   protected readonly hasAvailableScriptLanguage = computed(() => {
     const available = this.availableLanguages();
     return available === null || available.length > 0;
@@ -177,6 +181,7 @@ export class ActionBuilder {
   }
 
   protected setFeedback(event: Event): void {
+    if (this.isRepeating()) return;
     const feedback = valueOf(event) as FeedbackModeDto;
     const action = this.action();
     this.emit({
@@ -189,12 +194,38 @@ export class ActionBuilder {
   }
 
   protected setConcurrency(event: Event): void {
+    if (this.isRepeating()) return;
     this.emit({ ...this.action(), concurrency: valueOf(event) as ConcurrencyDto });
   }
 
   protected setInitialActive(event: Event): void {
     const checked = (event.target as HTMLInputElement | null)?.checked ?? false;
     this.emit({ ...this.action(), initialActive: checked });
+  }
+
+  protected setRepeatEnabled(event: Event): void {
+    const enabled = (event.target as HTMLInputElement | null)?.checked ?? false;
+    const action = this.action();
+    if (enabled) {
+      this.emit({
+        ...action,
+        repeatAfterMs: DEFAULT_REPEAT_AFTER_MS,
+        feedback: 'momentary',
+        initialActive: false,
+        concurrency: 'drop',
+      });
+    } else {
+      const next = { ...action };
+      delete next.repeatAfterMs;
+      this.emit(next);
+    }
+  }
+
+  protected setRepeatAfter(event: Event): void {
+    this.emit({
+      ...this.action(),
+      repeatAfterMs: Math.max(MIN_REPEAT_AFTER_MS, parseNumber(valueOf(event))),
+    });
   }
 
   protected changeStepType(index: number, event: Event): void {

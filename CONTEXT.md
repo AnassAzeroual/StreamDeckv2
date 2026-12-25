@@ -1,6 +1,6 @@
 # StreamDeck v2 — Project Context
 
-> Last updated: 2026-12-25 (post-v0.4.30 script-language availability). Keep this
+> Last updated: 2026-12-25 (v0.4.31 release). Keep this
 > file in sync when releasing or changing architecture, workflows, or platform
 > requirements.
 
@@ -18,7 +18,7 @@ StreamDeck v2 is a local-first virtual Stream Deck:
 
 Repository: <https://github.com/AnassAzeroual/StreamDeckv2>  
 License: MIT OR Apache-2.0  
-Current version: **0.4.30** (release/tag `v0.4.30`). Protocol: **v6**, ALPN `streamdeck/6`.
+Current version: **0.4.31** (release/tag `v0.4.31`). Protocol: **v7**, ALPN `streamdeck/7`.
 
 Primary platforms:
 
@@ -93,7 +93,7 @@ Android / Windows / macOS client
 | Path | Purpose |
 |---|---|
 | `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml` | Rust workspace, pinned Rust 1.98.1 (MSRV 1.95), root lints. Default members exclude Tauri shell. |
-| `crates/streamdeck-protocol` | Shared wire/profile/discovery types, validation, protocol v6. No I/O. |
+| `crates/streamdeck-protocol` | Shared wire/profile/discovery types, validation, protocol v7. No I/O. |
 | `crates/streamdeck-discovery` | mDNS advertise/browse/verify. |
 | `crates/streamdeck-transport` | TLS identity, pinned QUIC endpoints, framing. |
 | `crates/streamdeck-input` | Typed macro/key DSL and serialized enigo worker. |
@@ -275,7 +275,7 @@ It is manually dispatched with an existing release tag:
 
 ```text
 POST /repos/AnassAzeroual/StreamDeckv2/actions/workflows/release-macos.yml/dispatches
-{"ref":"main","inputs":{"tag":"v0.4.30"}}
+{"ref":"main","inputs":{"tag":"v0.4.31"}}
 ```
 
 It runs on `macos-15-intel` (the arm64 `macos-latest`/`macos-15` pools were
@@ -300,7 +300,7 @@ Both jobs upload their DMG + `.sha256` (plus workflow artifacts) and attach
 them to the release. `actions/upload-artifact` names are
 `streamdeck-macos-client-<tag>` / `streamdeck-macos-server-<tag>`.
 
-### Version/release procedure (used through v0.4.30)
+### Version/release procedure (used through v0.4.31)
 
 1. Bump `0.4.x` consistently in:
    `Cargo.toml` (`[workspace.package] version`), `Cargo.lock` (via cargo),
@@ -358,7 +358,18 @@ generated from `docs/release-v0.4.30.md`.
 
 ## Recent fixes and invariants (do not regress)
 
-- **Post-v0.4.30 — stable macOS code-signing identity.** The macOS CI and local
+- **v0.4.31 — repeating actions (protocol v7).** `CustomAction.repeat_after_ms`
+  (minimum 100 ms) makes a momentary/drop action repeat after each fully
+  successful run, waiting with the normal `ActionCountdown` (Number style).
+  Pressing the active repeat action again returns the new
+  `ExecuteDisposition::Stopped`, cancels its active script/countdown and starts
+  nothing else. Timeout/failure stops repeating. Toggle feedback, other
+  concurrency policies and folder actions are rejected. A repeat run is one
+  admitted run (so `running` remains true through the countdown) and does not
+  resume after a server restart. Client-core clears the stop request's pending
+  entry without a flash. Protocol v7 is intentionally incompatible with v0.4.30
+  and older peers.
+- **v0.4.31 — stable macOS code-signing identity.** The macOS CI and local
   install helper sign both bundles with the persistent self-signed
   `StreamDeck Local Code Signing` certificate (SHA-1
   `EA2D6EEE622A4668AF3691E773237E1EE7A613E5`, imported by SHA-1 fingerprint).
@@ -374,7 +385,7 @@ generated from `docs/release-v0.4.30.md`.
   Developer ID signed. A push-only CI job (`macos-signing`) imports the same
   identity and signs/verifies a probe binary on every main push; fork PRs skip
   because they cannot read repository secrets.
-- **Post-v0.4.30 — server-reported script language availability.**
+- **v0.4.31 — server-reported script language availability.**
   `ServerInfo.available_script_languages: Option<Vec<ScriptLanguage>>` lists the
   interpreters that resolve on the server (honoring `runner.interpreters`
   overrides). It is additive and optional: missing means an older server
@@ -501,22 +512,25 @@ generated from `docs/release-v0.4.30.md`.
 | [docs/macos.md](docs/macos.md) | Mac support matrix, install, permissions, key mapping note. |
 | [docs/android-setup.md](docs/android-setup.md) | Android toolchain, build and verification. |
 | [docs/device-validation.md](docs/device-validation.md) | Validation evidence/logs for phone+Windows, latest device checks. |
-| [docs/release-v0.4.30.md](docs/release-v0.4.30.md) | Latest release notes: macOS parity, permissions, native updater, CI. |
+| [docs/release-v0.4.31.md](docs/release-v0.4.31.md) | Latest release notes: repeating actions, script availability, protocol v7, stable signing. |
+| [docs/release-v0.4.30.md](docs/release-v0.4.30.md) | Prior macOS parity, native updater and CI release notes. |
 | [docs/release-v0.4.29.md](docs/release-v0.4.29.md) | Prior macOS universal client/server release notes. |
 | [docs/release-v0.4.28.md](docs/release-v0.4.28.md) | QR crash root cause/fix (ML Kit/R8). |
 | [docs/release-v0.4.27.md](docs/release-v0.4.27.md) | Mobile layout fixes + QR correction. |
 | [docs/release-v0.4.26.md](docs/release-v0.4.26.md) | Fresh-profile server installer fix. |
 | [docs/roadmap.md](docs/roadmap.md) | Remaining work/acceptance criteria. |
 
-## Current known limitations (as of v0.4.30)
+## Current known limitations (as of v0.4.31)
 
 - Not notarized/Developer ID signed on macOS; no Apple credentials configured.
   The self-signed persistent identity is only a TCC stability measure, not
   Gatekeeper trust. Its permission persistence still needs a physical update
   check after the next certified release.
 - No prebuilt Linux artifact; Linux source support is not device-validated.
-- Android v0.4.30 uses a new debug signing key; it cannot install in place over
-  v0.4.27–v0.4.29. Uninstall the old app once before installing v0.4.30.
+- Android v0.4.30 and newer use the same new debug signing key; an install from
+  v0.4.27–v0.4.29 needs one uninstall/reinstall.
+- Repeating actions are process-lifetime only; a server restart does not resume
+  them. v0.4.31 is protocol v7 and requires matching clients.
 - Two-PC / DHCP change / Wi-Fi roam soak and long Android Doze behavior are not
   fully device-validated; the long-idle reconnect retry fix is unit-tested.
 - Barcode/QR pairing uses the rotating six-digit PIN flow; QR/PAKE hardening,

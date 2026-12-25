@@ -1268,6 +1268,7 @@ fn inline_script_action(id: &str, name: &str, code: &str) -> CustomAction {
         feedback: FeedbackMode::Momentary,
         initial_active: false,
         concurrency: ConcurrencyPolicy::Drop,
+        repeat_after_ms: None,
         steps: vec![CustomActionStep::Script {
             language: ScriptLanguage::Python,
             code: code.to_owned(),
@@ -1372,6 +1373,7 @@ async fn custom_actions_inline_script_import_switch_and_restart() {
         feedback: FeedbackMode::Momentary,
         initial_active: false,
         concurrency: ConcurrencyPolicy::Drop,
+        repeat_after_ms: None,
         steps: vec![CustomActionStep::SwitchProfile {
             profile_id: studio.id,
             delay_ms: 0,
@@ -1671,6 +1673,7 @@ async fn folder_action_requires_existing_target_and_is_a_noop() {
         feedback: FeedbackMode::Momentary,
         initial_active: false,
         concurrency: ConcurrencyPolicy::Drop,
+        repeat_after_ms: None,
         steps: vec![CustomActionStep::Folder {
             profile_id: folder_id,
         }],
@@ -1712,6 +1715,7 @@ async fn folder_action_requires_existing_target_and_is_a_noop() {
         feedback: FeedbackMode::Momentary,
         initial_active: false,
         concurrency: ConcurrencyPolicy::Drop,
+        repeat_after_ms: None,
         steps: vec![CustomActionStep::Folder {
             profile_id: ProfileId::new(),
         }],
@@ -1785,6 +1789,7 @@ async fn custom_action_launch_step_executes_without_shell() {
         feedback: FeedbackMode::Momentary,
         initial_active: false,
         concurrency: ConcurrencyPolicy::Drop,
+        repeat_after_ms: None,
         steps: vec![CustomActionStep::Launch {
             target: launch_target,
             args: launch_args,
@@ -1864,6 +1869,7 @@ async fn custom_action_wait_before_delay_runs_before_its_step() {
         feedback: FeedbackMode::Momentary,
         initial_active: false,
         concurrency: ConcurrencyPolicy::Drop,
+        repeat_after_ms: None,
         steps: vec![
             CustomActionStep::Script {
                 language: ScriptLanguage::Python,
@@ -1957,6 +1963,7 @@ async fn action_delay_emits_countdown_events_in_order() {
         feedback: FeedbackMode::Momentary,
         initial_active: false,
         concurrency: ConcurrencyPolicy::Drop,
+        repeat_after_ms: None,
         steps: vec![CustomActionStep::Wait {
             ms: 600,
             style: WaitStyle::Ring,

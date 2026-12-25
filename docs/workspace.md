@@ -330,7 +330,7 @@ cargo build -p streamdeck-server --release      # target/release/streamdeck-serv
 cd apps/client
 npm install
 npm run build          # Angular 22 production build -> dist/streamdeck-angular/browser
-npm run test:ci        # 75 Vitest tests
+npm run test:ci        # 152 Vitest tests
 npm run tauri build -- --bundles nsis           # target/release/streamdeck-client.exe + installer
 npm run tauri dev      # desktop shell (starts Angular dev server on :4200)
 
@@ -457,7 +457,7 @@ npm run tauri android build -- --apk --target aarch64
   `CustomAction`/`CustomActionStep`/`ScriptLanguage` + validation, `RpcError`,
   frame codec, `DiscoveryTxt`, naming helpers (`mdns_instance_name`,
   `mdns_host_name`, `tls_server_name`), profile bundle validation (including
-  custom actions, folder steps). 47 unit + 1 sample test.
+  custom actions, folder steps, repeat actions). 50 unit + 1 sample test.
 - `streamdeck_input`: `MacroOp`, `KeyChord`, `KeyTarget`, `MouseButton`,
   `validate_macro`, `InputWorker` (`spawn`, `execute`, `health`, `shutdown`).
   23 tests.
@@ -477,13 +477,13 @@ npm run tauri android build -- --apk --target aarch64
   `replace_registry`, `publish_event`, shutdown) with `MacroExecutor`/
   `ScriptExecutor`/`SystemExecutor` abstractions and `CatalogChanged` emission.
   Active waits emit `ActionCountdown` events and appear in snapshot countdowns.
-  47 tests.
+  49 tests.
 - `streamdeck_client_core`: `ProfileStore` (local cache/export of profiles +
   custom actions), `ClientStore`, `DiscoveryManager`/`ServerCache`,
   `ConnectionSupervisor` (shared deck bootstrap/apply/RPCs/custom actions),
   `StateProjection` (incl. `CatalogChanged` and local countdown ticking),
   `ClientCore`, `ClientEvent`/
-  `CoreSnapshot`. 45 tests.
+  `CoreSnapshot`. 46 tests.
 - `apps/server`: `streamdeck-server` binary; config, data, pairing, profiles,
   deck compiler, session, runtime, exec, system, logging, app-list, server-identity modules; 79 unit + 10
   loopback + 1 console e2e tests (`tests/loopback.rs`, `tests/console_e2e.rs`;
@@ -502,4 +502,3 @@ npm run tauri android build -- --apk --target aarch64
 The architecture and protocol documents define the invariants these APIs
 implement. Counts are from the 2026-12-24 verification run on macOS; Linux and
 Windows CI plus device validation cover behavior that unit tests cannot.
-

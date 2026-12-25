@@ -190,7 +190,7 @@ Behavior:
 [identity]
 name = "Streaming Rig"                 # required, 1–48 chars, trimmed, no control chars
 # The connected client can rename the PC live from Switch PC → Rename PC
-# (protocol v6): the server rewrites only this `name` value, preserving the rest
+# (protocol v7): the server rewrites only this `name` value, preserving the rest
 # of the file and its comments, re-registers mDNS, and broadcasts the change.
 # Pairings, server ID and the TLS certificate are unchanged.
 
@@ -334,6 +334,7 @@ color = "#ef4444"                    # optional; #rrggbb override
 feedback = "toggle"                  # "momentary" (default) | "toggle"
 initial_active = false               # optional; only allowed for feedback="toggle"
 concurrency = "drop"                 # "drop" (default) | "queue" | "cancel_previous" | "parallel"
+repeat_after_ms = 60000              # optional; repeat after 60 s until stopped
 enabled = true                       # optional; default true
 
 [[actions.steps]]
@@ -366,6 +367,7 @@ delay_ms = 0
 | `feedback` | `momentary`: flash only, `active` stays false. `toggle`: flip `active` after a fully successful run; persistent illumination. Default `momentary`. |
 | `initial_active` | Initial toggle state; default `false`. Rejected when `feedback = "momentary"`. In-memory; resets on restart. |
 | `concurrency` | Per-action admission policy; see below. `parallel` is rejected with `feedback = "toggle"`. |
+| `repeat_after_ms` | Optional integer ≥100. After the steps finish, wait this long with a countdown, then run again. Requires momentary feedback and `drop` concurrency. Pressing the action again while active stops it. |
 | `enabled` | Default `true`; disabled actions appear in the catalog (for bind pickers) but execute returns `action_disabled`. |
 | `steps` | Non-empty; max 32 steps; validated recursively (all or nothing). |
 
@@ -640,8 +642,9 @@ filesystem permissions for boundaries.
 
 ## 6. Profiles, custom actions, and inline scripts
 
-The **shared deck** is per server instance (current protocol v6; profiles v2 +
-custom actions v3 + countdowns v4 + folder actions v5 + live PC rename v6): the server owns
+The **shared deck** is per server instance (current protocol v7; profiles v2 +
+custom actions v3 + countdowns v4 + folder actions v5 + live PC rename v6 +
+repeat actions v7): the server owns
 `<data>/shared_profiles.json` (revision + active profile + profiles +
 custom actions) and syncs every accepted change to all clients in real time.
 Windows and Android connected to the same server therefore show the same keys,
@@ -658,7 +661,11 @@ custom actions, and active profile.
   on Mute waits 5 s, then mutes); config `[[actions.steps]]` keep after-step
   `delay_ms`. Folder actions open a folder page (a shared profile) with an
   always-present Back button; folder pages are created empty and edited from
-  inside the folder. See [protocol §7.4](./protocol.md#74-custom-actions-and-inline-scripts-v3)
+  inside the folder. Enable **Repeat until stopped** and set **Repeat after
+  (ms)** to repeat an action. The countdown is shown on the key between runs;
+  pressing the key again stops the active script or countdown. Repeat actions
+  require momentary feedback and `drop` concurrency.
+  See [protocol §7.4](./protocol.md#74-custom-actions-and-inline-scripts-v3)
   and [ADR-0007](./adr/0007-in-app-actions-and-inline-scripts.md).
 - **Editing while connected:** profile and custom-action changes are sent to the
   server (`profile_*`, `custom_action_save`/`delete`, `profiles_import`); the
