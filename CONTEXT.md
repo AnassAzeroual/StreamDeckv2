@@ -370,10 +370,18 @@ designated requirements use certificate root
 
 ### Release assets at v0.4.32
 
-The standard ten-asset layout. This is the compatibility-recovery release:
-v6+v7 dual protocol, dual mDNS advertisements, and update-check UI independent
-of the connection. Fill in CI, asset checksums and the final tag after the
-release workflows complete.
+Ten assets in the standard layout. Android is versionCode 4032, signed with the
+same debug certificate `c8b3c860…` as v0.4.30+; `SHA256SUMS.txt` contains the
+Android + Windows hashes; each macOS DMG has its own `.sha256`.
+
+- CI `51797619256` (success, final commit), Windows `51797627364` (success),
+  macOS client `51797623654` (success), and the macOS server-only follow-up
+  `51800596737` (success; run after deleting the pre-fix draft server DMG
+  because the workflow preflight skips an already-existing same-name asset).
+- Both macOS DMGs: universal, version 0.4.32, `StreamDeck Local Code Signing`,
+  certificate root `ea2d6eee622a4668af3691e773237e1ee7a613e5`.
+- Final checksums, asset digests and verification details:
+  `docs/release-v0.4.32.md`.
 
 ## Recent fixes and invariants (do not regress)
 

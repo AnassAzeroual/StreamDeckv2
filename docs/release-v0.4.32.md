@@ -59,6 +59,31 @@ release page** link, so a failed GitHub check does not hide the update action.
   dual-advertisement mDNS loopback test).
 - Angular: 28 test files, 157 tests, plus production build.
 - CI includes the macOS signing-identity smoke check.
+- Final-commit workflows: [CI 51797619256](https://github.com/AnassAzeroual/StreamDeckv2/actions/runs/51797619256)
+  passed, [Windows 51797627364](https://github.com/AnassAzeroual/StreamDeckv2/actions/runs/51797627364)
+  passed, [macOS client 51797623654](https://github.com/AnassAzeroual/StreamDeckv2/actions/runs/51797623654)
+  passed, and the server-only [macOS follow-up 51800596737](https://github.com/AnassAzeroual/StreamDeckv2/actions/runs/51800596737)
+  passed after the stale pre-fix draft server asset was removed.
+- Android: `versionName=0.4.32`, `versionCode=4032`, arm64-v8a, APK Signature
+  Scheme v2/v3 verified; signer is the same certificate
+  (`c8b3c860…`) used since v0.4.30.
+- Both DMGs were mounted and checked: `arm64` + `x86_64`, bundle IDs,
+  version 0.4.32, `StreamDeck Local Code Signing`, and the certificate-root
+  designated requirement. `hdiutil verify` reports both valid.
 
-Build and checksum verification for the release assets is recorded once the
-release workflows complete.
+`SHA256SUMS.txt` (Windows + Android):
+
+```text
+20d1aae763520e86cdc971c5c57475c596d120cfad90884d9dbb0065add99816  StreamDeck-0.4.32-android.apk
+259bb3b8cebf3675ca233975bdeca119b61428e74e93bf6c5ec0ccb08b56c603  StreamDeck-0.4.32-windows-x64-client.exe
+d2c43edd47e8469a3515084ed6353d440182cd2b15b93fd08e8118c798a7a8d6  StreamDeck-Client-Setup-0.4.32-windows-x64.exe
+72106260f25ac265fe64496ac703ec3652b448c804fa3f0f60169787386d56e6  StreamDeck-Server-0.4.32-windows-x64.exe
+13de724525bd16c9db5985ec29529b39910d9a6c2a77bc0f9746bf504ed701eb  StreamDeck-Server-App-0.4.32-windows-x64.exe
+```
+
+macOS DMG sidecars:
+
+```text
+1a6bf737d775e1c92e54445be8881c05af34636679503edb2186b57bc5e33bbf  StreamDeck-0.4.32-macos-universal.dmg
+846bc5a5b3ca4f8b7f1d06d71611b0de2e3009a9fd5ea2cc289218c6ac6ada38  StreamDeck-Server-App-0.4.32-macos-universal.dmg
+```
