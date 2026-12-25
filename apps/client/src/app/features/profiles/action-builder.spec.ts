@@ -1,4 +1,4 @@
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type {
   ApplicationDto,
@@ -65,6 +65,30 @@ describe('ActionBuilder', () => {
     return { fixture, latest: () => latest };
   }
 
+  function openOptions(
+    fixture: ComponentFixture<ActionBuilder>,
+    root: HTMLElement,
+    testId: string,
+  ): HTMLButtonElement[] {
+    root.querySelector<HTMLButtonElement>(`[data-testid="${testId}"]`)!.click();
+    fixture.detectChanges();
+    return Array.from(
+      root.querySelectorAll<HTMLButtonElement>(`[data-testid="${testId}-menu"] .select-option`),
+    );
+  }
+
+  function pick(
+    fixture: ComponentFixture<ActionBuilder>,
+    root: HTMLElement,
+    testId: string,
+    value: string,
+  ): void {
+    root.querySelector<HTMLButtonElement>(`[data-testid="${testId}"]`)!.click();
+    fixture.detectChanges();
+    root.querySelector<HTMLButtonElement>(`[data-testid="${testId}-option-${value}"]`)!.click();
+    fixture.detectChanges();
+  }
+
   it('renames the action and adds a selected step type', async () => {
     const { fixture, latest } = await create(action());
     const root = fixture.nativeElement as HTMLElement;
@@ -75,10 +99,7 @@ describe('ActionBuilder', () => {
     fixture.detectChanges();
     expect(latest().name).toBe('My hotkey');
 
-    const addType = root.querySelector<HTMLSelectElement>('[data-testid="add-step-type"]')!;
-    addType.value = 'wait';
-    addType.dispatchEvent(new Event('change', { bubbles: true }));
-    fixture.detectChanges();
+    pick(fixture, root, 'add-step-type', 'wait');
     root.querySelector<HTMLButtonElement>('[data-testid="add-step"]')!.click();
     fixture.detectChanges();
     expect(latest().steps.map((step) => step.type)).toEqual(['hotkey', 'wait']);
@@ -96,10 +117,7 @@ describe('ActionBuilder', () => {
     );
     const root = fixture.nativeElement as HTMLElement;
 
-    const type = root.querySelector<HTMLSelectElement>('[data-testid="step-0-type"]')!;
-    type.value = 'text';
-    type.dispatchEvent(new Event('change', { bubbles: true }));
-    fixture.detectChanges();
+    pick(fixture, root, 'step-0-type', 'text');
     expect(latest().steps[0]?.type).toBe('text');
 
     root.querySelector<HTMLButtonElement>('[data-testid="step-1-remove"]')!.click();
@@ -111,10 +129,9 @@ describe('ActionBuilder', () => {
     const { fixture, latest } = await create(action({ steps: [{ type: 'wait', ms: 500 }] }));
     const root = fixture.nativeElement as HTMLElement;
 
-    const style = root.querySelector<HTMLSelectElement>('[data-testid="step-0-style"]')!;
-    expect(style.options.length).toBe(5);
-    style.value = 'ring';
-    style.dispatchEvent(new Event('change', { bubbles: true }));
+    const styles = openOptions(fixture, root, 'step-0-style');
+    expect(styles).toHaveLength(5);
+    root.querySelector<HTMLButtonElement>('[data-testid="step-0-style-option-ring"]')!.click();
     fixture.detectChanges();
     expect(latest().steps[0]).toEqual({ type: 'wait', ms: 500, style: 'ring' });
 
@@ -134,19 +151,16 @@ describe('ActionBuilder', () => {
       action({ concurrency: 'parallel', feedback: 'momentary', initialActive: true }),
     );
     const root = fixture.nativeElement as HTMLElement;
-    const feedback = root.querySelector<HTMLSelectElement>('[data-testid="action-feedback"]')!;
-    feedback.value = 'toggle';
-    feedback.dispatchEvent(new Event('change', { bubbles: true }));
-    fixture.detectChanges();
+    pick(fixture, root, 'action-feedback', 'toggle');
 
     expect(latest().feedback).toBe('toggle');
     expect(latest().concurrency).toBe('drop');
     // Toggle keeps an existing initial-active choice; momentary would reset it.
     expect(latest().initialActive).toBe(true);
     expect(root.querySelector('[data-testid="action-initial-active"]')).not.toBeNull();
-    expect(root.querySelector('[data-testid="action-concurrency"]')?.textContent).not.toContain(
-      'Run in parallel',
-    );
+    const concurrencyOptions = openOptions(fixture, root, 'action-concurrency');
+    expect(concurrencyOptions.length).toBe(3);
+    expect(root.querySelector('[data-testid="action-concurrency-option-parallel"]')).toBeNull();
   });
 
   it('deletes and records hotkeys through the recorder overlay', async () => {
@@ -178,10 +192,7 @@ describe('ActionBuilder', () => {
     const { fixture, latest } = await create(action(), false, 'macos');
     const root = fixture.nativeElement as HTMLElement;
 
-    const addType = root.querySelector<HTMLSelectElement>('[data-testid="add-step-type"]')!;
-    addType.value = 'launch';
-    addType.dispatchEvent(new Event('change', { bubbles: true }));
-    fixture.detectChanges();
+    pick(fixture, root, 'add-step-type', 'launch');
     root.querySelector<HTMLButtonElement>('[data-testid="add-step"]')!.click();
     fixture.detectChanges();
 
@@ -205,39 +216,40 @@ describe('ActionBuilder', () => {
     });
     const { fixture } = await create(script, false, 'macos', ['sh', 'bash']);
     const root = fixture.nativeElement as HTMLElement;
-    const select = root.querySelector<HTMLSelectElement>('[data-testid="step-0-language"]')!;
-    const options = Array.from(select.options);
-    const python = options.find((option) => option.value === 'python')!;
-    const sh = options.find((option) => option.value === 'sh')!;
+    const options = openOptions(fixture, root, 'step-0-language');
+    const python = options.find(
+      (option) => option.getAttribute('data-testid') === 'step-0-language-option-python',
+    )!;
+    const sh = options.find(
+      (option) => option.getAttribute('data-testid') === 'step-0-language-option-sh',
+    )!;
 
     expect(python.disabled).toBe(true);
     expect(python.textContent).toContain('Python (not installed)');
+    expect(python.textContent).toContain('Not installed on this PC.');
     expect(sh.disabled).toBe(false);
-    expect(sh.textContent?.trim()).toBe('sh');
+    expect(sh.textContent).toContain('sh');
 
-    select.value = 'python';
-    select.dispatchEvent(new Event('change', { bubbles: true }));
+    python.click();
     fixture.detectChanges();
     expect(script.steps[0]).toMatchObject({ type: 'script', language: 'python' });
 
+    root.querySelector<HTMLButtonElement>('[data-testid="step-0-language"]')!.click();
+    fixture.detectChanges();
     fixture.componentRef.setInput('availableLanguages', ['python', 'sh']);
     fixture.detectChanges();
-    const updated = Array.from(
-      (fixture.nativeElement as HTMLElement).querySelector<HTMLSelectElement>(
-        '[data-testid="step-0-language"]',
-      )!.options,
-    ).find((option) => option.value === 'python')!;
+    const updated = openOptions(fixture, root, 'step-0-language').find(
+      (option) => option.getAttribute('data-testid') === 'step-0-language-option-python',
+    )!;
     expect(updated.disabled).toBe(false);
-    expect(updated.textContent?.trim()).toBe('Python');
+    expect(updated.textContent).toContain('Python');
+    expect(updated.textContent).not.toContain('not installed');
   });
 
   it('uses an installed language for a new script step', async () => {
     const { fixture, latest } = await create(action(), false, 'windows', ['powershell']);
     const root = fixture.nativeElement as HTMLElement;
-    const addType = root.querySelector<HTMLSelectElement>('[data-testid="add-step-type"]')!;
-    addType.value = 'script';
-    addType.dispatchEvent(new Event('change', { bubbles: true }));
-    fixture.detectChanges();
+    pick(fixture, root, 'add-step-type', 'script');
     root.querySelector<HTMLButtonElement>('[data-testid="add-step"]')!.click();
     fixture.detectChanges();
 
@@ -321,7 +333,9 @@ describe('ActionBuilder', () => {
     expect(root.textContent).not.toContain('Timeout (ms)');
     expect(root.textContent).not.toContain('Wait before (ms)');
 
-    const repeats = root.querySelectorAll<HTMLInputElement>('[data-testid="action-repeat-enabled"]');
+    const repeats = root.querySelectorAll<HTMLInputElement>(
+      '[data-testid="action-repeat-enabled"]',
+    );
     expect(repeats).toHaveLength(1);
     const row = repeats[0]!.closest('.inline-fields');
     expect(row?.querySelector('[data-testid="step-0-timeout"]')).not.toBeNull();
@@ -333,13 +347,19 @@ describe('ActionBuilder', () => {
     const { fixture, latest } = await create(action(), false, 'windows', []);
     const before = latest().steps.length;
     const root = fixture.nativeElement as HTMLElement;
-    const addType = root.querySelector<HTMLSelectElement>('[data-testid="add-step-type"]')!;
-    const scriptOption = Array.from(addType.options).find((option) => option.value === 'script')!;
+    const options = openOptions(fixture, root, 'add-step-type');
+    const scriptOption = options.find(
+      (option) => option.getAttribute('data-testid') === 'add-step-type-option-script',
+    )!;
     expect(scriptOption.disabled).toBe(true);
 
-    addType.value = 'script';
-    addType.dispatchEvent(new Event('change', { bubbles: true }));
+    scriptOption.click();
     fixture.detectChanges();
+    root.querySelector<HTMLButtonElement>('[data-testid="add-step-type"]')!.click();
+    fixture.detectChanges();
+    (fixture.componentInstance as unknown as { setAddType(value: string): void }).setAddType(
+      'script',
+    );
     root.querySelector<HTMLButtonElement>('[data-testid="add-step"]')!.click();
     fixture.detectChanges();
     expect(latest().steps).toHaveLength(before);

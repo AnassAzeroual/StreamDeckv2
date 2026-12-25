@@ -31,6 +31,7 @@ import {
   type StepType,
 } from './action-model';
 import { Icon } from '../../core/ui/icon';
+import { StyledSelect, type SelectOption } from '../../core/ui/styled-select';
 
 type ScriptStep = Extract<CustomActionStep, { type: 'script' }>;
 type HotkeyStep = Extract<CustomActionStep, { type: 'hotkey' }>;
@@ -41,10 +42,63 @@ type WaitStep = Extract<CustomActionStep, { type: 'wait' }>;
 type SwitchStep = Extract<CustomActionStep, { type: 'switch_profile' }>;
 type FolderStep = Extract<CustomActionStep, { type: 'folder' }>;
 
+const STEP_TYPE_META: Readonly<Record<StepType, { icon: string; description: string }>> = {
+  script: {
+    icon: 'terminal',
+    description: 'Run inline Python, PowerShell, sh or bash.',
+  },
+  hotkey: {
+    icon: 'keyboard',
+    description: 'Send a keyboard shortcut.',
+  },
+  text: {
+    icon: 'file-text',
+    description: 'Type text into the focused field.',
+  },
+  open_url: {
+    icon: 'globe',
+    description: 'Open a website in the default browser.',
+  },
+  launch: {
+    icon: 'app-window',
+    description: 'Open an application or file.',
+  },
+  wait: {
+    icon: 'refresh-cw',
+    description: 'Pause with a countdown animation.',
+  },
+  switch_profile: {
+    icon: 'layout-grid',
+    description: 'Switch to another page on the deck.',
+  },
+  folder: {
+    icon: 'folder',
+    description: 'Open a folder page.',
+  },
+};
+
+const LANGUAGE_DESCRIPTIONS: Readonly<Record<ScriptLanguageDto, string>> = {
+  python: 'Inline Python script',
+  powershell: 'Windows PowerShell',
+  pwsh: 'PowerShell 7',
+  sh: 'POSIX shell',
+  bash: 'Bash shell',
+};
+
+const MEDIA_KEY_ICONS: Readonly<Record<string, string>> = {
+  mediaplaypause: 'play',
+  medianext: 'skip-forward',
+  mediaprev: 'skip-back',
+  mediastop: 'stop',
+  volumeup: 'volume-up',
+  volumedown: 'volume-down',
+  mute: 'volume-mute',
+};
+
 @Component({
   selector: 'app-action-builder',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Icon, ApplicationPicker, HotkeyRecorder, NgTemplateOutlet],
+  imports: [Icon, ApplicationPicker, HotkeyRecorder, NgTemplateOutlet, StyledSelect],
   templateUrl: './action-builder.html',
   styleUrl: './action-builder.css',
 })
@@ -67,6 +121,125 @@ export class ActionBuilder {
   protected readonly addType = signal<StepType>('hotkey');
   protected readonly recorderStep = signal<number | null>(null);
   protected readonly pickerStep = signal<number | null>(null);
+
+  protected readonly feedbackOptions: readonly SelectOption[] = [
+    {
+      value: 'momentary',
+      label: 'Momentary (flash only)',
+      icon: 'zap',
+      description: 'A short confirmation after each run.',
+    },
+    {
+      value: 'toggle',
+      label: 'Toggle (stays lit)',
+      icon: 'lightbulb',
+      description: 'Stays highlighted until pressed again.',
+    },
+  ];
+
+  protected readonly concurrencyOptions = computed<readonly SelectOption[]>(() => {
+    const options: SelectOption[] = [
+      {
+        value: 'drop',
+        label: 'Ignore (keep running)',
+        icon: 'shield-check',
+        description: 'New presses are ignored while this action is running.',
+      },
+      {
+        value: 'queue',
+        label: 'Queue one',
+        icon: 'clipboard',
+        description: 'Runs once after the current run finishes.',
+      },
+      {
+        value: 'cancel_previous',
+        label: 'Restart (cancel previous)',
+        icon: 'refresh-cw',
+        description: 'Cancels the current run and starts fresh.',
+      },
+    ];
+    if (this.action().feedback !== 'toggle') {
+      options.push({
+        value: 'parallel',
+        label: 'Run in parallel',
+        icon: 'layout-grid',
+        description: 'Starts another run alongside the current one.',
+      });
+    }
+    return options;
+  });
+
+  protected readonly stepTypeOptions = computed<readonly SelectOption[]>(() =>
+    this.stepTypes.map((type) => {
+      const meta = STEP_TYPE_META[type.value];
+      const available = this.isStepTypeAvailable(type.value);
+      return {
+        value: type.value,
+        label: type.label,
+        icon: meta.icon,
+        description: available
+          ? meta.description
+          : 'No script interpreter is installed on this PC.',
+        disabled: !available,
+        title: available ? null : 'No script interpreter is installed on the connected PC.',
+      };
+    }),
+  );
+
+  protected readonly languageOptions = computed<readonly SelectOption[]>(() =>
+    this.languages.map((language) => {
+      const available = this.isLanguageAvailable(language.value);
+      return {
+        value: language.value,
+        label: this.languageLabel(language),
+        icon: 'terminal',
+        description: available
+          ? LANGUAGE_DESCRIPTIONS[language.value]
+          : 'Not installed on this PC.',
+        disabled: !available,
+        title: available ? null : `No ${language.label} interpreter found on the connected PC.`,
+      };
+    }),
+  );
+
+  protected readonly mediaKeyOptions: readonly SelectOption[] = this.mediaKeys.map((media) => ({
+    value: media.value,
+    label: media.label,
+    icon: MEDIA_KEY_ICONS[media.value] ?? 'music',
+  }));
+
+  protected readonly waitStyleOptions: readonly SelectOption[] = [
+    {
+      value: 'number',
+      label: 'Number (default)',
+      icon: 'radio',
+      description: 'Shows the remaining seconds in the centre.',
+    },
+    {
+      value: 'ring',
+      label: 'Ring + countdown',
+      icon: 'circle',
+      description: 'A progress ring surrounds the countdown.',
+    },
+    {
+      value: 'bar',
+      label: 'Progress bar',
+      icon: 'square',
+      description: 'A thin bar drains along the bottom.',
+    },
+    {
+      value: 'pulse',
+      label: 'Pulse animation',
+      icon: 'zap',
+      description: 'Pulses the key icon while waiting.',
+    },
+    {
+      value: 'none',
+      label: 'None',
+      icon: 'eye-off',
+      description: 'Keeps the normal key display.',
+    },
+  ];
 
   protected readonly isMacos = computed(() => this.platform() === 'macos');
   protected readonly isRepeating = computed(() => this.action().repeatAfterMs != null);
@@ -171,6 +344,25 @@ export class ActionBuilder {
     return this.profiles().find((profile) => profile.id === profileId)?.name;
   }
 
+  protected switchProfileOptions(currentProfileId: string): readonly SelectOption[] {
+    const options: SelectOption[] = this.profiles().map((profile) => ({
+      value: profile.id,
+      label: profile.name,
+      icon: 'layout-grid',
+      description: profile.active ? 'Active page' : null,
+    }));
+    if (!this.profileKnown(currentProfileId)) {
+      options.unshift({
+        value: currentProfileId,
+        label: `Missing profile (${currentProfileId})`,
+        icon: 'triangle-alert',
+        description: 'This page is no longer available.',
+        disabled: true,
+      });
+    }
+    return options;
+  }
+
   private emit(next: CustomAction): void {
     // Every delay (Wait-before or Wait step) is reflected in the action/key
     // name automatically, e.g. "Shutdown" + 1,200,000 ms → "Shutdown 20 min".
@@ -181,9 +373,9 @@ export class ActionBuilder {
     this.emit({ ...this.action(), name: valueOf(event) });
   }
 
-  protected setFeedback(event: Event): void {
+  protected setFeedback(value: string): void {
     if (this.isRepeating()) return;
-    const feedback = valueOf(event) as FeedbackModeDto;
+    const feedback = value as FeedbackModeDto;
     const action = this.action();
     this.emit({
       ...action,
@@ -194,9 +386,9 @@ export class ActionBuilder {
     });
   }
 
-  protected setConcurrency(event: Event): void {
+  protected setConcurrency(value: string): void {
     if (this.isRepeating()) return;
-    this.emit({ ...this.action(), concurrency: valueOf(event) as ConcurrencyDto });
+    this.emit({ ...this.action(), concurrency: value as ConcurrencyDto });
   }
 
   protected setInitialActive(event: Event): void {
@@ -238,8 +430,8 @@ export class ActionBuilder {
     }
   }
 
-  protected changeStepType(index: number, event: Event): void {
-    const type = valueOf(event) as StepType;
+  protected changeStepType(index: number, value: string): void {
+    const type = value as StepType;
     if (!this.isStepTypeAvailable(type)) return;
     this.updateStep(
       index,
@@ -263,8 +455,8 @@ export class ActionBuilder {
     });
   }
 
-  protected setAddType(event: Event): void {
-    this.addType.set(valueOf(event) as StepType);
+  protected setAddType(value: string): void {
+    this.addType.set(value as StepType);
   }
 
   private updateStep(index: number, next: CustomActionStep): void {
@@ -278,8 +470,8 @@ export class ActionBuilder {
     this.updateStep(index, { ...step, delayMs: parseNumber(valueOf(event)) } as CustomActionStep);
   }
 
-  protected setScriptLanguage(index: number, step: ScriptStep, event: Event): void {
-    const language = valueOf(event) as ScriptLanguageDto;
+  protected setScriptLanguage(index: number, step: ScriptStep, value: string): void {
+    const language = value as ScriptLanguageDto;
     if (!this.isLanguageAvailable(language)) return;
     this.updateStep(index, { ...step, language });
   }
@@ -326,25 +518,21 @@ export class ActionBuilder {
     this.updateStep(index, { ...step, ms });
   }
 
-  protected setWaitStyle(index: number, step: WaitStep, event: Event): void {
-    const style = valueOf(event) as WaitStyleDto;
+  protected setWaitStyle(index: number, step: WaitStep, value: string): void {
+    const style = value as WaitStyleDto;
     this.updateStep(index, {
       ...step,
       style: style === 'number' ? undefined : style,
     });
   }
 
-  protected setSwitchProfile(index: number, step: SwitchStep, event: Event): void {
-    this.updateStep(index, { ...step, profileId: valueOf(event) });
+  protected setSwitchProfile(index: number, step: SwitchStep, value: string): void {
+    this.updateStep(index, { ...step, profileId: value });
   }
 
-  protected insertMediaKey(index: number, step: HotkeyStep, event: Event): void {
-    const key = valueOf(event);
+  protected insertMediaKey(index: number, step: HotkeyStep, key: string): void {
     if (key) {
       this.updateStep(index, { ...step, key });
-      // Reset the one-shot select so the same media key can be picked again.
-      const select = event.target as HTMLSelectElement | null;
-      if (select) select.value = '';
     }
   }
 

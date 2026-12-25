@@ -199,9 +199,9 @@ describe('ProfileEditorPage', () => {
     const fixture = await create();
     const root = fixture.nativeElement as HTMLElement;
 
-    const addType = root.querySelector<HTMLSelectElement>('[data-testid="add-step-type"]')!;
-    addType.value = 'launch';
-    addType.dispatchEvent(new Event('change', { bubbles: true }));
+    root.querySelector<HTMLButtonElement>('[data-testid="add-step-type"]')!.click();
+    fixture.detectChanges();
+    root.querySelector<HTMLButtonElement>('[data-testid="add-step-type-option-launch"]')!.click();
     fixture.detectChanges();
     root.querySelector<HTMLButtonElement>('[data-testid="add-step"]')!.click();
     fixture.detectChanges();
