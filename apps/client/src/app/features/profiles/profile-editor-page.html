@@ -520,18 +520,6 @@
 
           @if (focusKey(); as key) {
             <label class="field">
-              <span>Label</span>
-              <input
-                type="text"
-                [value]="key.label ?? ''"
-                maxlength="32"
-                [placeholder]="focusAction()?.name ?? ''"
-                data-testid="key-label"
-                (input)="setLabel(effectiveFocusSlot(), $event)"
-              />
-            </label>
-
-            <label class="field">
               <span>Icon</span>
               <select data-testid="key-icon" (change)="setKeyIcon(effectiveFocusSlot(), $event)">
                 <option value="" [selected]="key.icon === null">
@@ -818,18 +806,6 @@
           }
 
           @if (selectedKey(); as key) {
-            <label class="field">
-              <span>Label</span>
-              <input
-                type="text"
-                [value]="key.label ?? ''"
-                maxlength="32"
-                [placeholder]="selectedAction()?.name ?? ''"
-                data-testid="key-label"
-                (input)="setLabel(selectedSlot(), $event)"
-              />
-            </label>
-
             <label class="field">
               <span>Icon</span>
               <select data-testid="key-icon" (change)="setKeyIcon(selectedSlot(), $event)">

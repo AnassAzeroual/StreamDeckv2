@@ -188,6 +188,7 @@ describe('ProfileEditorPage', () => {
     expect(root.querySelectorAll('.editor-grid .editor-cell').length).toBe(4);
     expect(root.querySelector('.editor-cell-label')?.textContent).toContain('My Script');
     expect(root.querySelector('[data-testid="action-builder"]')).not.toBeNull();
+    expect(root.querySelector('[data-testid="key-label"]')).toBeNull();
     expect(root.querySelector<HTMLInputElement>('[data-testid="profile-name"]')?.value).toBe(
       'Main',
     );
@@ -577,7 +578,7 @@ describe('ProfileEditorPage', () => {
     expect(root.querySelector('[data-testid="use-app-0"]')).not.toBeNull();
   });
 
-  it('edits a key in the focus key editor and saves it', async () => {
+  it('edits a key in the focus key editor and saves it without a duplicate label field', async () => {
     const fixture = await create({ slot: '0', mode: 'edit', depth: '0' });
     const router = TestBed.inject(Router);
     vi.spyOn(router, 'navigate').mockResolvedValue(true);
@@ -585,11 +586,7 @@ describe('ProfileEditorPage', () => {
     expect(root.querySelector('[data-testid="key-editor"]')).not.toBeNull();
     expect(root.textContent).toContain('Edit key');
     expect(root.textContent).toContain('Slot 1');
-
-    const label = root.querySelector<HTMLInputElement>('[data-testid="key-label"]')!;
-    label.value = 'Launch script';
-    label.dispatchEvent(new Event('input', { bubbles: true }));
-    fixture.detectChanges();
+    expect(root.querySelector('[data-testid="key-label"]')).toBeNull();
 
     root.querySelector<HTMLButtonElement>('[data-testid="save-key"]')!.click();
     await fixture.whenStable();
@@ -600,7 +597,7 @@ describe('ProfileEditorPage', () => {
     expect(api.saveProfile.mock.calls[0]?.[0].keys[0]).toMatchObject({
       slot: 0,
       actionId: 'custom.1',
-      label: 'Launch script',
+      label: null,
     });
   });
 });

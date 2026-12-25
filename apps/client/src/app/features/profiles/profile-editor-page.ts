@@ -418,17 +418,6 @@ export class ProfileEditorPage {
     }
   }
 
-  protected setLabel(slot: number, event: Event): void {
-    const trimmed = valueOf(event).trim();
-    const existing = this.keyMap().get(slot) ?? emptyKey(slot);
-    const next: ProfileKey = { ...existing, label: trimmed ? trimmed : null };
-    if (next.actionId === null && next.label === null) {
-      this.putKey(slot, null);
-    } else {
-      this.putKey(slot, next);
-    }
-  }
-
   protected setKeyIcon(slot: number, event: Event): void {
     const value = valueOf(event);
     this.patchKey(slot, { icon: value || null });

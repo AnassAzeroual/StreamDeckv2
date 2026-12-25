@@ -531,7 +531,7 @@ flowchart LR
 - **In-app action builder:** the key editor supports inline scripts
   (Python/PowerShell/sh/bash), multi-action sequences, hotkeys, text, open
   website, open application/file, waits, close window, media/volume keys,
-  folders, switch profile, feedback/concurrency, and label/icon/color. Script
+  folders, switch profile, feedback/concurrency, icon, and color. Script
   source is stored in the app; no external file or `server.toml` edit needed.
 - **Step timing:** each authored step's **Start delay (ms)** runs *before* that step
   — e.g. `5000` on Mute waits 5 seconds, then mutes. Add a separate **Wait** step
@@ -579,9 +579,10 @@ flowchart LR
   installed on the PC (Windows Start-menu shortcuts resolved to their executable
   plus packaged/UWP apps; Linux `.desktop` launchers; macOS `.app` bundles) with
   a search box; picking one fills the target and its launch arguments **and
-  renames the action to the selected application's name** (the key shows that
-  name unless another key label is set; the picker also clears the current
-  profile's label override on keys bound to this action). The list is a snapshot
+  renames the action to the selected application's name**. The key shows the
+  action name; the separate Label input was removed because it duplicated it.
+  The picker still clears any legacy per-key label override on keys bound to
+  this action in the current profile. The list is a snapshot
   reported by the PC when the client connects (restart/reconnect to refresh), and
   manual path entry is still supported. Icons are not shown.
 - **Bash scripts + console:** inline **bash/sh** actions on Windows run through
@@ -695,7 +696,7 @@ acceptance criteria.
 | Windows Switch user + user accounts | **Implemented; signed-in switching + toggle only; auto-login removed** | Fixed hidden account chooser on Windows 11 25H2 (`LogonUI\UserSwitch\Enabled` and `FaceLogon\UserSwitchEnabled`; helper re-applies every ~10 s; one-time UAC, not bypassed). The generic `tsdiscon` action was removed (it only reached the sign-in screen). The **User accounts** chooser lists only accounts that currently have a signed-in Windows session: **Switch** creates a password-less `switch_session` key (`tscon`, both sessions keep running), and with two or more signed-in accounts **Use toggle** creates the one-key **Switch user** action (`toggle_session`). **Auto-login, password inputs, stored credentials and `set_user_credential` were removed on 2026-12-20** after an automated live switch test plus a `switch_session` press while KOCO was signed out hit the old auto-login fallback, signed out devtips and left Windows auto-logging into KOCO across a reboot (see [incident](docs/angular-migration-audit.md)). A missing target session now only returns `No signed-in session for <user>. Nothing was changed.` — no key can sign the current user out. Never run switch tests from automation. `worker.log` records every request with `ok`/message. See [helper README](apps/server/windows/README.md). |
 | Click-to-add action grid + right-click editing | **Implemented and validated** | Header Edit button removed; clicking an empty key opens a categorized action grid (Create tiles + Your actions); right-click/long-press opens Edit key; Change action, Remove key and Delete action work; Placeholder/Empty choices and the placeholder tile removed. See [key UX validation](docs/device-validation.md#follow-up-click-to-add-grid-and-right-click-editing-2026-12-18). |
 | Live PC rename | **Implemented and validated** | Switch PC → Rename PC on the connected server. Server validates/persists `[identity] name` (preserving config comments), re-registers mDNS, broadcasts `ServerRenamed`; Windows and Android headers/lists and stored pairing names update live; new Hello sees the new name; pairings/server ID preserved. Protocol v6. See [PC rename validation](docs/device-validation.md#follow-up-live-pc-rename-2026-12-18). |
-| App picker names the key | **Implemented and validated** | Selecting an installed app fills Launch target/args, renames the action to the app name (≤48 chars) and clears per-key label overrides on the current profile, so the key shows the selected app name. Existing Open application key was re-picked as Android Studio and now reads Android Studio. See [app-name validation](docs/device-validation.md#follow-up-selected-app-names-the-key-2026-12-18). |
+| App picker names the key | **Implemented and validated** | Selecting an installed app fills Launch target/args, renames the action to the app name (≤48 chars) and clears legacy per-key label overrides on the current profile, so the key shows the selected app name. Existing Open application key was re-picked as Android Studio and now reads Android Studio. See [app-name validation](docs/device-validation.md#follow-up-selected-app-names-the-key-2026-12-18). |
 | Action countdown on keys | **Implemented and validated** | Protocol v4 `ActionCountdown` events + snapshot countdowns; key icon replaced by seconds remaining during waits; validated 5-second countdown on Windows + Android for the Mute action. See [countdown validation](docs/device-validation.md#follow-up-on-key-countdown-2026-12-17) |
 | Two physical PCs / DHCP / Wi-Fi roam | **Not validated** | Two server instances on one PC were validated; two separate PCs, DHCP change, and Wi-Fi drop/roam remain in the roadmap matrix |
 | Pairing controls: fixed PIN, no-PIN mode, remove/re-pair, server-side unpair | **Implemented and validated on device** | Client **Remove pairing**, server `--pairing-pin` / `pairing_pin`, `--pairing disabled`, `--unpair`/`--list-paired`; fixed-PIN lockout; verified on S25 Ultra |
@@ -1127,9 +1128,11 @@ Full threat model and residual risks: [architecture §8](docs/architecture.md) a
   snapshot. For parallel runs of the same action, the most recently started
   countdown wins on clients.
 - Picking an app renames the action (and therefore the key) to the app name,
-  truncated to 48 characters. A per-key label override is cleared for keys using
-  that action in the current profile; overrides in other profiles are left
-  untouched. You can still type a different action name or key label afterwards.
+  truncated to 48 characters. The key editor has no separate **Label** input:
+  it duplicated the action name, so the action name is now the key label.
+  Legacy per-key label overrides remain compatible and are cleared for keys
+  using the picked action in the current profile; overrides in other profiles
+  are left untouched.
 - Installed-application list: it is a best-effort GUI-app snapshot reported by the
   PC on connect and cached for the server process; it only includes Start-menu
   shortcuts that resolve to an `.exe`/`.com` plus packaged apps on Windows
