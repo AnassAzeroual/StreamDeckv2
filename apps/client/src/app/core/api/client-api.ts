@@ -99,6 +99,7 @@ export function customActionSaveInput(
     feedback: action.feedback,
     initialActive: action.initialActive,
     concurrency: action.concurrency,
+    ...(action.repeatAfterMs != null ? { repeatAfterMs: action.repeatAfterMs } : {}),
     steps: action.steps.map(customActionStepSaveInput),
   };
 }

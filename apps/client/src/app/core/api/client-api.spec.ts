@@ -124,6 +124,19 @@ describe('ClientApi save mappings', () => {
     });
   });
 
+  it('preserves the repeat interval when saving a repeating custom action', () => {
+    const repeating: CustomActionDto_Serialize = {
+      ...action,
+      repeatAfterMs: 6000,
+    };
+
+    expect(customActionSaveInput(repeating)).toEqual(repeating);
+  });
+
+  it('omits repeatAfterMs when repeating is disabled', () => {
+    expect(customActionSaveInput(action)).not.toHaveProperty('repeatAfterMs');
+  });
+
   it('forwards mapped payloads to the IPC commands and unwraps results', async () => {
     const saveProfile = vi
       .spyOn(commands, 'saveProfile')

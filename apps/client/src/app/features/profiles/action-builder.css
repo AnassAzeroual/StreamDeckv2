@@ -44,6 +44,29 @@
   flex: 1 1 180px;
 }
 
+.inline-fields > .field.script-runtime-field {
+  flex: 0 1 185px;
+}
+
+.inline-fields > .field.start-delay-field {
+  flex: 0 1 132px;
+}
+
+.repeat-control {
+  flex: 0 0 auto;
+  height: 44px;
+  white-space: nowrap;
+}
+
+.repeat-after-field {
+  flex: 0 1 110px;
+}
+
+.repeat-card-hint {
+  flex-basis: 100%;
+  margin: 0;
+}
+
 .checkbox-row {
   display: flex;
   align-items: center;
@@ -257,7 +280,9 @@
 
 @media (max-width: 780px) {
   .inline-fields > .field,
-  .inline-fields > .field.narrow {
+  .inline-fields > .field.narrow,
+  .inline-fields > .field.script-runtime-field,
+  .inline-fields > .field.start-delay-field {
     flex: 1 1 100%;
   }
 }

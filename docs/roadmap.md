@@ -343,7 +343,7 @@ summary (2026-12-24):
   system steps — 80 unit + 11 QUIC loopback (+1 ignored) + 1 console e2e tests
   green; mDNS
   advertise test `#[ignore]` by default (passes with `--ignored` on the dev host).
-- **Client:** `streamdeck-client-core` (48 tests), Tauri shell with 29 typed
+- **Client:** `streamdeck-client-core` (49 tests), Tauri shell with 29 typed
   commands + 7 events and committed bindings, Angular 22 UI; `npm run build` and
   `cargo check -p streamdeck-client` green; Windows release exe built and driven
   for sync + action-builder tests.

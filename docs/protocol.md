@@ -48,7 +48,7 @@ portable profile JSON. Server configuration and action/script definitions are in
 | `MAX_CUSTOM_ACTION_STEPS` | `32` | Steps per custom action (multi-action) |
 | `MAX_SCRIPT_CODE_BYTES` | `64 KiB` | Inline script source per step |
 | `MAX_SCRIPT_TIMEOUT_MS` | `120000` | Inline script execution timeout cap (safety cutoff) |
-| Wait before / Wait step | **unbounded** | `delay_ms` and `wait.ms` are `u64` with **no upper cap** (hour-long or longer countdowns are allowed); only script execution timeouts are bounded |
+| Start delay / Wait step | **unbounded** | `delay_ms` and `wait.ms` are `u64` with **no upper cap** (hour-long or longer countdowns are allowed); only script execution timeouts are bounded |
 | `MAX_HOTKEY_CHARS` / `MAX_ACTION_TEXT_CHARS` | `128` / `4096` | Hotkey chord / typed-text bounds |
 | `MAX_URL_CHARS` / `MAX_LAUNCH_TARGET_CHARS` / `MAX_LAUNCH_ARGS` / `MAX_LAUNCH_ARG_CHARS` | `2048` / `512` / `16` / `512` | Website / application step bounds |
 | `MAX_ERROR_MESSAGE_CHARS` | `240` | Sanitized server-authored messages |

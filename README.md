@@ -533,7 +533,7 @@ flowchart LR
   website, open application/file, waits, close window, media/volume keys,
   folders, switch profile, feedback/concurrency, and label/icon/color. Script
   source is stored in the app; no external file or `server.toml` edit needed.
-- **Step timing:** each authored step's **Wait before (ms)** runs *before* that step
+- **Step timing:** each authored step's **Start delay (ms)** runs *before* that step
   — e.g. `5000` on Mute waits 5 seconds, then mutes. Add a separate **Wait** step
   to pause after an action. (Config-defined `[[actions.steps]]` keep their
   after-step `delay_ms` semantics.)
@@ -560,13 +560,13 @@ flowchart LR
   only Back. Folder keys are displayed after the fixed navigation cells (after
   Back at depth 1, after Back + Home at depth 2+), and the editor reserves those
   same slots.
-- **Countdown on keys:** while any wait/delay is active (`Wait` step, `Wait before`
+- **Countdown on keys:** while any wait/delay is active (`Wait` step, `Start delay`
   > 0, or config `delay_ms`), the key's icon is replaced by a live countdown
   (5, 4, 3, 2, 1) on every connected client. The server broadcasts countdown
   events (protocol v4) and snapshots include remaining time on reconnect; the
-  countdown clears as soon as the wait ends and the icon returns. Wait-before
+  countdown clears as soon as the wait ends and the icon returns. Start delays
   and Wait steps have **no upper cap** — hour-long (or longer) countdowns work;
-  only the script **Timeout** remains bounded (max 120 000 ms) as an execution
+  only **Max script runtime** remains bounded (max 120 000 ms) as an execution
   safety cutoff.
 - **Hotkey recorder:** the Hotkey step's **Key chord** is a button that opens a
   listening modal; press the combination instead of typing it. The modal shows
@@ -677,14 +677,14 @@ acceptance criteria.
 | `streamdeck-update` (shared updater helpers) | **Implemented** | 15 tests: version parsing/comparison, GitHub release metadata + asset allowlist, PowerShell quoting/runner, macOS checksum parsing + native DMG helper; shared by the server installer, server app and Tauri client |
 | `streamdeck-server` | **Implemented (PC server)** | 80 unit + 11 QUIC loopback (+1 ignored) + 1 console-approval e2e tests; `--check`, mDNS, QUIC, pairing/token, fixed/no-PIN modes, remove/re-pair, `--unpair`, shared deck state (profiles + custom actions), live catalog recompile/broadcast, inline script execution, `--import-profiles`, execute, state, logs, shutdown |
 | `streamdeck-server-app` (native Rust GUI) | **Implemented; Windows release verified** | egui/eframe 0.38.1 + egui_glow + tray-icon 0.28; tray/background, live logs, connected clients, compatibility, per-device PINs (Argon2id), GUI pairing approval. 7 lib tests + device-PIN loopback e2e; all six pages captured. See [docs/server-app.md](docs/server-app.md). |
-| `streamdeck-client-core` | **Implemented** | 48 tests: shared deck cache/apply/bootstrap, online mutation gating, custom action export/import, storage/pairing, discovery cache, state projection, supervisor |
-| Tauri shell + Angular 22 UI + typed IPC | **Implemented; phone and Windows UI validated** | 29 commands, 7 events, generated bindings; `npm run build` + 157 Vitest tests green; Windows release exe/NSIS built and launched (`target\release\streamdeck-client.exe`); server picker, deck/folders, settings, profiles/import/export, key editor, ActionBuilder, app picker/hotkey recorder, dirty guard and delete confirmation validated on S25 Ultra + Windows. React UI removed; see [Angular migration audit](docs/angular-migration-audit.md). |
+| `streamdeck-client-core` | **Implemented** | 49 tests: shared deck cache/apply/bootstrap, online mutation gating, custom action export/import, storage/pairing, discovery cache, state projection, supervisor |
+| Tauri shell + Angular 22 UI + typed IPC | **Implemented; phone and Windows UI validated** | 29 commands, 7 events, generated bindings; `npm run build` + 160 Vitest tests green; Windows release exe/NSIS built and launched (`target\release\streamdeck-client.exe`); server picker, deck/folders, settings, profiles/import/export, key editor, ActionBuilder, app picker/hotkey recorder, dirty guard and delete confirmation validated on S25 Ultra + Windows. React UI removed; see [Angular migration audit](docs/angular-migration-audit.md). |
 | Android `gen/android` + overlay + release APK | **Built and validated on S25 Ultra (Android 17)** | targetSdk 37, API 37 `ACCESS_LOCAL_NETWORK` prompt/denial verified, MulticastLock lifecycle, 16 KB-aligned native lib; minimal header, **keep-screen-on**, and landscape deck reflow (header unchanged, keys 8×5 for a 5×8 profile) validated on device (screenshots 66–67; [keep-screen-on](docs/device-validation.md#android-keep-screen-on-2026-12-19), [landscape](docs/device-validation.md#header-and-android-landscape-2026-12-19)) |
 | Full live phone ↔ PC session | **Validated** | Discover → pair → execute → live state/feedback → profiles export/import → multi-PC switch → reconnect, over Wi-Fi/QUIC; see [device-validation](docs/device-validation.md) |
 | Real-time profile sync (Windows ↔ Android) | **Implemented and validated** | Protocol v2 shared profiles: Windows-added key migrated to Android; Android key appeared live on Windows; Windows key appeared live on Android; shared active profile switched both ways; server restart persistence; per-server set in `shared_profiles.json`; see [profile-sync validation](docs/device-validation.md#follow-up-profile-sync-2026-12-17) |
 | In-app action options, inline script editor, one-file export/import | **Implemented and validated** | Protocol v3 custom actions: created inline Python script key in Windows editor, saved, ran from Windows and Android; Android saw new action live; exported bundle contains custom action + source; imported into Streaming Rig and ran immediately; multi-action (script + wait + script) built and run; see [action-builder validation](docs/device-validation.md#follow-up-action-builder-and-inline-scripts-2026-12-17) |
 | Hotkey listening modal | **Implemented and validated in WebView2** | Click **Key chord** → **Record hotkey** modal listens for keys; modifier-only keeps Save disabled; Ctrl+Shift+F9 captured as `ctrl+shift+f9`; Save click/Enter not included; Esc cancels only the recorder; saved action compiled. See [hotkey-recorder validation](docs/device-validation.md#follow-up-hotkey-recorder-2026-12-17) |
-| Step wait-before delay (Mute 5 s) | **Fixed and validated** | A Hotkey step with delay_ms: 5000 now compiles to Wait 5000 **before** the hotkey step (previously the delay ran after Mute, so Mute sounded immediately). Loopback test with two timestamped script steps asserts the second runs >=500 ms after the first with delay_ms: 600; UI field renamed **Wait before (ms)**. See [delay fix validation](docs/device-validation.md#follow-up-wait-before-delay-fix-2026-12-17) |
+| Step start-delay (Mute 5 s) | **Fixed and validated** | A Hotkey step with delay_ms: 5000 now compiles to Wait 5000 **before** the hotkey step (previously the delay ran after Mute, so Mute sounded immediately). Loopback test with two timestamped script steps asserts the second runs >=500 ms after the first with delay_ms: 600; UI field now labelled **Start delay (ms)**. See [delay fix validation](docs/device-validation.md#follow-up-wait-before-delay-fix-2026-12-17) |
 | Folder action + Back button + key count | **Implemented and validated** | Clicking a folder key opens the full grid with Back fixed as the first grid key (always present, even on empty folders); configured folder keys follow Back; Edit folder reserves slot 1 for Back and adds keys that execute; deleting the folder action removes its page. The old header key-count chip was later removed (minimal header). See [folder grid validation](docs/device-validation.md#follow-up-folder-grid-back-key-and-key-count-2026-12-18). |
 | Key drag & drop + nested Home key | **Implemented and validated** | Editor: hold-drag moves a key to an empty cell and swaps onto an occupied cell (mouse/pointer and real Android touch); saved mapping verified. Nested folder (depth 2) shows **Home** next to **Back** and returns to root; Back pops one level; depth 1 has no Home. See [drag/Home validation](docs/device-validation.md#follow-up-key-drag-and-drop-and-home-key-2026-12-18). |
 | My Script Hello fix + script-language warning | **Fixed and validated** | Action was stored as `bash` with Python code on a PC whose bash is the WSL launcher with no installed distribution, so every press exited 1. Switched the action to Python (code unchanged); press now exits 0, prints Hello from StreamDeck, and shows DONE / “Action completed.” The script editor warns that sh/bash on Windows need Git Bash or WSL. See [script fix validation](docs/device-validation.md#follow-up-my-script-hello-failure-2026-12-18). |
@@ -740,7 +740,7 @@ multicast-capable host); run them with
 `cargo test -p streamdeck-discovery -- --ignored --test-threads=1` and
 `cargo test -p streamdeck-server -- --ignored`. CI runs the core workspace suite
 on Ubuntu, Windows and macOS. The server has 80 unit + 11 QUIC loopback (+1
-ignored) + 1 console-approval e2e tests; client core has 48 tests, the protocol
+ignored) + 1 console-approval e2e tests; client core has 49 tests, the protocol
 52+1, input 23, script 26, engine 50, discovery 13, transport 13, update 15
 (+doctests). The real-QUIC loopback suite was stress-run 15 times after fixing
 an accept-control-stream/extra-stream rejector race found during verification.
@@ -1120,7 +1120,7 @@ Full threat model and residual risks: [architecture §8](docs/architecture.md) a
   Deleting a folder action removes its page unless another folder action targets
   the same page. There is no per-folder custom back label/icon; Back stays fixed.
 - Wait countdowns (protocol v4) display whole seconds, rounding up; sub-second
-  waits briefly show `1`. Explicit **Wait** steps, **Wait before** delays, and
+  waits briefly show `1`. Explicit **Wait** steps, **Start delay** fields, and
   config `delay_ms` all show a countdown in place of the key icon on every
   connected client. Countdowns are transient: if the server restarts mid-wait the
   wait ends; otherwise reconnecting clients restore the remaining seconds from the

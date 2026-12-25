@@ -330,7 +330,7 @@ cargo build -p streamdeck-server --release      # target/release/streamdeck-serv
 cd apps/client
 npm install
 npm run build          # Angular 22 production build -> dist/streamdeck-angular/browser
-npm run test:ci        # 157 Vitest tests
+npm run test:ci        # 160 Vitest tests
 npm run tauri build -- --bundles nsis           # target/release/streamdeck-client.exe + installer
 npm run tauri dev      # desktop shell (starts Angular dev server on :4200)
 
@@ -483,7 +483,7 @@ npm run tauri android build -- --apk --target aarch64
   `ConnectionSupervisor` (shared deck bootstrap/apply/RPCs/custom actions),
   `StateProjection` (incl. `CatalogChanged` and local countdown ticking),
   `ClientCore`, `ClientEvent`/
-  `CoreSnapshot`. 48 tests.
+  `CoreSnapshot`. 49 tests.
 - `apps/server`: `streamdeck-server` binary; config, data, pairing, profiles,
   deck compiler, session, runtime, exec, system, logging, app-list, server-identity modules; 80 unit + 11
   loopback + 1 console e2e tests (`tests/loopback.rs`, `tests/console_e2e.rs`;

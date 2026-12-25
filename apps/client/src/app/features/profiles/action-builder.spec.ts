@@ -269,6 +269,15 @@ describe('ActionBuilder', () => {
 
     const after = root.querySelector<HTMLInputElement>('[data-testid="action-repeat-after"]')!;
     expect(after.value).toBe('60000');
+
+    // Typing must not clamp the first digit to 100 and turn 6000 into 100000.
+    for (const typed of ['6', '60', '600', '6000']) {
+      after.value = typed;
+      after.dispatchEvent(new Event('input', { bubbles: true }));
+      fixture.detectChanges();
+      expect(latest().repeatAfterMs).toBe(Number(typed));
+    }
+
     after.value = '120000';
     after.dispatchEvent(new Event('input', { bubbles: true }));
     fixture.detectChanges();
@@ -276,6 +285,9 @@ describe('ActionBuilder', () => {
 
     after.value = '1';
     after.dispatchEvent(new Event('input', { bubbles: true }));
+    fixture.detectChanges();
+    expect(latest().repeatAfterMs).toBe(1);
+    after.dispatchEvent(new Event('blur', { bubbles: true }));
     fixture.detectChanges();
     expect(latest().repeatAfterMs).toBe(100);
 
@@ -286,6 +298,35 @@ describe('ActionBuilder', () => {
     fixture.detectChanges();
     expect('repeatAfterMs' in latest()).toBe(false);
     expect(root.querySelector('[data-testid="action-feedback"]')).not.toBeNull();
+  });
+
+  it('places the repeat checkbox with the script timing fields and uses the clearer labels', async () => {
+    const { fixture } = await create(
+      action({
+        steps: [
+          {
+            type: 'script',
+            language: 'python',
+            code: 'print("hi")',
+            timeoutMs: 15000,
+            delayMs: 0,
+          },
+          { type: 'wait', ms: 100 },
+        ],
+      }),
+    );
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.textContent).toContain('Max script runtime (ms)');
+    expect(root.textContent).toContain('Start delay (ms)');
+    expect(root.textContent).not.toContain('Timeout (ms)');
+    expect(root.textContent).not.toContain('Wait before (ms)');
+
+    const repeats = root.querySelectorAll<HTMLInputElement>('[data-testid="action-repeat-enabled"]');
+    expect(repeats).toHaveLength(1);
+    const row = repeats[0]!.closest('.inline-fields');
+    expect(row?.querySelector('[data-testid="step-0-timeout"]')).not.toBeNull();
+    expect(row?.querySelector('[data-testid="step-0-delay"]')).not.toBeNull();
+    expect(row?.closest('.step-card')).not.toBeNull();
   });
 
   it('blocks adding a script step when the server reports no interpreter', async () => {

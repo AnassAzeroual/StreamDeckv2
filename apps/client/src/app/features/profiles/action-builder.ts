@@ -2,6 +2,7 @@
 // applications, waits, profile switches, and multi-action sequences. Emits
 // immutable updated actions; the parent draft owns persistence.
 
+import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 import type {
   ApplicationDto,
@@ -43,7 +44,7 @@ type FolderStep = Extract<CustomActionStep, { type: 'folder' }>;
 @Component({
   selector: 'app-action-builder',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Icon, ApplicationPicker, HotkeyRecorder],
+  imports: [Icon, ApplicationPicker, HotkeyRecorder, NgTemplateOutlet],
   templateUrl: './action-builder.html',
   styleUrl: './action-builder.css',
 })
@@ -224,8 +225,17 @@ export class ActionBuilder {
   protected setRepeatAfter(event: Event): void {
     this.emit({
       ...this.action(),
-      repeatAfterMs: Math.max(MIN_REPEAT_AFTER_MS, parseNumber(valueOf(event))),
+      repeatAfterMs: parseNumber(valueOf(event)),
     });
+  }
+
+  protected normalizeRepeatAfter(): void {
+    const action = this.action();
+    if (action.repeatAfterMs == null) return;
+    const repeatAfterMs = Math.max(MIN_REPEAT_AFTER_MS, action.repeatAfterMs);
+    if (repeatAfterMs !== action.repeatAfterMs) {
+      this.emit({ ...action, repeatAfterMs });
+    }
   }
 
   protected changeStepType(index: number, event: Event): void {

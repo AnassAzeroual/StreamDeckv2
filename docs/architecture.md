@@ -577,7 +577,7 @@ client data), export files, and bootstrap, so backup/restore remains lossless.
   label/icon/color overrides), appearance (theme + accent).
 - **Custom actions (v3):** app-authored actions with typed steps (`script` inline
   source, hotkey, text, open URL, launch, wait, switch profile); multi-action is
-  multiple steps. Per-step `delay_ms`/UI **Wait before** delays run before the
+  multiple steps. Per-step `delay_ms`/UI **Start delay** delays run before the
   step (config actions keep after-step delays). Stored in the shared state with
   profiles and exported in the same JSON. The server validates, compiles them into the action registry
   (combined with config actions), materializes inline source under

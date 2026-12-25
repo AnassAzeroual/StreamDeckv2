@@ -657,7 +657,7 @@ custom actions, and active profile.
   into the action catalog at runtime, and synced live. No `server.toml` edit or
   external script file is needed; the editor writes code and the server
   materializes it into `<data>/custom_scripts/` for execution with the hardened
-  script runner. Per-step **Wait before (ms)** delays run before the step (5000
+  script runner. Per-step **Start delay (ms)** values run before the step (5000
   on Mute waits 5 s, then mutes); config `[[actions.steps]]` keep after-step
   `delay_ms`. Folder actions open a folder page (a shared profile) with an
   always-present Back button; folder pages are created empty and edited from

@@ -65,34 +65,6 @@
       }
     }
 
-    <label class="checkbox-row">
-      <input
-        type="checkbox"
-        [checked]="isRepeating()"
-        data-testid="action-repeat-enabled"
-        (change)="setRepeatEnabled($event)"
-      />
-      <span>Repeat until stopped</span>
-    </label>
-    @if (isRepeating()) {
-      <div class="inline-fields">
-        <label class="field narrow">
-          <span>Repeat after (ms)</span>
-          <input
-            type="number"
-            [min]="minRepeatAfterMs"
-            step="1000"
-            [value]="action().repeatAfterMs ?? ''"
-            data-testid="action-repeat-after"
-            (input)="setRepeatAfter($event)"
-          />
-        </label>
-      </div>
-      <p class="hint">
-        After the action completes, wait this long (with a countdown on the key), then run it again.
-        Press the key again while it is repeating to stop it.
-      </p>
-    }
   }
 
   <div class="step-list" data-testid="step-list">
@@ -166,8 +138,8 @@
                     }
                   </select>
                 </label>
-                <label class="field narrow">
-                  <span>Timeout (ms)</span>
+                <label class="field narrow script-runtime-field">
+                  <span>Max script runtime (ms)</span>
                   <input
                     type="number"
                     min="1"
@@ -178,17 +150,20 @@
                     (input)="setScriptTimeout($index, script, $event)"
                   />
                 </label>
-                <label class="field narrow">
-                  <span>Wait before (ms)</span>
+                <label class="field narrow start-delay-field">
+                  <span>Start delay (ms)</span>
                   <input
                     type="number"
                     min="0"
                     [value]="script.delayMs"
                     [attr.data-testid]="'step-' + $index + '-delay'"
-                    title="Wait this long before running this step. Add a separate Wait step to pause after an action."
+                    title="Delay before starting this step. Add a separate Wait step to pause after an action."
                     (input)="setDelay($index, script, $event)"
                   />
                 </label>
+                @if ($index === 0) {
+                  <ng-container *ngTemplateOutlet="repeatControls" />
+                }
               </div>
               <label class="field">
                 <span>Script code</span>
@@ -267,8 +242,8 @@
                     }
                   </select>
                 </label>
-                <label class="field narrow">
-                  <span>Wait before (ms)</span>
+                <label class="field narrow start-delay-field">
+                  <span>Start delay (ms)</span>
                   <input
                     type="number"
                     min="0"
@@ -277,6 +252,9 @@
                     (input)="setDelay($index, hotkey, $event)"
                   />
                 </label>
+                @if ($index === 0) {
+                  <ng-container *ngTemplateOutlet="repeatControls" />
+                }
               </div>
             </div>
           }
@@ -292,16 +270,21 @@
                   (input)="setText($index, text, $event)"
                 ></textarea>
               </label>
-              <label class="field narrow">
-                <span>Wait before (ms)</span>
-                <input
-                  type="number"
-                  min="0"
-                  [value]="text.delayMs"
-                  [attr.data-testid]="'step-' + $index + '-delay'"
-                  (input)="setDelay($index, text, $event)"
-                />
-              </label>
+              <div class="inline-fields">
+                <label class="field narrow start-delay-field">
+                  <span>Start delay (ms)</span>
+                  <input
+                    type="number"
+                    min="0"
+                    [value]="text.delayMs"
+                    [attr.data-testid]="'step-' + $index + '-delay'"
+                    (input)="setDelay($index, text, $event)"
+                  />
+                </label>
+                @if ($index === 0) {
+                  <ng-container *ngTemplateOutlet="repeatControls" />
+                }
+              </div>
             </div>
           }
           @case ('open_url') {
@@ -318,8 +301,8 @@
                     (input)="setUrl($index, url, $event)"
                   />
                 </label>
-                <label class="field narrow">
-                  <span>Wait before (ms)</span>
+                <label class="field narrow start-delay-field">
+                  <span>Start delay (ms)</span>
                   <input
                     type="number"
                     min="0"
@@ -328,6 +311,9 @@
                     (input)="setDelay($index, url, $event)"
                   />
                 </label>
+                @if ($index === 0) {
+                  <ng-container *ngTemplateOutlet="repeatControls" />
+                }
               </div>
             </div>
           }
@@ -355,8 +341,8 @@
                     (input)="setLaunchTarget($index, launch, $event)"
                   />
                 </label>
-                <label class="field narrow">
-                  <span>Wait before (ms)</span>
+                <label class="field narrow start-delay-field">
+                  <span>Start delay (ms)</span>
                   <input
                     type="number"
                     min="0"
@@ -365,6 +351,9 @@
                     (input)="setDelay($index, launch, $event)"
                   />
                 </label>
+                @if ($index === 0) {
+                  <ng-container *ngTemplateOutlet="repeatControls" />
+                }
               </div>
               <label class="field">
                 <span>Arguments (comma-separated, optional)</span>
@@ -407,6 +396,9 @@
                     <option value="none">None</option>
                   </select>
                 </label>
+                @if ($index === 0) {
+                  <ng-container *ngTemplateOutlet="repeatControls" />
+                }
               </div>
               <div class="wait-presets" role="group" aria-label="Duration presets">
                 @for (preset of waitPresets; track preset.ms) {
@@ -450,8 +442,8 @@
                     }
                   </select>
                 </label>
-                <label class="field narrow">
-                  <span>Wait before (ms)</span>
+                <label class="field narrow start-delay-field">
+                  <span>Start delay (ms)</span>
                   <input
                     type="number"
                     min="0"
@@ -460,6 +452,9 @@
                     (input)="setDelay($index, target, $event)"
                   />
                 </label>
+                @if ($index === 0) {
+                  <ng-container *ngTemplateOutlet="repeatControls" />
+                }
               </div>
             </div>
           }
@@ -523,3 +518,33 @@
     (pick)="onPickApplication($event)"
   />
 }
+
+<ng-template #repeatControls>
+  <label class="checkbox-row repeat-control">
+    <input
+      type="checkbox"
+      [checked]="isRepeating()"
+      data-testid="action-repeat-enabled"
+      (change)="setRepeatEnabled($event)"
+    />
+    <span>Repeat until stopped</span>
+  </label>
+  @if (isRepeating()) {
+    <label class="field narrow repeat-after-field">
+      <span>Repeat after (ms)</span>
+      <input
+        type="number"
+        [min]="minRepeatAfterMs"
+        step="1000"
+        [value]="action().repeatAfterMs ?? ''"
+        data-testid="action-repeat-after"
+        (input)="setRepeatAfter($event)"
+        (blur)="normalizeRepeatAfter()"
+      />
+    </label>
+    <p class="hint repeat-card-hint">
+      After the action completes, wait this long (with a countdown on the key), then run it again.
+      Press the key again while it is repeating to stop it.
+    </p>
+  }
+</ng-template>

@@ -464,13 +464,19 @@ impl ConnectionSupervisor {
     }
 
     /// Send an optimistic execute request for an action. Rejects duplicates
-    /// while a local request for the same action is still in flight.
+    /// while a local request for the same action is still in flight, except
+    /// for a repeating action: its second press must reach the server so the
+    /// active loop can be stopped.
     ///
     /// # Errors
     ///
     /// Returns [`CoreError::NotConnected`], [`CoreError::UnknownAction`],
     /// [`CoreError::ActionDisabled`], or [`CoreError::ActionBusy`].
     pub async fn execute_action(&self, action_id: ActionId) -> Result<(), CoreError> {
+        let repeating = lock_profiles(&self.profiles)
+            .custom_actions()
+            .iter()
+            .any(|action| action.id == action_id && action.repeat_after_ms.is_some());
         let (tx, generation, request_id) = {
             let mut shared = self.lock();
             if shared.view.phase != ConnectionPhase::Connected {
@@ -490,7 +496,7 @@ impl ConnectionSupervisor {
             if !descriptor.enabled {
                 return Err(CoreError::ActionDisabled);
             }
-            if shared.view.projection.pending_for_action(&action_id) {
+            if !repeating && shared.view.projection.pending_for_action(&action_id) {
                 return Err(CoreError::ActionBusy);
             }
             let tx = shared.session_tx.clone().ok_or(CoreError::NotConnected)?;
@@ -2417,6 +2423,103 @@ mod tests {
         supervisor.disconnect();
         supervisor.cancel_pairing();
         assert_eq!(supervisor.view().phase, ConnectionPhase::Disconnected);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn repeating_action_can_stop_while_its_first_execute_is_pending() {
+        use streamdeck_protocol::{
+            ActionDescriptor, ConcurrencyPolicy, CustomActionStep, FeedbackMode, WaitStyle,
+        };
+
+        let dir =
+            std::env::temp_dir().join(format!("streamdeck-supervisor-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let store = ClientStore::open(&dir, "Supervisor Test").expect("store");
+        let mut profile_store = ProfileStore::open(&dir).expect("profile store");
+        let profile_list = profile_store.profiles().to_vec();
+        let repeat_id = ActionId::new("custom.repeat").expect("repeat id");
+        let normal_id = ActionId::new("custom.once").expect("normal id");
+        let make_action = |id: ActionId, repeat_after_ms| CustomAction {
+            id,
+            name: DisplayName::new("Test action").expect("name"),
+            description: None,
+            icon: Default::default(),
+            color: None,
+            feedback: FeedbackMode::Momentary,
+            initial_active: false,
+            concurrency: ConcurrencyPolicy::Drop,
+            repeat_after_ms,
+            steps: vec![CustomActionStep::Wait {
+                ms: 10,
+                style: WaitStyle::Number,
+            }],
+        };
+        let repeat_action = make_action(repeat_id.clone(), Some(100));
+        let normal_action = make_action(normal_id.clone(), None);
+        let catalog = ActionCatalog {
+            actions: [&repeat_action, &normal_action]
+                .into_iter()
+                .map(|action| ActionDescriptor {
+                    id: action.id.clone(),
+                    name: action.name.clone(),
+                    description: None,
+                    icon: action.icon,
+                    color: None,
+                    feedback: action.feedback,
+                    enabled: true,
+                })
+                .collect(),
+        };
+        profile_store
+            .replace_all(profile_list, vec![repeat_action, normal_action])
+            .expect("replace profiles");
+        let profiles = Arc::new(Mutex::new(profile_store));
+        let cache = Arc::new(Mutex::new(ServerCache::new()));
+        let (event_tx, _receiver) = broadcast::channel(16);
+        let supervisor =
+            ConnectionSupervisor::new(store, profiles, cache, None, event_tx, "0.1.0-test")
+                .expect("supervisor");
+        let (session_tx, mut session_rx) = mpsc::channel(8);
+        {
+            let mut shared = lock_shared(&supervisor.shared);
+            shared.view.phase = ConnectionPhase::Connected;
+            shared.view.projection.set_catalog(catalog);
+            shared.session_tx = Some(session_tx);
+        }
+
+        // The first press is still pending (the repeat loop never finishes on
+        // its own), but the second press must be sent so the server can stop it.
+        supervisor
+            .execute_action(repeat_id.clone())
+            .await
+            .expect("first repeat press");
+        supervisor
+            .execute_action(repeat_id.clone())
+            .await
+            .expect("stop press must bypass the pending guard");
+
+        // Non-repeating actions keep the duplicate-press guard.
+        supervisor
+            .execute_action(normal_id.clone())
+            .await
+            .expect("first normal press");
+        assert!(matches!(
+            supervisor.execute_action(normal_id).await,
+            Err(CoreError::ActionBusy)
+        ));
+
+        let mut repeat_sent = 0;
+        let mut normal_sent = 0;
+        while let Ok(SessionCommand::Execute { action_id, .. }) = session_rx.try_recv() {
+            if action_id == repeat_id {
+                repeat_sent += 1;
+            } else if action_id.as_str() == "custom.once" {
+                normal_sent += 1;
+            }
+        }
+        assert_eq!(repeat_sent, 2);
+        assert_eq!(normal_sent, 1);
         let _ = std::fs::remove_dir_all(dir);
     }
 }
