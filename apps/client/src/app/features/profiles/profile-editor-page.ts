@@ -7,6 +7,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
+  OnDestroy,
   computed,
   effect,
   inject,
@@ -111,7 +112,7 @@ import {
   templateUrl: './profile-editor-page.html',
   styleUrl: './profile-editor-page.css',
 })
-export class ProfileEditorPage {
+export class ProfileEditorPage implements OnDestroy {
   readonly profileId = input.required<string>();
   // Query parameters are absent (undefined) when not present in the URL; type
   // them as nullable/undefined so optional checks are safe.
@@ -296,6 +297,25 @@ export class ProfileEditorPage {
     };
   });
 
+  protected readonly previewFeedback = computed(() => this.focusAction()?.feedback ?? 'momentary');
+  protected readonly previewLit = signal(false);
+  protected readonly previewFlashing = signal(false);
+  protected readonly previewHint = computed(() => {
+    if (!this.focusAction()) return 'This is how the key will look on your deck.';
+    return this.previewFeedback() === 'toggle'
+      ? 'Toggle (stays lit) is selected — press the preview to switch its lit state.'
+      : 'Momentary (flash only) is selected — press the preview to replay the flash.';
+  });
+  protected readonly previewAriaLabel = computed(() => {
+    const name = this.focusAction()?.name ?? 'Unassigned key';
+    if (this.previewFeedback() === 'toggle') {
+      return `Preview ${name} with Toggle feedback. It is currently ${
+        this.previewLit() ? 'lit' : 'unlit'
+      }. Press to switch.`;
+    }
+    return `Preview ${name} with Momentary feedback. Press to replay the flash.`;
+  });
+
   protected readonly effectiveKeyMode = computed<'chooser' | 'edit'>(() =>
     this.mode() !== 'chooser' && this.focusKey() ? 'edit' : 'chooser',
   );
@@ -308,6 +328,7 @@ export class ProfileEditorPage {
   });
 
   protected readonly grid = viewChild<ElementRef<HTMLDivElement>>('editorGrid');
+  private readonly previewKey = viewChild<ElementRef<HTMLButtonElement>>('previewKey');
 
   protected readonly cells = computed<readonly EditorCellView[]>(() =>
     buildEditorCells({
@@ -329,6 +350,8 @@ export class ProfileEditorPage {
   /** Dirty-guard navigation state (`blocked-by-guard` records a canceled popstate). */
   private leaveState: 'editing' | 'allow-leave' | 'blocked-by-guard' = 'editing';
   private loadedProfileId: string | null = null;
+  private previewActionId: string | null = null;
+  private previewFlashTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
     this.collapsedSections.set(this.loadCollapsedSections());
@@ -355,6 +378,24 @@ export class ProfileEditorPage {
     effect(() => {
       if (this.effectiveKeyMode() !== 'chooser') {
         this.appSearch.set('');
+      }
+    });
+
+    // A newly opened key starts from its effective feedback state. Feedback
+    // changes while editing are handled in updateDraftAction so the preview
+    // animation can play immediately.
+    effect(() => {
+      const action = this.focusAction();
+      if (!this.keyEditorOpen() || !action) {
+        this.previewActionId = null;
+        this.previewLit.set(false);
+        return;
+      }
+      if (action.id !== this.previewActionId) {
+        this.previewActionId = action.id;
+        this.previewLit.set(
+          action.feedback === 'toggle' && (this.focusCustomAction()?.initialActive ?? false),
+        );
       }
     });
   }
@@ -670,10 +711,91 @@ export class ProfileEditorPage {
   }
 
   protected updateDraftAction(next: CustomAction): void {
+    const previous = this.keyEditorOpen() ? this.focusCustomAction() : null;
     this.draftActions.update((current) => ({ ...current, [next.id]: next }));
     this.dirtyActionIds.update((ids) => (ids.includes(next.id) ? ids : [...ids, next.id]));
     this.dirty.set(true);
     this.error.set(null);
+
+    if (previous?.id === next.id) {
+      if (previous.feedback !== next.feedback) {
+        this.previewLit.set(next.feedback === 'toggle');
+        this.playPreviewEffect(next.feedback === 'toggle' ? 'toggle' : 'flash');
+      } else if (next.feedback === 'toggle' && previous.initialActive !== next.initialActive) {
+        this.previewLit.set(next.initialActive);
+        this.playPreviewEffect('toggle');
+      }
+    }
+  }
+
+  protected previewFeedbackClicked(): void {
+    if (this.previewFeedback() === 'toggle') {
+      this.previewLit.update((lit) => !lit);
+      this.playPreviewEffect('toggle');
+      return;
+    }
+    this.playPreviewEffect('flash');
+  }
+
+  private playPreviewEffect(kind: 'flash' | 'toggle'): void {
+    this.previewFlashing.set(true);
+    if (this.previewFlashTimer !== null) clearTimeout(this.previewFlashTimer);
+    this.previewFlashTimer = setTimeout(() => {
+      this.previewFlashing.set(false);
+      this.previewFlashTimer = null;
+    }, 720);
+
+    const element = this.previewKey()?.nativeElement;
+    if (
+      !element ||
+      typeof element.animate !== 'function' ||
+      (typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+    ) {
+      return;
+    }
+    const rest = 'perspective(900px) rotateX(6deg) rotateY(-8deg)';
+    if (kind === 'toggle') {
+      element.animate(
+        [
+          { transform: rest, offset: 0 },
+          {
+            transform:
+              'perspective(900px) rotateX(-8deg) rotateY(8deg) translateY(-5px) scale(1.08)',
+            offset: 0.35,
+          },
+          {
+            transform:
+              'perspective(900px) rotateX(8deg) rotateY(-8deg) translateY(1px) scale(0.98)',
+            offset: 0.7,
+          },
+          { transform: rest, offset: 1 },
+        ],
+        { duration: 680, easing: 'cubic-bezier(0.22, 0.9, 0.3, 1)' },
+      );
+      return;
+    }
+    element.animate(
+      [
+        { transform: rest, filter: 'brightness(1)', offset: 0 },
+        {
+          transform: 'perspective(900px) rotateX(-4deg) rotateY(4deg) translateY(-6px) scale(1.1)',
+          filter: 'brightness(1.45) saturate(1.25)',
+          offset: 0.28,
+        },
+        {
+          transform: 'perspective(900px) rotateX(8deg) rotateY(-8deg) translateY(2px) scale(0.97)',
+          filter: 'brightness(1.08)',
+          offset: 0.58,
+        },
+        { transform: rest, filter: 'brightness(1)', offset: 1 },
+      ],
+      { duration: 620, easing: 'cubic-bezier(0.22, 0.9, 0.3, 1)' },
+    );
+  }
+
+  ngOnDestroy(): void {
+    if (this.previewFlashTimer !== null) clearTimeout(this.previewFlashTimer);
   }
 
   protected applyPickedApplication(next: CustomAction): void {

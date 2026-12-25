@@ -489,24 +489,42 @@
       } @else {
         <div class="key-editor" data-testid="key-editor-edit">
           <section class="key-editor-hero" aria-label="Key preview">
-            <div
-              class="key-editor-preview"
-              data-testid="key-preview"
-              [style.--key-accent]="keyPreview().color"
-              aria-hidden="true"
-            >
-              <span class="key-editor-preview-icon">
-                <app-icon [name]="keyPreview().icon" [size]="30" [strokeWidth]="1.9" />
-              </span>
-              <span class="key-editor-preview-label">{{ keyPreview().label }}</span>
+            <div class="key-preview-stage">
+              <button
+                #previewKey
+                type="button"
+                class="key-editor-preview"
+                [class.is-toggle]="previewFeedback() === 'toggle'"
+                [class.is-lit]="previewFeedback() === 'toggle' && previewLit()"
+                [class.is-flashing]="previewFlashing()"
+                [style.--key-accent]="keyPreview().color"
+                [attr.aria-label]="previewAriaLabel()"
+                data-testid="key-preview"
+                (click)="previewFeedbackClicked()"
+              >
+                <span class="key-preview-aura" aria-hidden="true"></span>
+                <span class="key-preview-shine" aria-hidden="true"></span>
+                <span class="key-preview-state" aria-hidden="true">
+                  {{ previewFeedback() === 'toggle' ? (previewLit() ? 'LIT' : 'OFF') : 'FLASH' }}
+                </span>
+                <span class="key-editor-preview-icon" aria-hidden="true">
+                  <app-icon [name]="keyPreview().icon" [size]="32" [strokeWidth]="1.9" />
+                </span>
+                <span class="key-editor-preview-label">{{ keyPreview().label }}</span>
+              </button>
             </div>
             <div class="key-editor-hero-copy">
               <span class="key-editor-overline">Live key preview</span>
-              <p class="key-editor-hero-text">
-                This is how the key will look on your deck. Changes update the preview instantly.
-              </p>
+              <p class="key-editor-hero-text">{{ previewHint() }}</p>
               @if (focusAction()) {
-                <span class="chip">{{ focusCustomAction() ? 'Custom action' : 'PC action' }}</span>
+                <div class="key-editor-chips">
+                  <span class="chip">{{
+                    focusCustomAction() ? 'Custom action' : 'PC action'
+                  }}</span>
+                  <span class="chip chip-active">
+                    {{ previewFeedback() === 'toggle' ? 'Toggle feedback' : 'Momentary feedback' }}
+                  </span>
+                </div>
               }
             </div>
             <button

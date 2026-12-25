@@ -727,35 +727,137 @@
   box-shadow: 0 22px 40px -34px rgba(0, 0, 0, 0.9);
 }
 
+.key-preview-stage {
+  flex: 0 0 auto;
+  perspective: 900px;
+}
+
 .key-editor-preview {
   --key-accent: var(--accent);
+  position: relative;
   display: flex;
-  flex: 0 0 auto;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  width: 88px;
-  min-height: 104px;
-  padding: 12px 8px;
-  border: 1px solid color-mix(in srgb, var(--key-accent) 52%, var(--border));
-  border-radius: 16px;
+  gap: 9px;
+  width: 104px;
+  min-height: 132px;
+  padding: 18px 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--key-accent) 58%, var(--border));
+  border-radius: 20px;
   background: linear-gradient(
     160deg,
-    color-mix(in srgb, var(--key-accent) 18%, var(--panel-2)),
-    rgba(9, 15, 28, 0.96)
+    color-mix(in srgb, var(--key-accent) 21%, var(--panel-2)),
+    rgba(7, 13, 25, 0.98)
   );
+  color: var(--text);
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+  isolation: isolate;
+  transform-style: preserve-3d;
+  transform: perspective(900px) rotateX(6deg) rotateY(-8deg);
+  transition:
+    transform 0.24s cubic-bezier(0.22, 0.9, 0.3, 1),
+    border-color 0.24s ease,
+    box-shadow 0.24s ease,
+    background 0.24s ease;
   box-shadow:
-    0 0 30px -16px var(--key-accent),
-    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    0 10px 0 -2px color-mix(in srgb, var(--key-accent) 30%, #06101e),
+    0 24px 30px -15px rgba(0, 0, 0, 0.92),
+    0 0 38px -18px var(--key-accent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    inset 0 -12px 18px rgba(0, 0, 0, 0.28);
+}
+
+.key-editor-preview:hover {
+  border-color: color-mix(in srgb, var(--key-accent) 78%, white);
+  transform: perspective(900px) rotateX(2deg) rotateY(3deg) translateY(-4px) scale(1.02);
+}
+
+.key-editor-preview:active {
+  transform: perspective(900px) rotateX(9deg) rotateY(-4deg) translateY(3px) scale(0.97);
+}
+
+.key-editor-preview:focus-visible {
+  outline: 2px solid var(--key-accent);
+  outline-offset: 4px;
+}
+
+.key-preview-aura {
+  position: absolute;
+  z-index: -1;
+  inset: -23px;
+  border-radius: 36px;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--key-accent) 70%, transparent),
+    transparent 72%
+  );
+  filter: blur(7px);
+  opacity: 0.28;
+  pointer-events: none;
+  transform: scale(0.86);
+  transition:
+    opacity 0.22s ease,
+    transform 0.3s ease;
+}
+
+.key-editor-preview:hover .key-preview-aura {
+  opacity: 0.48;
+  transform: scale(0.96);
+}
+
+.key-preview-shine {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(
+    118deg,
+    rgba(255, 255, 255, 0.24),
+    rgba(255, 255, 255, 0.02) 34%,
+    rgba(255, 255, 255, 0.09) 55%,
+    transparent 74%
+  );
+  opacity: 0.72;
+  transition: opacity 0.24s ease;
+}
+
+.key-editor-preview:hover .key-preview-shine,
+.key-editor-preview.is-lit .key-preview-shine {
+  opacity: 1;
+}
+
+.key-preview-state {
+  position: absolute;
+  z-index: 1;
+  top: 8px;
+  right: 8px;
+  padding: 2px 5px;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  border-radius: 999px;
+  background: rgba(4, 9, 18, 0.5);
+  color: var(--muted);
+  font-size: 0.52rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  line-height: 1.35;
+  text-transform: uppercase;
 }
 
 .key-editor-preview-icon {
+  position: relative;
+  z-index: 1;
   display: inline-flex;
   color: var(--key-accent);
+  filter: drop-shadow(0 0 12px color-mix(in srgb, var(--key-accent) 45%, transparent));
 }
 
 .key-editor-preview-label {
+  position: relative;
+  z-index: 1;
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -766,6 +868,61 @@
   line-height: 1.2;
   text-align: center;
   overflow-wrap: anywhere;
+}
+
+.key-editor-preview.is-lit {
+  border-color: var(--key-accent);
+  background: linear-gradient(
+    155deg,
+    color-mix(in srgb, var(--key-accent) 36%, var(--panel-2)),
+    color-mix(in srgb, var(--key-accent) 9%, #07101d)
+  );
+  box-shadow:
+    0 10px 0 -2px color-mix(in srgb, var(--key-accent) 48%, #06101e),
+    0 0 0 1px color-mix(in srgb, var(--key-accent) 76%, white),
+    0 0 46px 0 color-mix(in srgb, var(--key-accent) 72%, transparent),
+    0 26px 34px -18px rgba(0, 0, 0, 0.95),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 -12px 24px rgba(0, 0, 0, 0.3);
+  animation: preview-lit-breathe 2.8s ease-in-out infinite;
+}
+
+.key-editor-preview.is-lit .key-preview-aura {
+  opacity: 0.78;
+  transform: scale(1.08);
+}
+
+.key-editor-preview.is-lit .key-preview-state {
+  border-color: rgba(186, 230, 253, 0.62);
+  background: rgba(56, 189, 248, 0.22);
+  color: #e0f2fe;
+}
+
+.key-editor-preview.is-flashing {
+  border-color: color-mix(in srgb, var(--key-accent) 80%, white);
+  box-shadow:
+    0 10px 0 -2px color-mix(in srgb, var(--key-accent) 50%, #06101e),
+    0 0 0 2px color-mix(in srgb, var(--key-accent) 72%, white),
+    0 0 62px 10px color-mix(in srgb, var(--key-accent) 78%, transparent),
+    0 26px 36px -16px rgba(0, 0, 0, 0.95),
+    inset 0 0 26px color-mix(in srgb, var(--key-accent) 24%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  animation: none;
+}
+
+.key-editor-preview.is-flashing .key-preview-aura {
+  opacity: 1;
+  transform: scale(1.16);
+}
+
+@keyframes preview-lit-breathe {
+  0%,
+  100% {
+    filter: brightness(1);
+  }
+  50% {
+    filter: brightness(1.14);
+  }
 }
 
 .key-editor-hero-copy {
@@ -796,6 +953,12 @@
 .key-editor-change {
   flex: 0 0 auto;
   align-self: center;
+}
+
+.key-editor-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .key-editor-section {
@@ -1027,5 +1190,23 @@
 
   .action-card {
     min-height: 78px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .key-editor-preview,
+  .key-editor-preview:hover,
+  .key-editor-preview:active {
+    transform: none;
+    transition: none;
+  }
+
+  .key-editor-preview.is-lit {
+    animation: none;
+  }
+
+  .key-preview-aura,
+  .key-preview-shine {
+    transition: none;
   }
 }

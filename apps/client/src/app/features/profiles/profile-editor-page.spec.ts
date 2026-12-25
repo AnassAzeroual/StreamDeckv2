@@ -641,4 +641,45 @@ describe('ProfileEditorPage', () => {
         ?.style.getPropertyValue('--key-accent'),
     ).toBe('');
   });
+
+  it('shows Toggle lit state and replays the Momentary flash when Feedback changes', async () => {
+    const fixture = await create({ slot: '0', mode: 'edit', depth: '0' });
+    const root = fixture.nativeElement as HTMLElement;
+    const preview = root.querySelector<HTMLButtonElement>('[data-testid="key-preview"]')!;
+
+    expect(preview.classList.contains('is-lit')).toBe(false);
+    expect(preview.getAttribute('aria-label')).toContain('Momentary feedback');
+    expect(root.textContent).toContain('Momentary (flash only) is selected');
+
+    root.querySelector<HTMLButtonElement>('[data-testid="action-feedback"]')!.click();
+    fixture.detectChanges();
+    root.querySelector<HTMLButtonElement>('[data-testid="action-feedback-option-toggle"]')!.click();
+    fixture.detectChanges();
+
+    expect(preview.classList.contains('is-lit')).toBe(true);
+    expect(preview.classList.contains('is-flashing')).toBe(true);
+    expect(preview.textContent).toContain('LIT');
+    expect(preview.getAttribute('aria-label')).toContain('Toggle feedback');
+    expect(root.textContent).toContain('Toggle (stays lit) is selected');
+
+    preview.click();
+    fixture.detectChanges();
+    expect(preview.classList.contains('is-lit')).toBe(false);
+    expect(preview.textContent).toContain('OFF');
+
+    preview.click();
+    fixture.detectChanges();
+    expect(preview.classList.contains('is-lit')).toBe(true);
+
+    root.querySelector<HTMLButtonElement>('[data-testid="action-feedback"]')!.click();
+    fixture.detectChanges();
+    root
+      .querySelector<HTMLButtonElement>('[data-testid="action-feedback-option-momentary"]')!
+      .click();
+    fixture.detectChanges();
+
+    expect(preview.classList.contains('is-lit')).toBe(false);
+    expect(preview.classList.contains('is-flashing')).toBe(true);
+    expect(preview.getAttribute('aria-label')).toContain('Momentary feedback');
+  });
 });
