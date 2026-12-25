@@ -1,6 +1,6 @@
 # StreamDeck v2 — Project Context
 
-> Last updated: 2026-12-24 (v0.4.30). Keep this
+> Last updated: 2026-12-25 (post-v0.4.30 script-language availability). Keep this
 > file in sync when releasing or changing architecture, workflows, or platform
 > requirements.
 
@@ -28,8 +28,9 @@ Primary platforms:
   Android 17; minSdk 24, targetSdk 37.
 - macOS: universal **arm64 + x86_64** client and server app DMGs. The arm64
   slice runs natively on all Apple Silicon M-series chips (M1 through M6);
-  x86_64 covers Intel Macs. Minimum macOS 11.0. The builds are ad-hoc signed,
-  not notarized.
+  x86_64 covers Intel Macs. Minimum macOS 11.0. Releases after v0.4.30 use a
+  persistent self-signed code-signing certificate; v0.4.30 and older are
+  ad-hoc. Neither is notarized.
 - Linux: source build/CLI supported in code; no prebuilt release artifact.
 
 ## Architecture
@@ -192,7 +193,7 @@ Android / Windows / macOS client
   `Contents/scripts`, icon is `Contents/Resources/server.icns`, Info.plist from
   `apps/server-app/macos/Info.plist`.
 - Runtime data: `~/Library/Application Support/StreamDeck`.
-- Ad-hoc signed only; first launch needs right-click -> Open; server needs
+- Self-signed only; first launch needs right-click -> Open; server needs
   Accessibility permission for input injection, Local Network, and Apple Events
   (usage strings in Info.plist). See [docs/macos.md](docs/macos.md).
 - **Never attempt to build macOS app/DMG on Windows.** Only the GitHub Actions
@@ -291,7 +292,7 @@ unavailable; Intel can still cross-build arm64). Jobs:
    `hdiutil create -srcfolder` (do not use Tauri's flaky `bundle_dmg.sh`).
 3. `server`: build `streamdeck-server-app` and `streamdeck-server` for both
    targets, `lipo` into one universal app binary and CLI, create the `.app`
-   bundle with Info.plist/icon/config/scripts, ad-hoc codesign, run
+   bundle with Info.plist/icon/config/scripts, stable codesign
    `streamdeck-server --check` against the bundled config, make and verify a
    DMG with `hdiutil`, verify the mounted DMG architectures/Info.
 
@@ -357,6 +358,33 @@ generated from `docs/release-v0.4.30.md`.
 
 ## Recent fixes and invariants (do not regress)
 
+- **Post-v0.4.30 — stable macOS code-signing identity.** The macOS CI and local
+  install helper sign both bundles with the persistent self-signed
+  `StreamDeck Local Code Signing` certificate (SHA-1
+  `EA2D6EEE622A4668AF3691E773237E1EE7A613E5`, imported by SHA-1 fingerprint).
+  The stable designated requirement is
+  `certificate root = H"ea2d6eee622a4668af3691e773237e1ee7a613e5"`, not a
+  cdhash, so Accessibility/Local Network grants given to this identity should
+  persist across future releases. Releases through v0.4.30 used ad-hoc signing
+  and require a one-time reset/re-enable. The CI secrets are
+  `MACOS_SIGNING_CERTIFICATE` (base64 PKCS#12) and
+  `MACOS_SIGNING_CERTIFICATE_PASSWORD`; the private key/p12 stays under
+  ignored `target/codesigning/`. Do not commit them or replace them with a
+  different certificate without warning users. This is still not notarized or
+  Developer ID signed. A push-only CI job (`macos-signing`) imports the same
+  identity and signs/verifies a probe binary on every main push; fork PRs skip
+  because they cannot read repository secrets.
+- **Post-v0.4.30 — server-reported script language availability.**
+  `ServerInfo.available_script_languages: Option<Vec<ScriptLanguage>>` lists the
+  interpreters that resolve on the server (honoring `runner.interpreters`
+  overrides). It is additive and optional: missing means an older server
+  (clients keep the legacy fixed list); `Some([])` means explicitly none.
+  Tauri snapshots carry it in `connection.availableScriptLanguages`; the
+  ActionBuilder shows unavailable languages as disabled "(not installed)"
+  options, defaults new script steps to an installed language, and blocks
+  creating a Script step when the server reports no interpreter. It probes at
+  server startup. Regression tests cover server resolution, protocol round-trip,
+  store propagation, defaults, and disabled options.
 - **v0.4.24 — Android long-idle reconnect.** After a long freeze, a Hello RPC
   timeout was classified fatal and ended the supervisor. `perform_hello()` now
   returns `HelloOutcome::Retry` for transient RPC failures; `authenticate()`
@@ -439,6 +467,12 @@ generated from `docs/release-v0.4.30.md`.
   First launch is right-click -> Open; server needs Accessibility for input
   injection and Local Network permission. Physical Mac runtime validation is
   still recommended (CI verifies build/package/sign structure, not TCC input).
+  The release workflow uses repository secrets `MACOS_SIGNING_CERTIFICATE`
+  (base64 PKCS#12) and `MACOS_SIGNING_CERTIFICATE_PASSWORD`; the imported
+  self-signed certificate fingerprint is `EA2D6EEE622A4668AF3691E773237E1EE7A613E5`.
+  Signing by that SHA-1 fingerprint produces the stable requirement
+  `certificate root = H"ea2d6eee622a4668af3691e773237e1ee7a613e5"` (no cdhash),
+  so TCC grants persist across releases signed with the same certificate.
 - Runtime `target/` contains local evidence/logs and ad-hoc release scripts; do
   not commit it. At the v0.4.29 checkpoint the repo also had untracked
   `.claude/`, `backup/`, and a phone screenshot; they are not source.
@@ -477,6 +511,9 @@ generated from `docs/release-v0.4.30.md`.
 ## Current known limitations (as of v0.4.30)
 
 - Not notarized/Developer ID signed on macOS; no Apple credentials configured.
+  The self-signed persistent identity is only a TCC stability measure, not
+  Gatekeeper trust. Its permission persistence still needs a physical update
+  check after the next certified release.
 - No prebuilt Linux artifact; Linux source support is not device-validated.
 - Android v0.4.30 uses a new debug signing key; it cannot install in place over
   v0.4.27–v0.4.29. Uninstall the old app once before installing v0.4.30.

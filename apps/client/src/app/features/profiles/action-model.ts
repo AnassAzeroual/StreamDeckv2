@@ -192,32 +192,82 @@ export function parseNumber(value: string): number {
   return Number.isFinite(parsed) ? Math.max(0, Math.round(parsed)) : 0;
 }
 
+const SCRIPT_LANGUAGE_ORDER: readonly ScriptLanguageDto[] = [
+  'python',
+  'powershell',
+  'pwsh',
+  'sh',
+  'bash',
+];
+
+const MACOS_SCRIPT_LANGUAGE_ORDER: readonly ScriptLanguageDto[] = [
+  'sh',
+  'bash',
+  'python',
+  'pwsh',
+  'powershell',
+];
+
+/** Whether a script language can be used on the connected server. */
+export function scriptLanguageAvailable(
+  language: ScriptLanguageDto,
+  available: readonly ScriptLanguageDto[] | null,
+): boolean {
+  return available === null || available.includes(language);
+}
+
+/**
+ * Pick the default language for a new script step.
+ *
+ * An older server omits availability: keep the legacy platform default.
+ * A current server sends the interpreter list, so choose from that list only.
+ */
+export function defaultScriptLanguage(
+  platform: ServerPlatformDto | null,
+  available: readonly ScriptLanguageDto[] | null = null,
+): ScriptLanguageDto {
+  const preferred = platform === 'macos' ? MACOS_SCRIPT_LANGUAGE_ORDER : SCRIPT_LANGUAGE_ORDER;
+  if (available === null) return preferred[0] ?? 'python';
+  return (
+    preferred.find((language) => available.includes(language)) ??
+    available[0] ??
+    preferred[0] ??
+    'python'
+  );
+}
+
+function defaultScriptCode(language: ScriptLanguageDto): string {
+  switch (language) {
+    case 'python':
+      return 'print("Hello from StreamDeck")';
+    case 'powershell':
+    case 'pwsh':
+      return 'Write-Output "Hello from StreamDeck"';
+    case 'sh':
+    case 'bash':
+      return 'echo "Hello from StreamDeck"';
+  }
+}
+
 /** Build a sensible starting step for a type (also used by templates). */
 export function defaultStep(
   type: StepType,
   profiles: readonly ProfileSummaryDto[],
   platform: ServerPlatformDto | null = null,
+  availableScriptLanguages: readonly ScriptLanguageDto[] | null = null,
 ): CustomActionStep {
   const macos = platform === 'macos';
   switch (type) {
-    case 'script':
-      // macOS always ships a POSIX shell, while Python 3 may require Xcode
-      // Command Line Tools; use sh for the default macOS test script.
-      return macos
-        ? {
-            type: 'script',
-            language: 'sh',
-            code: 'echo "Hello from StreamDeck"',
-            timeoutMs: 15000,
-            delayMs: 0,
-          }
-        : {
-            type: 'script',
-            language: 'python',
-            code: 'print("Hello from StreamDeck")',
-            timeoutMs: 15000,
-            delayMs: 0,
-          };
+    case 'script': {
+      const language = defaultScriptLanguage(platform, availableScriptLanguages);
+      return {
+        type: 'script',
+        language,
+        code: defaultScriptCode(language),
+        timeoutMs: 15000,
+        delayMs: 0,
+      };
+    }
     case 'hotkey':
       return { type: 'hotkey', key: macos ? 'meta+shift+s' : 'ctrl+shift+s', delayMs: 0 };
     case 'text':
@@ -377,6 +427,7 @@ export function createTemplate(
   kind: CreateKind,
   profiles: readonly ProfileSummaryDto[],
   platform: ServerPlatformDto | null = null,
+  availableScriptLanguages: readonly ScriptLanguageDto[] | null = null,
 ): CustomAction | null {
   const base = {
     id: newCustomActionId(),
@@ -393,7 +444,7 @@ export function createTemplate(
         ...base,
         name: 'My Script',
         icon: 'terminal',
-        steps: [defaultStep('script', profiles, platform)],
+        steps: [defaultStep('script', profiles, platform, availableScriptLanguages)],
       };
     case 'multi':
       return {

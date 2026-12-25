@@ -463,7 +463,7 @@ npm run tauri android build -- --apk --target aarch64
   23 tests.
 - `streamdeck_script`: `ScriptId`, `ScriptDef`, `ScriptRunnerKind`, `RunnerConfig`,
   `PreflightCheck`, `ScriptRunContext`, `ScriptRunner` (`new`, `run`, `preflight`,
-  `preflight_all`), `ScriptRun`/`ScriptRunStatus`. 5 unit + 21 integration tests.
+  `preflight_all`), `ScriptRun`/`ScriptRunStatus`. 6 unit + 21 integration tests.
 - `streamdeck_discovery`: `Advertiser` (`start`, `update`, `shutdown`), `Browser`
   (`start`, `verify`, `shutdown`), `DiscoveryEvent`, `DiscoveredServer`,
   options/config. 12 tests + 2 ignored multicast tests.
@@ -483,9 +483,9 @@ npm run tauri android build -- --apk --target aarch64
   `ConnectionSupervisor` (shared deck bootstrap/apply/RPCs/custom actions),
   `StateProjection` (incl. `CatalogChanged` and local countdown ticking),
   `ClientCore`, `ClientEvent`/
-  `CoreSnapshot`. 44 tests.
+  `CoreSnapshot`. 45 tests.
 - `apps/server`: `streamdeck-server` binary; config, data, pairing, profiles,
-  deck compiler, session, runtime, exec, system, logging, app-list, server-identity modules; 78 unit + 10
+  deck compiler, session, runtime, exec, system, logging, app-list, server-identity modules; 79 unit + 10
   loopback + 1 console e2e tests (`tests/loopback.rs`, `tests/console_e2e.rs`;
   mDNS advertise test ignored). Shared deck lives in
   `<data>/shared_profiles.json`; inline scripts materialize under
@@ -502,5 +502,4 @@ npm run tauri android build -- --apk --target aarch64
 The architecture and protocol documents define the invariants these APIs
 implement. Counts are from the 2026-12-24 verification run on macOS; Linux and
 Windows CI plus device validation cover behavior that unit tests cannot.
-
 

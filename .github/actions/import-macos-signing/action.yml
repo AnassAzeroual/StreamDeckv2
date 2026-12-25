@@ -1,0 +1,51 @@
+name: Import macOS signing identity
+description: Import the stable StreamDeck code-signing certificate into an ephemeral keychain.
+
+inputs:
+  certificate:
+    description: Base64-encoded, password-protected PKCS#12 signing certificate
+    required: true
+  password:
+    description: Password for the PKCS#12 certificate
+    required: true
+
+outputs:
+  identity:
+    description: SHA-1 fingerprint accepted by codesign for the imported certificate
+    value: ${{ steps.import.outputs.identity }}
+  keychain:
+    description: Path of the temporary signing keychain
+    value: ${{ steps.import.outputs.keychain }}
+
+runs:
+  using: composite
+  steps:
+    - id: import
+      shell: bash
+      env:
+        SIGNING_CERTIFICATE_BASE64: ${{ inputs.certificate }}
+        SIGNING_CERTIFICATE_PASSWORD: ${{ inputs.password }}
+      run: |
+        set -euo pipefail
+        if [ -z "$SIGNING_CERTIFICATE_BASE64" ] || [ -z "$SIGNING_CERTIFICATE_PASSWORD" ]; then
+          echo "::error::Missing MACOS_SIGNING_CERTIFICATE or MACOS_SIGNING_CERTIFICATE_PASSWORD secret"
+          exit 1
+        fi
+        KEYCHAIN="$RUNNER_TEMP/streamdeck-signing.keychain-db"
+        KEYCHAIN_PASSWORD="$(openssl rand -hex 24)"
+        SIGNING_P12="$RUNNER_TEMP/streamdeck-signing.p12"
+        printf '%s' "$SIGNING_CERTIFICATE_BASE64" | base64 --decode > "$SIGNING_P12"
+        chmod 600 "$SIGNING_P12"
+        security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+        security set-keychain-settings -lut 21600 "$KEYCHAIN"
+        security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+        security import "$SIGNING_P12" -k "$KEYCHAIN" -P "$SIGNING_CERTIFICATE_PASSWORD" -A >/dev/null
+        rm -f "$SIGNING_P12"
+        security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" >/dev/null
+        IDENTITY="$(security find-identity -p codesigning "$KEYCHAIN" | sed -n 's/^ *[0-9]*) \([0-9A-F]\{40\}\) .*/\1/p' | head -1)"
+        if [ -z "$IDENTITY" ]; then
+          echo "::error::The imported macOS signing certificate is not available to codesign"
+          exit 1
+        fi
+        echo "identity=$IDENTITY" >> "$GITHUB_OUTPUT"
+        echo "keychain=$KEYCHAIN" >> "$GITHUB_OUTPUT"

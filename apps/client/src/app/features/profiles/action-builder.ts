@@ -23,6 +23,7 @@ import {
   STEP_TYPES,
   defaultStep,
   parseNumber,
+  scriptLanguageAvailable,
   withAutoDelayName,
   type StepType,
 } from './action-model';
@@ -49,6 +50,7 @@ export class ActionBuilder {
   readonly profiles = input.required<readonly ProfileSummaryDto[]>();
   readonly applications = input.required<readonly ApplicationDto[]>();
   readonly platform = input<ServerPlatformDto | null>(null);
+  readonly availableLanguages = input<readonly ScriptLanguageDto[] | null>(null);
   readonly showDelete = input(false);
 
   readonly changed = output<CustomAction>();
@@ -63,6 +65,10 @@ export class ActionBuilder {
   protected readonly pickerStep = signal<number | null>(null);
 
   protected readonly isMacos = computed(() => this.platform() === 'macos');
+  protected readonly hasAvailableScriptLanguage = computed(() => {
+    const available = this.availableLanguages();
+    return available === null || available.length > 0;
+  });
   protected readonly launchTargetPlaceholder = computed(() =>
     this.isMacos()
       ? '/System/Applications/Calculator.app or /Applications/MyApp.app'
@@ -128,6 +134,20 @@ export class ActionBuilder {
     return step as FolderStep;
   }
 
+  protected isLanguageAvailable(language: ScriptLanguageDto): boolean {
+    return scriptLanguageAvailable(language, this.availableLanguages());
+  }
+
+  protected languageLabel(language: { value: ScriptLanguageDto; label: string }): string {
+    return this.isLanguageAvailable(language.value)
+      ? language.label
+      : `${language.label} (not installed)`;
+  }
+
+  protected isStepTypeAvailable(type: StepType): boolean {
+    return type !== 'script' || this.hasAvailableScriptLanguage();
+  }
+
   protected prettyChord(chord: string): string {
     return prettyChord(chord, this.platform());
   }
@@ -178,7 +198,12 @@ export class ActionBuilder {
   }
 
   protected changeStepType(index: number, event: Event): void {
-    this.updateStep(index, defaultStep(valueOf(event) as StepType, this.profiles(), this.platform()));
+    const type = valueOf(event) as StepType;
+    if (!this.isStepTypeAvailable(type)) return;
+    this.updateStep(
+      index,
+      defaultStep(type, this.profiles(), this.platform(), this.availableLanguages()),
+    );
   }
 
   protected removeStep(index: number): void {
@@ -186,11 +211,13 @@ export class ActionBuilder {
   }
 
   protected addStep(): void {
+    const type = this.addType();
+    if (!this.isStepTypeAvailable(type)) return;
     this.emit({
       ...this.action(),
       steps: [
         ...this.action().steps,
-        defaultStep(this.addType(), this.profiles(), this.platform()),
+        defaultStep(type, this.profiles(), this.platform(), this.availableLanguages()),
       ],
     });
   }
@@ -211,7 +238,9 @@ export class ActionBuilder {
   }
 
   protected setScriptLanguage(index: number, step: ScriptStep, event: Event): void {
-    this.updateStep(index, { ...step, language: valueOf(event) as ScriptLanguageDto });
+    const language = valueOf(event) as ScriptLanguageDto;
+    if (!this.isLanguageAvailable(language)) return;
+    this.updateStep(index, { ...step, language });
   }
 
   protected setScriptTimeout(index: number, step: ScriptStep, event: Event): void {

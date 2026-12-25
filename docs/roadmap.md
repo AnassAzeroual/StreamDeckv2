@@ -52,7 +52,7 @@ all architecture decisions have an owner and a testable contract.
       worker thread, cancellation, health. 23 unit tests; no OS input injected.
 - [x] `streamdeck-script`: registry, interpreter resolution, preflight checks,
       process-tree execution, bounded capture, timeout/cancel, run results;
-      5 unit + 21 integration tests (Python/PowerShell/sh/timeout tree-kill/cancel/cap).
+      6 unit + 21 integration tests (Python/PowerShell/sh/timeout tree-kill/cancel/cap).
 - [x] `streamdeck-discovery`: advertiser/browser/verify, TXT ↔ type, address
       merge, Wi-Fi-only filter; 12 tests + 2 ignored multicast loopback tests
       (pass with `--ignored --test-threads=1` on the dev host).
@@ -143,7 +143,7 @@ across test restarts (temp data dirs).
       verify); ConnectionSupervisor (pin+token auth, Hello/Pair, RPC timeouts,
       idempotent execute, **shared-profile bootstrap/apply/broadcast and profile
       RPCs**, reconnect backoff, server switch, pairing store); StateProjection
-      (offline/missing/pending/running/active/flash precedence); 44 tests.
+      (offline/missing/pending/running/active/flash precedence); 45 tests.
 - [x] Tauri shell: narrow DTOs, tauri-specta commands/events (23 commands, 7
       events), bindings export; identity/name; token/pinned-fingerprint storage in
       app data; profile file dialogs + fs; CSP/capabilities.
@@ -329,7 +329,7 @@ summary (2026-12-24):
 
 - **Architecture, protocol, workspace, ADRs, research, config/profile samples:**
   implemented; shipped config and starter profiles are demo-free (the demo catalog lives only in apps/server/tests/fixtures/demo/ for tests).
-- **Libraries:** protocol (49+1 tests), input (23), script (5 unit + 21
+- **Libraries:** protocol (49+1 tests), input (23), script (6 unit + 21
   integration), discovery (12 + 2 ignored loopback), transport (13 + doctest),
   engine (47) — the core suite passes on the current macOS host. The CI workflow
   runs it on Ubuntu, Windows and macOS; physical platform behavior still needs
@@ -340,10 +340,10 @@ summary (2026-12-24):
   `--list-paired`/`--unpair`, shared deck store (profiles + custom actions) +
   bootstrap/broadcast + `--import-profiles`, runtime custom-action compile and
   catalog broadcast, inline script execution, open-url/launch/switch-profile
-  system steps — 78 unit + 10 QUIC loopback (+1 ignored) + 1 console e2e tests
+  system steps — 79 unit + 10 QUIC loopback (+1 ignored) + 1 console e2e tests
   green; mDNS
   advertise test `#[ignore]` by default (passes with `--ignored` on the dev host).
-- **Client:** `streamdeck-client-core` (44 tests), Tauri shell with 29 typed
+- **Client:** `streamdeck-client-core` (45 tests), Tauri shell with 29 typed
   commands + 7 events and committed bindings, Angular 22 UI; `npm run build` and
   `cargo check -p streamdeck-client` green; Windows release exe built and driven
   for sync + action-builder tests.

@@ -81,3 +81,35 @@ jobs:
         run: npm run test:ci
       - name: Build Angular production bundle
         run: npm run build
+
+  macos-signing:
+    name: macOS signing identity
+    # Repository secrets are not available to pull requests from forks. The
+    # release workflow also imports and verifies this identity before shipping.
+    if: github.event_name == 'push'
+    runs-on: macos-15-intel
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Import macOS signing identity
+        id: signing
+        uses: ./.github/actions/import-macos-signing
+        with:
+          certificate: ${{ secrets.MACOS_SIGNING_CERTIFICATE }}
+          password: ${{ secrets.MACOS_SIGNING_CERTIFICATE_PASSWORD }}
+      - name: Sign and verify a probe binary
+        env:
+          SIGN_IDENTITY: ${{ steps.signing.outputs.identity }}
+          SIGN_KEYCHAIN: ${{ steps.signing.outputs.keychain }}
+        run: |
+          set -euo pipefail
+          PROBE="$RUNNER_TEMP/streamdeck-signing-probe"
+          cp /bin/echo "$PROBE"
+          codesign --force --sign "$SIGN_IDENTITY" --keychain "$SIGN_KEYCHAIN" --timestamp=none "$PROBE"
+          codesign --verify --strict "$PROBE"
+          codesign -dv --verbose=2 "$PROBE" 2>&1 | grep -F 'Authority=StreamDeck Local Code Signing'
+          codesign -d -r- "$PROBE" 2>&1 | tee "$RUNNER_TEMP/signing-probe-requirement.txt"
+          grep -F 'certificate root = H"' "$RUNNER_TEMP/signing-probe-requirement.txt"
+      - name: Remove macOS signing keychain
+        if: always()
+        run: security delete-keychain "$RUNNER_TEMP/streamdeck-signing.keychain-db" || true

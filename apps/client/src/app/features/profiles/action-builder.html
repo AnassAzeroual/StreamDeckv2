@@ -79,7 +79,16 @@
               (change)="changeStepType($index, $event)"
             >
               @for (type of stepTypes; track type.value) {
-                <option [value]="type.value" [selected]="type.value === step.type">
+                <option
+                  [value]="type.value"
+                  [selected]="type.value === step.type"
+                  [disabled]="!isStepTypeAvailable(type.value)"
+                  [title]="
+                    isStepTypeAvailable(type.value)
+                      ? ''
+                      : 'No script interpreter is installed on the connected PC.'
+                  "
+                >
                   {{ type.label }}
                 </option>
               }
@@ -114,8 +123,14 @@
                       <option
                         [value]="language.value"
                         [selected]="language.value === script.language"
+                        [disabled]="!isLanguageAvailable(language.value)"
+                        [title]="
+                          isLanguageAvailable(language.value)
+                            ? ''
+                            : 'No ' + language.label + ' interpreter found on the connected PC.'
+                        "
                       >
-                        {{ language.label }}
+                        {{ languageLabel(language) }}
                       </option>
                     }
                   </select>
@@ -156,6 +171,16 @@
                   (input)="setScriptCode($index, script, $event)"
                 ></textarea>
               </label>
+              @if (!isLanguageAvailable(script.language)) {
+                <p
+                  class="hint hint-warning"
+                  [attr.data-testid]="'step-' + $index + '-language-unavailable'"
+                >
+                  <strong>Language unavailable:</strong> no interpreter for this language was found
+                  on the connected PC. Choose an installed language or install its interpreter on
+                  the server.
+                </p>
+              }
               @if (!isMacos() && (script.language === 'sh' || script.language === 'bash')) {
                 <p class="hint hint-warning">
                   <strong>Windows note:</strong> sh/bash use Git Bash (auto-detected) or WSL.
@@ -429,7 +454,16 @@
         (change)="setAddType($event)"
       >
         @for (type of stepTypes; track type.value) {
-          <option [value]="type.value" [selected]="type.value === addType()">
+          <option
+            [value]="type.value"
+            [selected]="type.value === addType()"
+            [disabled]="!isStepTypeAvailable(type.value)"
+            [title]="
+              isStepTypeAvailable(type.value)
+                ? ''
+                : 'No script interpreter is installed on the connected PC.'
+            "
+          >
             {{ type.label }}
           </option>
         }

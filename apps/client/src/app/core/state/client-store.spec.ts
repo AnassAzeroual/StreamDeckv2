@@ -141,6 +141,23 @@ describe('ClientStore', () => {
     expect(store.systemActions()[0]?.name).toBe('Shut down');
   });
 
+  it('exposes interpreter availability from the connected server', async () => {
+    const snapshot = connected();
+    (snapshot.connection as { availableScriptLanguages?: string[] }).availableScriptLanguages = [
+      'sh',
+      'bash',
+    ];
+    api.getAppSnapshot.mockResolvedValue(snapshot);
+    const store = TestBed.inject(ClientStore);
+
+    await store.start();
+    expect(store.serverScriptLanguages()).toEqual(['sh', 'bash']);
+
+    api.getAppSnapshot.mockResolvedValue(disconnected());
+    await store.refresh(true);
+    expect(store.serverScriptLanguages()).toBeNull();
+  });
+
   it('loads application icons separately from snapshots and caches them per app set', async () => {
     const withApps = connected();
     (withApps as { applications: unknown[] }).applications = [

@@ -4,6 +4,7 @@ import type {
   ApplicationDto,
   CustomActionDto_Serialize as CustomAction,
   ProfileSummaryDto,
+  ScriptLanguageDto,
 } from '../../core/api/bindings';
 import { ActionBuilder } from './action-builder';
 
@@ -39,12 +40,18 @@ describe('ActionBuilder', () => {
     TestBed.resetTestingModule();
   });
 
-  async function create(initial: CustomAction, showDelete = false, platform: 'windows' | 'macos' = 'windows') {
+  async function create(
+    initial: CustomAction,
+    showDelete = false,
+    platform: 'windows' | 'macos' = 'windows',
+    availableLanguages: readonly ScriptLanguageDto[] | null = null,
+  ) {
     const fixture = TestBed.createComponent(ActionBuilder);
     fixture.componentRef.setInput('action', initial);
     fixture.componentRef.setInput('profiles', profiles);
     fixture.componentRef.setInput('applications', applications);
     fixture.componentRef.setInput('platform', platform);
+    fixture.componentRef.setInput('availableLanguages', availableLanguages);
     fixture.componentRef.setInput('showDelete', showDelete);
     fixture.detectChanges();
     await fixture.whenStable();
@@ -187,6 +194,74 @@ describe('ActionBuilder', () => {
     const target = root.querySelector<HTMLInputElement>('[data-testid="step-1-target"]')!;
     expect(target.placeholder).toContain('.app');
     expect(target.placeholder).not.toContain('notepad');
+  });
+
+  it('disables and labels script languages the server does not report', async () => {
+    const script = action({
+      name: 'My Script',
+      steps: [
+        { type: 'script', language: 'python', code: 'print("hi")', timeoutMs: 15000, delayMs: 0 },
+      ],
+    });
+    const { fixture } = await create(script, false, 'macos', ['sh', 'bash']);
+    const root = fixture.nativeElement as HTMLElement;
+    const select = root.querySelector<HTMLSelectElement>('[data-testid="step-0-language"]')!;
+    const options = Array.from(select.options);
+    const python = options.find((option) => option.value === 'python')!;
+    const sh = options.find((option) => option.value === 'sh')!;
+
+    expect(python.disabled).toBe(true);
+    expect(python.textContent).toContain('Python (not installed)');
+    expect(sh.disabled).toBe(false);
+    expect(sh.textContent?.trim()).toBe('sh');
+
+    select.value = 'python';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    fixture.detectChanges();
+    expect(script.steps[0]).toMatchObject({ type: 'script', language: 'python' });
+
+    fixture.componentRef.setInput('availableLanguages', ['python', 'sh']);
+    fixture.detectChanges();
+    const updated = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelector<HTMLSelectElement>(
+        '[data-testid="step-0-language"]',
+      )!.options,
+    ).find((option) => option.value === 'python')!;
+    expect(updated.disabled).toBe(false);
+    expect(updated.textContent?.trim()).toBe('Python');
+  });
+
+  it('uses an installed language for a new script step', async () => {
+    const { fixture, latest } = await create(action(), false, 'windows', ['powershell']);
+    const root = fixture.nativeElement as HTMLElement;
+    const addType = root.querySelector<HTMLSelectElement>('[data-testid="add-step-type"]')!;
+    addType.value = 'script';
+    addType.dispatchEvent(new Event('change', { bubbles: true }));
+    fixture.detectChanges();
+    root.querySelector<HTMLButtonElement>('[data-testid="add-step"]')!.click();
+    fixture.detectChanges();
+
+    expect(latest().steps[1]).toMatchObject({
+      type: 'script',
+      language: 'powershell',
+      code: 'Write-Output "Hello from StreamDeck"',
+    });
+  });
+
+  it('blocks adding a script step when the server reports no interpreter', async () => {
+    const { fixture, latest } = await create(action(), false, 'windows', []);
+    const before = latest().steps.length;
+    const root = fixture.nativeElement as HTMLElement;
+    const addType = root.querySelector<HTMLSelectElement>('[data-testid="add-step-type"]')!;
+    const scriptOption = Array.from(addType.options).find((option) => option.value === 'script')!;
+    expect(scriptOption.disabled).toBe(true);
+
+    addType.value = 'script';
+    addType.dispatchEvent(new Event('change', { bubbles: true }));
+    fixture.detectChanges();
+    root.querySelector<HTMLButtonElement>('[data-testid="add-step"]')!.click();
+    fixture.detectChanges();
+    expect(latest().steps).toHaveLength(before);
   });
 
   it('renders a folder action without step controls and picks a launch application', async () => {

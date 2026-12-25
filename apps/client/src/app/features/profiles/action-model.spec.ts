@@ -11,9 +11,11 @@ import {
   createUserActionTemplate,
   createUserToggleTemplate,
   defaultStep,
+  defaultScriptLanguage,
   emptyKey,
   formatDelayDuration,
   parseNumber,
+  scriptLanguageAvailable,
   totalDelayMs,
   withAutoDelayName,
 } from './action-model';
@@ -125,6 +127,31 @@ describe('action model', () => {
       args: [],
       delayMs: 0,
     });
+  });
+
+  it('chooses only interpreter languages reported by the server', () => {
+    expect(defaultScriptLanguage('windows', ['powershell', 'sh'])).toBe('powershell');
+    expect(defaultScriptLanguage('macos', ['python', 'sh'])).toBe('sh');
+    expect(defaultScriptLanguage('windows', ['bash'])).toBe('bash');
+    expect(defaultScriptLanguage('windows', [])).toBe('python');
+    expect(defaultScriptLanguage('macos', null)).toBe('sh');
+    expect(defaultStep('script', profiles, 'windows', ['powershell'])).toMatchObject({
+      type: 'script',
+      language: 'powershell',
+      code: 'Write-Output "Hello from StreamDeck"',
+    });
+    expect(defaultStep('script', profiles, 'macos', ['python'])).toMatchObject({
+      type: 'script',
+      language: 'python',
+      code: 'print("Hello from StreamDeck")',
+    });
+    expect(createTemplate('script', profiles, 'windows', ['powershell'])?.steps[0]).toMatchObject({
+      type: 'script',
+      language: 'powershell',
+    });
+    expect(scriptLanguageAvailable('python', ['sh'])).toBe(false);
+    expect(scriptLanguageAvailable('python', ['python', 'sh'])).toBe(true);
+    expect(scriptLanguageAvailable('python', null)).toBe(true);
   });
 
   it('creates the Stream Deck timer as an editable five-minute countdown', () => {

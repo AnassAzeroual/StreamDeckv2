@@ -36,7 +36,7 @@ use crate::{
         ActionCatalog, ActionState, ExecutionOutcome, InstalledApplication, MAX_ACTIONS_IN_CATALOG,
         StateSnapshot, SystemActionDescriptor,
     },
-    deck::CustomAction,
+    deck::{CustomAction, ScriptLanguage},
     discovery::{ClientPlatform, PairingMode, ServerPlatform},
     ids::{
         ActionId, ClientId, ClientToken, PairingPin, ProfileId, RequestId, RunId, ServerId,
@@ -395,6 +395,14 @@ pub struct ServerInfo {
     pub protocol_version: u16,
     /// Server OS family.
     pub platform: ServerPlatform,
+    /// Script languages whose interpreter was found on the server.
+    ///
+    /// `None` is sent by older servers that predate this capability; an empty
+    /// list means the server found no usable interpreter. Clients should treat
+    /// `None` as unknown (keep the legacy fixed language list) and an empty
+    /// list as "no language available".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub available_script_languages: Option<Vec<ScriptLanguage>>,
 }
 
 /// Replies sent by the server on the control stream.
@@ -780,7 +788,7 @@ mod tests {
     use super::*;
     use crate::{
         action::ActionDescriptor,
-        deck::{CustomAction, CustomActionStep, ScriptLanguage},
+        deck::{CustomAction, CustomActionStep},
         discovery::PairingMode,
         icon::IconName,
         ids::{ClientId, ProfileId},
@@ -858,6 +866,7 @@ mod tests {
                 app_version: "0.1.0".to_owned(),
                 protocol_version: PROTOCOL_VERSION,
                 platform: ServerPlatform::Windows,
+                available_script_languages: None,
             },
         };
         let encoded = encode_frame(&renamed).expect("encode");
@@ -877,6 +886,10 @@ mod tests {
                     app_version: "0.1.0".to_owned(),
                     protocol_version: PROTOCOL_VERSION,
                     platform: ServerPlatform::Windows,
+                    available_script_languages: Some(vec![
+                        ScriptLanguage::Python,
+                        ScriptLanguage::Pwsh,
+                    ]),
                 },
                 catalog: ActionCatalog {
                     actions: vec![ActionDescriptor {
@@ -924,6 +937,7 @@ mod tests {
                     app_version: "0.1.0".to_owned(),
                     protocol_version: PROTOCOL_VERSION,
                     platform: ServerPlatform::Windows,
+                    available_script_languages: None,
                 },
             },
         };
@@ -1091,6 +1105,7 @@ mod tests {
                     app_version: "0.1.0".to_owned(),
                     protocol_version: PROTOCOL_VERSION,
                     platform: ServerPlatform::Linux,
+                    available_script_languages: None,
                 },
                 pairing: PairingMode::Pin,
             },

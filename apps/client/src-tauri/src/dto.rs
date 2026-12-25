@@ -554,6 +554,9 @@ pub struct ConnectionStatusDto {
     /// Server app version reported in the authenticated Hello/server-info event.
     /// Clients use this as an update hint when the GitHub API is rate-limited.
     pub server_version: Option<String>,
+    /// Script interpreters the connected server reported as available.
+    /// `None` means an older server omitted the capability.
+    pub available_script_languages: Option<Vec<ScriptLanguageDto>>,
     /// Status/diagnostic message.
     pub message: Option<String>,
     /// Reconnect attempt counter.
@@ -1476,6 +1479,10 @@ fn connection_status(view: &SupervisorView) -> ConnectionStatusDto {
         server_id: view.server_id.map(|id| id.to_string()),
         server_name: view.server_name.clone(),
         server_version: view.server_version.clone(),
+        available_script_languages: view
+            .available_script_languages
+            .as_ref()
+            .map(|languages| languages.iter().copied().map(script_language_dto).collect()),
         message: view.message.clone(),
         attempt: view.attempt,
         reconnect_in_ms: view.reconnect_in_ms,

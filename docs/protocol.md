@@ -370,9 +370,18 @@ rotate it after success and locks it for `pairing_pin_ttl_secs` after
   "name": "Streaming Rig",
   "app_version": "0.1.0",
   "protocol_version": 6,
-  "platform": "windows"
+  "platform": "windows",
+  "available_script_languages": ["python", "sh", "bash"]
 }
 ```
+
+`available_script_languages` is an optional additive capability. It lists the
+script languages whose interpreter resolves on the server (including configured
+interpreter overrides) at server startup: `python`, `powershell`, `sh`, `bash`,
+and `pwsh`. Older servers omit the field; clients must treat `None` as unknown
+and keep the legacy fixed language list. An explicitly empty list means the
+server found no usable script interpreter and should disable script-step
+creation. Older clients ignore the new field. No protocol bump is required.
 
 `ActionCatalog` / `ActionDescriptor`:
 

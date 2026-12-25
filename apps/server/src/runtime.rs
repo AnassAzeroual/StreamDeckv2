@@ -21,9 +21,10 @@ use streamdeck_engine::{
 use streamdeck_input::{InputHealth, InputStatus, InputWorker};
 use streamdeck_protocol::{
     CertificateFingerprint, ClientId, ClientPlatform, DiscoveryTxt, FeedbackMode, PROTOCOL_VERSION,
-    PairingMode, ProfileBundle, ProfileImportMode, ProfilesState, ServerId, ServerInfo,
-    ServerPlatform, TransportProtocol,
+    PairingMode, ProfileBundle, ProfileImportMode, ProfilesState, ScriptLanguage, ServerId,
+    ServerInfo, ServerPlatform, TransportProtocol,
 };
+use streamdeck_script::ScriptRunnerKind;
 use streamdeck_transport::{ServerEndpoint, ServerOptions, TransportError};
 use tokio::sync::Semaphore;
 use tokio::task::JoinHandle;
@@ -925,6 +926,25 @@ fn build_server_info(server_id: ServerId, loaded: &LoadedConfig) -> ServerInfo {
         app_version: env!("CARGO_PKG_VERSION").to_owned(),
         protocol_version: PROTOCOL_VERSION,
         platform: ServerPlatform::current(),
+        available_script_languages: Some(
+            loaded
+                .config
+                .runner
+                .available_runners()
+                .into_iter()
+                .map(script_language_from_runner)
+                .collect(),
+        ),
+    }
+}
+
+fn script_language_from_runner(runner: ScriptRunnerKind) -> ScriptLanguage {
+    match runner {
+        ScriptRunnerKind::Python => ScriptLanguage::Python,
+        ScriptRunnerKind::Sh => ScriptLanguage::Sh,
+        ScriptRunnerKind::Bash => ScriptLanguage::Bash,
+        ScriptRunnerKind::Pwsh => ScriptLanguage::Pwsh,
+        ScriptRunnerKind::Powershell => ScriptLanguage::Powershell,
     }
 }
 
@@ -1601,5 +1621,46 @@ mod tests {
         assert!(summary.contains(&server_id.to_string()));
         assert!(summary.contains("existing identity"));
         assert!(summary.contains("log level:      debug (from --log-level)"));
+    }
+
+    #[test]
+    fn server_info_reports_resolvable_script_languages_and_honors_overrides() {
+        use streamdeck_script::InterpreterOverride;
+
+        let mut loaded = load_config(&repo_config()).expect("example config");
+        for runner in [
+            ScriptRunnerKind::Python,
+            ScriptRunnerKind::Sh,
+            ScriptRunnerKind::Bash,
+            ScriptRunnerKind::Pwsh,
+            ScriptRunnerKind::Powershell,
+        ] {
+            loaded.config.runner.interpreters.insert(
+                runner,
+                InterpreterOverride {
+                    program: "definitely-not-a-real-interpreter-xyz".to_owned(),
+                    args: Vec::new(),
+                },
+            );
+        }
+
+        let unavailable = build_server_info(ServerId::new(), &loaded);
+        assert_eq!(unavailable.available_script_languages, Some(Vec::new()));
+
+        loaded.config.runner.interpreters.insert(
+            ScriptRunnerKind::Python,
+            InterpreterOverride {
+                program: std::env::current_exe()
+                    .expect("current test executable")
+                    .to_string_lossy()
+                    .into_owned(),
+                args: Vec::new(),
+            },
+        );
+        let available = build_server_info(ServerId::new(), &loaded);
+        assert_eq!(
+            available.available_script_languages,
+            Some(vec![ScriptLanguage::Python])
+        );
     }
 }

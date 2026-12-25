@@ -505,6 +505,7 @@
               [profiles]="profiles()"
               [applications]="applications()"
               [platform]="serverPlatform()"
+              [availableLanguages]="serverScriptLanguages()"
               (changed)="updateDraftAction($event)"
               (applicationPicked)="applyPickedApplication($event)"
             />
@@ -808,6 +809,7 @@
               [profiles]="profiles()"
               [applications]="applications()"
               [platform]="serverPlatform()"
+              [availableLanguages]="serverScriptLanguages()"
               [showDelete]="true"
               (changed)="updateDraftAction($event)"
               (applicationPicked)="applyPickedApplication($event)"

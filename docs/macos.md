@@ -21,9 +21,10 @@ Minimum macOS: **11.0 Big Sur**.
 Download `StreamDeck-<version>-macos-universal.dmg`, open it, and drag
 **StreamDeck** to Applications.
 
-Because the build is unsigned/ad-hoc, the first launch needs **right-click →
-Open**. If macOS still blocks it, open System Settings → Privacy & Security
-and choose **Open Anyway**. Allow **Local Network** access for mDNS discovery.
+The build is self-signed and not notarized, so the first launch needs
+**right-click → Open**. If macOS still blocks it, open System Settings →
+Privacy & Security and choose **Open Anyway**. Allow **Local Network** access
+for mDNS discovery.
 
 ## Server app
 
@@ -33,7 +34,7 @@ drag **StreamDeck Server** to Applications. The same volume includes
 
 First launch:
 
-1. Right-click **StreamDeck Server** → **Open** (ad-hoc signed, not notarized).
+1. Right-click **StreamDeck Server** → **Open** (self-signed, not notarized).
 2. Allow **Local Network** so phones can discover the server.
 3. Allow **Accessibility** in System Settings → Privacy & Security →
    Accessibility, then restart the app. On macOS 27+, Apple renamed this
@@ -56,8 +57,11 @@ First launch:
    permission prompt within that window; if the permission is denied, or the
    command does not finish in time, the deck reports a retryable failure with
    an actionable message instead of silently reporting success. Permissions
-   are tied to the ad-hoc signature, so after a rebuild/update you may need to
-   re-enable them in System Settings.
+   are tied to the code-signing identity. Releases signed with the same
+   `StreamDeck Local Code Signing` certificate retain the grant across updates.
+   If you first authorized an older ad-hoc build (through v0.4.30), reset the
+   stale entry once as described below before granting the certificate-signed
+   build.
 
 ### Creating keys on macOS
 
@@ -100,23 +104,39 @@ reopens it with `/usr/bin/open`. The server bundle keeps its existing
 `server.toml` and `scripts` directory during an update. Internal errors are
 reported in the app and server log. Windows continues to use PowerShell.
 
-Because these macOS builds are ad-hoc signed, an update changes the app's
-code hash. macOS may keep showing the Accessibility switch as ON while the new
-binary is untrusted; toggling alone may not refresh the record. Remove
-StreamDeck Server from the list and add it again, or run
-`tccutil reset Accessibility com.streamdeck.server`, then relaunch the app and
-enable it once.
+Releases from the certificate-signed macOS workflow (after v0.4.30) use one
+persistent self-signed certificate, `StreamDeck Local Code Signing`, whose
+SHA-1 fingerprint is `EA2D6EEE622A4668AF3691E773237E1EE7A613E5`. Their
+designated requirement is:
 
-The builds are ad-hoc signed, not Developer ID signed/notarized, so Gatekeeper
-requires the first-launch **Open** confirmation. CI validates both slices,
-the Info.plist, the bundle's default config, and the CLI `--check`; physical
-Mac runtime validation is still required for Accessibility, Automation and
-input actions.
+```text
+identifier "com.streamdeck.server" and certificate root = H"ea2d6eee622a4668af3691e773237e1ee7a613e5"
+```
+
+That requirement is stable across rebuilds, so an Accessibility grant given to
+that identity survives later releases signed with the same certificate. The
+certificate is self-signed and not notarized; Gatekeeper still requires the
+first-launch **Open** confirmation. Releases through v0.4.30 were ad-hoc signed
+and their permission was tied to the changing code hash. After updating from
+such an older build, remove StreamDeck Server from the list and add it again,
+or run `tccutil reset Accessibility com.streamdeck.server`, then relaunch and
+enable it once. Replacing or rotating the certificate (changing its root)
+likewise requires reauthorization.
+
+The GitHub release workflow imports two repository secrets:
+`MACOS_SIGNING_CERTIFICATE` (base64 PKCS#12) and
+`MACOS_SIGNING_CERTIFICATE_PASSWORD`. The local install helper uses the same
+identity from a local keychain. A push-to-main CI smoke job also imports the
+secret and signs a probe binary; fork pull requests skip it because they cannot
+read repository secrets. CI validates both slices, Info.plist, the bundle's
+default config, the CLI `--check`, and the certificate-based designated
+requirement; physical Mac runtime validation is still required for
+Accessibility, Automation and input actions.
 
 ### Manual TCC validation checklist
 
 These checks change macOS privacy state and are intentionally not part of
-automated tests. Run them on a physical Mac with a fresh ad-hoc build:
+automated tests. Run them on a physical Mac with a fresh self-signed build:
 
 1. Run a harmless app-authored Launch step: target `/usr/bin/osascript`, args
    `-e` and `tell application "System Events" to get name of first process`.
@@ -131,8 +151,9 @@ automated tests. Run them on a physical Mac with a fresh ad-hoc build:
    Confirm the step reports the retryable timeout and does not report success.
 5. Verify a `.app` launch, including one in `/System/Applications/Utilities`,
    and a website launch. Save a key, press it, and confirm it launches.
-6. Rebuild/update the ad-hoc app and confirm the documented permission
-   re-enablement flow works.
+6. Rebuild/update with the same certificate and confirm Accessibility and
+   Automation grants remain effective. Separately test that an old ad-hoc
+   install needs the documented reset/re-enable flow once.
 
 Do not use Lock, Sleep, Log out, Restart or Shut down for this checklist until
 you have saved all work and are ready for that system transition.

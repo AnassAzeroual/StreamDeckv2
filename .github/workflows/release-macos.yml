@@ -67,6 +67,13 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
+      - name: Import macOS signing identity
+        id: signing
+        uses: ./.github/actions/import-macos-signing
+        with:
+          certificate: ${{ secrets.MACOS_SIGNING_CERTIFICATE }}
+          password: ${{ secrets.MACOS_SIGNING_CERTIFICATE_PASSWORD }}
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
@@ -115,6 +122,19 @@ jobs:
           lipo -archs "$CLIENT_BIN" | grep -q 'arm64'
           lipo -archs "$CLIENT_BIN" | grep -q 'x86_64'
 
+      - name: Sign universal client app
+        env:
+          SIGN_IDENTITY: ${{ steps.signing.outputs.identity }}
+          SIGN_KEYCHAIN: ${{ steps.signing.outputs.keychain }}
+        run: |
+          set -euo pipefail
+          CLIENT_APP="target/universal-apple-darwin/release/bundle/macos/StreamDeck.app"
+          codesign --force --deep --sign "$SIGN_IDENTITY" --keychain "$SIGN_KEYCHAIN" --timestamp=none "$CLIENT_APP"
+          codesign --verify --deep --strict --verbose=2 "$CLIENT_APP"
+          codesign -dv --verbose=2 "$CLIENT_APP" 2>&1 | grep -F 'Authority=StreamDeck Local Code Signing'
+          codesign -d -r- "$CLIENT_APP" 2>&1 | tee "$RUNNER_TEMP/client-requirement.txt"
+          grep -F 'certificate root = H"' "$RUNNER_TEMP/client-requirement.txt"
+
       - name: Package client DMG and checksum
         env:
           TAG: ${{ inputs.tag }}
@@ -154,6 +174,10 @@ jobs:
           gh release upload "$TAG" release-artifacts/*.sha256 --clobber
           echo "Attached macOS client DMG to $TAG"
 
+      - name: Remove macOS signing keychain
+        if: always()
+        run: security delete-keychain "$RUNNER_TEMP/streamdeck-signing.keychain-db" || true
+
   server:
     name: macOS universal server
     needs: preflight
@@ -163,6 +187,13 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+
+      - name: Import macOS signing identity
+        id: signing
+        uses: ./.github/actions/import-macos-signing
+        with:
+          certificate: ${{ secrets.MACOS_SIGNING_CERTIFICATE }}
+          password: ${{ secrets.MACOS_SIGNING_CERTIFICATE_PASSWORD }}
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
@@ -180,6 +211,8 @@ jobs:
       - name: Build universal server app and CLI
         env:
           TAG: ${{ inputs.tag }}
+          SIGN_IDENTITY: ${{ steps.signing.outputs.identity }}
+          SIGN_KEYCHAIN: ${{ steps.signing.outputs.keychain }}
         run: |
           set -euo pipefail
           VERSION="${TAG#v}"
@@ -216,10 +249,13 @@ jobs:
           cp scripts/README.md "$APP/Contents/scripts/README.md"
           chmod +x "$APP/Contents/MacOS/streamdeck-server-app" "$SERVER_ROOT/streamdeck-server"
 
-          codesign --force --deep --sign - "$APP"
-          codesign --force --sign - "$SERVER_ROOT/streamdeck-server"
+          codesign --force --deep --sign "$SIGN_IDENTITY" --keychain "$SIGN_KEYCHAIN" --timestamp=none "$APP"
+          codesign --force --sign "$SIGN_IDENTITY" --keychain "$SIGN_KEYCHAIN" --timestamp=none "$SERVER_ROOT/streamdeck-server"
           codesign --verify --deep --strict "$APP"
           codesign --verify --strict "$SERVER_ROOT/streamdeck-server"
+          codesign -dv --verbose=2 "$APP" 2>&1 | grep -F 'Authority=StreamDeck Local Code Signing'
+          codesign -d -r- "$APP" 2>&1 | tee "$RUNNER_TEMP/server-requirement.txt"
+          grep -F 'certificate root = H"' "$RUNNER_TEMP/server-requirement.txt"
 
       - name: Smoke-check the universal server CLI and bundle config
         run: |
@@ -250,7 +286,7 @@ jobs:
           StreamDeck Server for macOS (universal: Apple Silicon arm64 + Intel x86_64)
 
           1. Drag "StreamDeck Server.app" to Applications.
-          2. First launch: right-click the app and choose Open (the build is unsigned/ad-hoc).
+          2. First launch: right-click the app and choose Open (self-signed, not notarized).
           3. Allow Accessibility when macOS asks (needed for keyboard/mouse actions).
              Allow Local Network when asked (needed for discovery and phone connections).
           4. The server starts its control center. Use "StreamDeck Server CLI" from Terminal for headless use.
@@ -308,3 +344,7 @@ jobs:
           gh release upload "$TAG" release-artifacts/*.dmg --clobber
           gh release upload "$TAG" release-artifacts/*.sha256 --clobber
           echo "Attached macOS server DMG to $TAG"
+
+      - name: Remove macOS signing keychain
+        if: always()
+        run: security delete-keychain "$RUNNER_TEMP/streamdeck-signing.keychain-db" || true

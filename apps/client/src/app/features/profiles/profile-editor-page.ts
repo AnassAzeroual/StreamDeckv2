@@ -167,6 +167,7 @@ export class ProfileEditorPage {
   protected readonly applications = this.store.applications;
   protected readonly systemActions = this.store.systemActions;
   protected readonly serverPlatform = this.store.serverPlatform;
+  protected readonly serverScriptLanguages = this.store.serverScriptLanguages;
   protected readonly streamDeckSleep = computed(
     () => this.systemActions().find((action) => action.id === 'os.sleep') ?? null,
   );
@@ -461,7 +462,12 @@ export class ProfileEditorPage {
       this.error.set('Connect to a PC to create custom actions.');
       return;
     }
-    const template = createTemplate(kind, this.profiles(), this.serverPlatform());
+    const template = createTemplate(
+      kind,
+      this.profiles(),
+      this.serverPlatform(),
+      this.serverScriptLanguages(),
+    );
     if (!template) {
       this.error.set('Create at least one profile before adding a switch-profile action.');
       return;
@@ -476,7 +482,12 @@ export class ProfileEditorPage {
       this.error.set('Connect to a PC to create actions.');
       return;
     }
-    const template = createTemplate(kind, this.profiles(), this.serverPlatform());
+    const template = createTemplate(
+      kind,
+      this.profiles(),
+      this.serverPlatform(),
+      this.serverScriptLanguages(),
+    );
     if (!template) {
       this.error.set('Create at least one profile before adding a switch-profile action.');
       return;

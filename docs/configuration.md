@@ -544,6 +544,11 @@ unresolvable interpreters as warnings/errors without executing anything.
   `powershell`/`pwsh` there. A "shell" requirement is met by `sh`/`bash` (Unix) and
   `cmd`-independent scripts can be run via PowerShell; `cmd.exe` batch files are
   not a supported runner in v1.
+- The server reports the languages whose interpreter currently resolves in
+  `ServerInfo.available_script_languages`. The key editor marks unavailable
+  choices "(not installed)" and disables them; new script steps choose an
+  installed language by default. Older servers omit the field, so their
+  clients keep the legacy list of all languages.
 - Scripts are foreground processes. A script that starts a long-lived daemon keeps
   the run alive until timeout; run daemons outside the runner.
 

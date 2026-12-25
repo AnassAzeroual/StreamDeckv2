@@ -29,8 +29,9 @@ use streamdeck_protocol::{
     ActionCatalog, ActionId, CertificateFingerprint, ClientInfo, ClientPlatform, ClientRequest,
     ClientToken, CustomAction, ErrorCode, InstalledApplication, PROTOCOL_VERSION, PairingMode,
     PairingPin, Profile, ProfileBundle, ProfileId, ProfileImportMode, ProfilesState, ReplyFrame,
-    RequestFrame, RequestId, RpcError, ServerEvent, ServerId, ServerInfo, ServerReply,
-    StateSnapshot, SystemActionDescriptor, UserAccountDescriptor, wire::validate_catalog,
+    RequestFrame, RequestId, RpcError, ScriptLanguage, ServerEvent, ServerId, ServerInfo,
+    ServerReply, StateSnapshot, SystemActionDescriptor, UserAccountDescriptor,
+    wire::validate_catalog,
 };
 use streamdeck_transport::{
     ClientEndpoint, accept_event_stream, open_control_stream,
@@ -140,6 +141,9 @@ pub struct SupervisorView {
     /// Server application version reported by the latest HelloAccepted / server
     /// info event. Used as an update hint when GitHub's API is unavailable.
     pub server_version: Option<String>,
+    /// Interpreter families reported by the server's latest `ServerInfo`.
+    /// `None` means an older server omitted the capability (unknown, not none).
+    pub available_script_languages: Option<Vec<ScriptLanguage>>,
     /// Human-readable status/diagnostic message.
     pub message: Option<String>,
     /// Reconnect attempt counter (0 when not reconnecting).
@@ -811,6 +815,10 @@ fn apply_server_renamed(
         if shared.selected == Some(server_id) {
             shared.view.server_name = Some(server.name.to_string());
             shared.view.server_version = Some(server.app_version.clone());
+            shared
+                .view
+                .available_script_languages
+                .clone_from(&server.available_script_languages);
         }
     }
     if let Some(fingerprint) = fingerprint
@@ -1390,6 +1398,7 @@ impl SessionRun {
         update_view(&self.ctx, self.generation, |view| {
             view.server_name = Some(server_name);
             view.server_version = Some(server.app_version.clone());
+            view.available_script_languages = server.available_script_languages.clone();
             view.phase = ConnectionPhase::Pairing;
             view.message = Some("Pairing required".to_owned());
         });
@@ -1561,6 +1570,7 @@ impl SessionRun {
         }
         shared.view.server_name = Some(session.server.name.to_string());
         shared.view.server_version = Some(session.server.app_version.clone());
+        shared.view.available_script_languages = session.server.available_script_languages.clone();
         shared.view.phase = ConnectionPhase::Syncing;
         shared.view.message = Some("Loading deck state…".to_owned());
         shared.view.pairing = PairingPhase::Idle;
@@ -2116,6 +2126,7 @@ mod tests {
             app_version: "0.4.5".to_owned(),
             protocol_version: PROTOCOL_VERSION,
             platform: ServerPlatform::Linux,
+            available_script_languages: Some(vec![ScriptLanguage::Python, ScriptLanguage::Bash]),
         }
     }
 
@@ -2225,6 +2236,30 @@ mod tests {
             }
             other => panic!("unexpected request: {other:?}"),
         }
+    }
+
+    #[tokio::test]
+    async fn begin_sync_retains_server_script_language_availability() {
+        let (run, dir) = test_session_run(5);
+        let mut server = test_server_info();
+        server.available_script_languages = Some(vec![ScriptLanguage::Sh, ScriptLanguage::Bash]);
+        let session = AuthenticatedSession {
+            server,
+            catalog: ActionCatalog::default(),
+            profiles: ProfilesState::default(),
+            applications: Vec::new(),
+            system_actions: Vec::new(),
+            user_accounts: Vec::new(),
+        };
+
+        assert!(run.begin_sync(&session));
+        let view = lock_shared(&run.ctx.shared).view.clone();
+        assert_eq!(
+            view.available_script_languages,
+            Some(vec![ScriptLanguage::Sh, ScriptLanguage::Bash])
+        );
+        drop(view);
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[tokio::test]

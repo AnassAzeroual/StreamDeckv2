@@ -8,6 +8,7 @@ import type {
   AppSnapshotDto_Serialize as AppSnapshot,
   CustomActionDto_Serialize as CustomAction,
   ProfileDto_Serialize as ProfileDto,
+  ScriptLanguageDto,
 } from '../../core/api/bindings';
 import { ClientApi } from '../../core/api/client-api';
 import { ClientStore } from '../../core/state/client-store';
@@ -99,10 +100,18 @@ describe('ProfileEditorPage', () => {
   let refresh: ReturnType<typeof vi.fn>;
   let applicationIcons: ReturnType<typeof signal<ReadonlyMap<string, string>>>;
   let serverPlatform: ReturnType<typeof signal<'windows' | 'macos'>>;
+  let serverScriptLanguages: ReturnType<typeof signal<readonly ScriptLanguageDto[] | null>>;
 
   beforeEach(async () => {
     localStorage.clear();
     serverPlatform = signal<'windows' | 'macos'>('windows');
+    serverScriptLanguages = signal<readonly ScriptLanguageDto[] | null>([
+      'python',
+      'powershell',
+      'sh',
+      'bash',
+      'pwsh',
+    ]);
     api = {
       getProfile: vi.fn().mockResolvedValue(structuredClone(profile)),
       saveProfile: vi.fn().mockImplementation(async (next: ProfileDto) => next),
@@ -138,6 +147,7 @@ describe('ProfileEditorPage', () => {
             applicationIcons,
             systemActions: signal(systemActions),
             serverPlatform,
+            serverScriptLanguages,
             userAccounts: signal(userAccounts),
             customActions: signal([action]),
             refresh,

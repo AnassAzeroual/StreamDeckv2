@@ -523,6 +523,11 @@ export type ConnectionStatusDto_Deserialize = {
 	 *  Clients use this as an update hint when the GitHub API is rate-limited.
 	 */
 	serverVersion?: string | null,
+	/**
+	 *  Script interpreters the connected server reported as available.
+	 *  `None` means an older server omitted the capability.
+	 */
+	availableScriptLanguages?: ScriptLanguageDto[] | null,
 	/**  Status/diagnostic message. */
 	message?: string | null,
 	/**  Reconnect attempt counter. */
@@ -546,6 +551,11 @@ export type ConnectionStatusDto_Serialize = {
 	 *  Clients use this as an update hint when the GitHub API is rate-limited.
 	 */
 	serverVersion: string | null,
+	/**
+	 *  Script interpreters the connected server reported as available.
+	 *  `None` means an older server omitted the capability.
+	 */
+	availableScriptLanguages: ScriptLanguageDto[] | null,
 	/**  Status/diagnostic message. */
 	message: string | null,
 	/**  Reconnect attempt counter. */

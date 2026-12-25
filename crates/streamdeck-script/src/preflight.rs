@@ -2,7 +2,9 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::config::{InterpreterOverride, Platform, PreflightCheck, ScriptDef, ScriptRunnerKind};
+use crate::config::{
+    InterpreterOverride, Platform, PreflightCheck, RunnerConfig, ScriptDef, ScriptRunnerKind,
+};
 use crate::error::ScriptPreflightError;
 use crate::id::ScriptId;
 
@@ -158,6 +160,27 @@ pub(crate) fn resolve_interpreter(
         runner: kind,
         tried,
     })
+}
+
+impl RunnerConfig {
+    /// Interpreter families that currently resolve on this host.
+    ///
+    /// A configured override replaces the platform default candidate chain, so
+    /// this matches the resolution used by a real run. The returned order is
+    /// stable: Python, sh, Bash, PowerShell 7, Windows PowerShell.
+    #[must_use]
+    pub fn available_runners(&self) -> Vec<ScriptRunnerKind> {
+        [
+            ScriptRunnerKind::Python,
+            ScriptRunnerKind::Sh,
+            ScriptRunnerKind::Bash,
+            ScriptRunnerKind::Pwsh,
+            ScriptRunnerKind::Powershell,
+        ]
+        .into_iter()
+        .filter(|runner| resolve_interpreter(*runner, &self.interpreters).is_ok())
+        .collect()
+    }
 }
 
 /// Locate Git for Windows' bundled `bash.exe` (used for bash/sh scripts and the
@@ -371,6 +394,39 @@ mod tests {
             }
             other => panic!("unexpected error: {other:?}"),
         }
+    }
+
+    #[test]
+    fn available_runners_use_configured_overrides() {
+        let mut config = RunnerConfig::default();
+        config.interpreters.insert(
+            ScriptRunnerKind::Python,
+            InterpreterOverride {
+                program: "definitely-not-a-real-interpreter-xyz".to_owned(),
+                args: vec![],
+            },
+        );
+        assert!(
+            !config
+                .available_runners()
+                .contains(&ScriptRunnerKind::Python)
+        );
+
+        config.interpreters.insert(
+            ScriptRunnerKind::Python,
+            InterpreterOverride {
+                program: std::env::current_exe()
+                    .expect("current test executable")
+                    .to_string_lossy()
+                    .into_owned(),
+                args: vec![],
+            },
+        );
+        assert!(
+            config
+                .available_runners()
+                .contains(&ScriptRunnerKind::Python)
+        );
     }
 
     #[test]

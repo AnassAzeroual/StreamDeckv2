@@ -15,6 +15,7 @@ import {
 } from '@angular/core';
 import type {
   AppSnapshotDto_Serialize as AppSnapshot,
+  ScriptLanguageDto,
   ServerPlatformDto,
 } from '../api/bindings';
 import { ClientApi, type FeedbackPayload } from '../api/client-api';
@@ -56,6 +57,14 @@ export class ClientStore {
     if (!id) return null;
     return this.servers().find((server) => server.id === id)?.platform ?? null;
   });
+  /**
+   * Script interpreters reported by the connected server.
+   * `null` means an older server did not report the capability; the editor
+   * keeps its legacy fixed list in that case.
+   */
+  readonly serverScriptLanguages = computed<readonly ScriptLanguageDto[] | null>(
+    () => this.connection()?.availableScriptLanguages ?? null,
+  );
   readonly deck = computed(() => this.snapshot()?.deck ?? null);
   readonly profiles = computed(() => this.snapshot()?.profiles ?? []);
   readonly customActions = computed(() => this.snapshot()?.customActions ?? []);
