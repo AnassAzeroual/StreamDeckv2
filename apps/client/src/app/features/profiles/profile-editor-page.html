@@ -22,7 +22,7 @@
 } @else if (keyEditorOpen() && draft()) {
   <app-page-frame
     [title]="effectiveKeyMode() === 'chooser' ? 'New key' : 'Edit key'"
-    [subtitle]="'Slot ' + (effectiveFocusSlot() + 1)"
+    [subtitle]="keyEditorSubtitle()"
     (close)="requestCloseKeyEditor()"
   >
     <div
@@ -488,89 +488,139 @@
         </div>
       } @else {
         <div class="key-editor" data-testid="key-editor-edit">
-          <div class="key-editor-toolbar">
+          <section class="key-editor-hero" aria-label="Key preview">
+            <div
+              class="key-editor-preview"
+              data-testid="key-preview"
+              [style.--key-accent]="keyPreview().color"
+              aria-hidden="true"
+            >
+              <span class="key-editor-preview-icon">
+                <app-icon [name]="keyPreview().icon" [size]="30" [strokeWidth]="1.9" />
+              </span>
+              <span class="key-editor-preview-label">{{ keyPreview().label }}</span>
+            </div>
+            <div class="key-editor-hero-copy">
+              <span class="key-editor-overline">Live key preview</span>
+              <p class="key-editor-hero-text">
+                This is how the key will look on your deck. Changes update the preview instantly.
+              </p>
+              @if (focusAction()) {
+                <span class="chip">{{ focusCustomAction() ? 'Custom action' : 'PC action' }}</span>
+              }
+            </div>
             <button
               type="button"
-              class="ghost-button small"
+              class="ghost-button key-editor-change"
               data-testid="change-action"
               (click)="setKeyEditorMode('chooser')"
             >
-              <app-icon name="pencil" [size]="13" /> Change action
+              <app-icon name="pencil" [size]="14" /> Change action
             </button>
-          </div>
+          </section>
 
-          @if (focusCustomAction(); as custom) {
-            <app-action-builder
-              [action]="custom"
-              [profiles]="profiles()"
-              [applications]="applications()"
-              [platform]="serverPlatform()"
-              [availableLanguages]="serverScriptLanguages()"
-              (changed)="updateDraftAction($event)"
-              (applicationPicked)="applyPickedApplication($event)"
-            />
-          } @else if (focusAction(); as action) {
-            <div class="key-editor-pc-action">
-              <span class="app-picker-icon" aria-hidden="true">
-                <app-icon [name]="action.icon" [size]="18" />
-              </span>
-              <span>{{ action.name }}</span>
+          <section class="key-editor-section" aria-label="Action settings">
+            <div class="key-editor-section-head">
+              <div>
+                <h2>Action</h2>
+                <p>Choose what this key does and adjust its configuration.</p>
+              </div>
             </div>
-          }
+
+            @if (focusCustomAction(); as custom) {
+              <app-action-builder
+                [action]="custom"
+                [profiles]="profiles()"
+                [applications]="applications()"
+                [platform]="serverPlatform()"
+                [availableLanguages]="serverScriptLanguages()"
+                (changed)="updateDraftAction($event)"
+                (applicationPicked)="applyPickedApplication($event)"
+              />
+            } @else if (focusAction(); as action) {
+              <div class="key-editor-pc-action">
+                <span class="app-picker-icon" aria-hidden="true">
+                  <app-icon [name]="action.icon" [size]="18" />
+                </span>
+                <span>{{ action.name }}</span>
+              </div>
+            }
+          </section>
 
           @if (focusKey(); as key) {
-            <label class="field">
-              <span>Icon</span>
-              <select data-testid="key-icon" (change)="setKeyIcon(effectiveFocusSlot(), $event)">
-                <option value="" [selected]="key.icon === null">
-                  Default
-                  @if (focusAction(); as action) {
-                    ({{ iconLabel(action.icon) }})
-                  }
-                </option>
-                @for (icon of iconNames; track icon) {
-                  <option [value]="icon" [selected]="key.icon === icon">
-                    {{ iconLabel(icon) }} — {{ icon }}
-                  </option>
-                }
-              </select>
-            </label>
+            <section class="key-editor-section key-editor-panel" aria-label="Key appearance">
+              <div class="key-editor-section-head">
+                <div>
+                  <h2>Key appearance</h2>
+                  <p>Override the action’s default icon and color for this key.</p>
+                </div>
+              </div>
 
-            <div class="field">
-              <span>Color</span>
-              <app-key-color-picker
-                [selected]="key.color"
-                (colorChange)="setKeyColor(effectiveFocusSlot(), $event)"
-              />
-            </div>
+              <div class="key-editor-appearance">
+                <label class="field">
+                  <span>Icon</span>
+                  <select data-testid="key-icon" (change)="setKeyIcon(effectiveFocusSlot(), $event)">
+                    <option value="" [selected]="key.icon === null">
+                      Default
+                      @if (focusAction(); as action) {
+                        ({{ iconLabel(action.icon) }})
+                      }
+                    </option>
+                    @for (icon of iconNames; track icon) {
+                      <option [value]="icon" [selected]="key.icon === icon">
+                        {{ iconLabel(icon) }} — {{ icon }}
+                      </option>
+                    }
+                  </select>
+                </label>
 
-            <div class="key-editor-actions">
-              <button
-                type="button"
-                class="ghost-button danger-text"
-                data-testid="remove-key"
-                [disabled]="busy()"
-                (click)="removeKeyAndClose()"
-              >
-                <app-icon name="trash-2" [size]="14" /> Remove key
-              </button>
-              @if (focusCustomAction(); as custom) {
+                <div class="field">
+                  <span>Color</span>
+                  <app-key-color-picker
+                    [selected]="key.color"
+                    (colorChange)="setKeyColor(effectiveFocusSlot(), $event)"
+                  />
+                </div>
+              </div>
+            </section>
+
+            <section class="key-editor-danger" aria-label="Remove or delete">
+              <div class="key-editor-danger-copy">
+                <h2>Remove or delete</h2>
+                <p>
+                  <strong>Remove key</strong> clears this slot only. <strong>Delete action</strong>
+                  removes the custom action from the deck and its other keys.
+                </p>
+              </div>
+
+              <div class="key-editor-actions">
                 <button
                   type="button"
                   class="ghost-button danger-text"
-                  data-testid="delete-action"
+                  data-testid="remove-key"
                   [disabled]="busy()"
-                  (click)="askDeleteAction(custom)"
+                  (click)="removeKeyAndClose()"
                 >
-                  <app-icon name="trash-2" [size]="14" /> Delete action
+                  <app-icon name="trash-2" [size]="14" /> Remove key
                 </button>
-              }
-            </div>
+                @if (focusCustomAction(); as custom) {
+                  <button
+                    type="button"
+                    class="ghost-button danger-text"
+                    data-testid="delete-action"
+                    [disabled]="busy()"
+                    (click)="askDeleteAction(custom)"
+                  >
+                    <app-icon name="trash-2" [size]="14" /> Delete action
+                  </button>
+                }
+              </div>
+            </section>
           }
         </div>
       }
 
-      <div class="dialog-actions editor-footer">
+      <div class="dialog-actions editor-footer key-editor-footer">
         <button
           type="button"
           class="ghost-button"

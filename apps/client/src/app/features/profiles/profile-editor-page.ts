@@ -281,6 +281,21 @@ export class ProfileEditorPage {
     return key?.actionId ? (this.customActionById().get(key.actionId) ?? null) : null;
   });
 
+  protected readonly keyEditorSubtitle = computed(() => {
+    const profileName = this.draft()?.name;
+    return `Slot ${this.effectiveFocusSlot() + 1}${profileName ? ` · ${profileName}` : ''}`;
+  });
+
+  protected readonly keyPreview = computed(() => {
+    const key = this.focusKey();
+    const action = this.focusAction();
+    return {
+      label: key?.label ?? action?.name ?? 'No action',
+      icon: key?.icon ?? action?.icon ?? 'plus',
+      color: key?.color ?? action?.color ?? null,
+    };
+  });
+
   protected readonly effectiveKeyMode = computed<'chooser' | 'edit'>(() =>
     this.mode() !== 'chooser' && this.focusKey() ? 'edit' : 'chooser',
   );

@@ -586,7 +586,17 @@ describe('ProfileEditorPage', () => {
     expect(root.querySelector('[data-testid="key-editor"]')).not.toBeNull();
     expect(root.textContent).toContain('Edit key');
     expect(root.textContent).toContain('Slot 1');
+    expect(root.querySelector('[data-testid="key-preview"]')?.textContent).toContain('My Script');
+    expect(root.textContent).toContain('Live key preview');
+    expect(root.textContent).toContain('Key appearance');
+    expect(root.textContent).toContain('Remove or delete');
     expect(root.querySelector('[data-testid="key-label"]')).toBeNull();
+
+    const actionName = root.querySelector<HTMLInputElement>('[data-testid="action-name"]')!;
+    actionName.value = 'My Script 2';
+    actionName.dispatchEvent(new Event('input', { bubbles: true }));
+    fixture.detectChanges();
+    expect(root.querySelector('[data-testid="key-preview"]')?.textContent).toContain('My Script 2');
 
     root.querySelector<HTMLButtonElement>('[data-testid="save-key"]')!.click();
     await fixture.whenStable();
