@@ -21,8 +21,8 @@ use streamdeck_client_core::{
 use streamdeck_protocol::{
     ActionCatalog, ActionId, Appearance, ColorHex, ConcurrencyPolicy, CustomAction,
     CustomActionStep, DisplayName, ExecutionOutcome, FeedbackMode, GridLayout, IconName,
-    KeyAnimation, KeyBinding, KeyLabel, Profile, ProfileBundle, ProfileId, ProfileName,
-    ProfileTheme, ScriptLanguage, ServerPlatform, SlotIndex, StateSnapshot,
+    KeyAnimation, KeyAppearance, KeyBinding, KeyLabel, Profile, ProfileBundle, ProfileId,
+    ProfileName, ProfileTheme, ScriptLanguage, ServerPlatform, SlotIndex, StateSnapshot,
 };
 
 /// Structured IPC error returned by every fallible command.
@@ -307,6 +307,31 @@ pub struct ProfileKeyDto {
     pub icon: Option<String>,
     /// Accent color override `#rrggbb`.
     pub color: Option<String>,
+    /// Background, typography, and label-placement overrides.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub appearance: Option<KeyAppearanceDto>,
+}
+
+/// Optional background, typography, and label-placement overrides for one key.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase", default)]
+pub struct KeyAppearanceDto {
+    /// Solid background color `#rrggbb`.
+    pub background_color: Option<String>,
+    /// Background artwork preset name.
+    pub background_image: Option<String>,
+    /// Background motion preset name.
+    pub background_animation: Option<String>,
+    /// Label color `#rrggbb`.
+    pub text_color: Option<String>,
+    /// Label font preset name.
+    pub text_font: Option<String>,
+    /// Label size preset name.
+    pub text_size: Option<String>,
+    /// Horizontal label alignment.
+    pub text_align: Option<String>,
+    /// Vertical label placement.
+    pub text_valign: Option<String>,
 }
 
 /// Editable profile document.
@@ -732,6 +757,9 @@ pub struct DeckKeyDto {
     pub countdown_total_ms: Option<u32>,
     /// Presentation style selected by the active Wait step.
     pub countdown_style: Option<WaitStyleDto>,
+    /// Background, typography, and label-placement overrides.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub appearance: Option<KeyAppearanceDto>,
 }
 
 /// Deck view: active profile geometry + keys + live state.
@@ -1146,6 +1174,75 @@ pub fn catalog_dto(catalog: &ActionCatalog) -> CatalogDto {
     }
 }
 
+fn enum_field_name<T: Serialize>(value: &T) -> String {
+    serde_json::to_value(value)
+        .ok()
+        .and_then(|value| value.as_str().map(str::to_owned))
+        .unwrap_or_default()
+}
+
+fn key_appearance_dto(appearance: &KeyAppearance) -> KeyAppearanceDto {
+    KeyAppearanceDto {
+        background_color: appearance
+            .background_color
+            .as_ref()
+            .map(|color| color.as_str().to_owned()),
+        background_image: appearance.background_image.as_ref().map(enum_field_name),
+        background_animation: appearance
+            .background_animation
+            .as_ref()
+            .map(enum_field_name),
+        text_color: appearance
+            .text_color
+            .as_ref()
+            .map(|color| color.as_str().to_owned()),
+        text_font: appearance.text_font.as_ref().map(enum_field_name),
+        text_size: appearance.text_size.as_ref().map(enum_field_name),
+        text_align: appearance.text_align.as_ref().map(enum_field_name),
+        text_valign: appearance.text_valign.as_ref().map(enum_field_name),
+    }
+}
+
+fn appearance_color(value: Option<String>, field: &str) -> Result<Option<ColorHex>, IpcError> {
+    value
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(|value| {
+            ColorHex::new(value.to_owned())
+                .map_err(|error| IpcError::invalid(format!("{field} {value:?}: {error}")))
+        })
+        .transpose()
+}
+
+fn appearance_enum<T: serde::de::DeserializeOwned>(
+    value: Option<String>,
+    field: &str,
+) -> Result<Option<T>, IpcError> {
+    value
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(|value| {
+            serde_json::from_value::<T>(serde_json::Value::String(value.to_owned()))
+                .map_err(|_| IpcError::invalid(format!("{field}: unknown value {value:?}")))
+        })
+        .transpose()
+}
+
+fn key_appearance_from_dto(dto: KeyAppearanceDto) -> Result<KeyAppearance, IpcError> {
+    Ok(KeyAppearance {
+        background_color: appearance_color(dto.background_color, "background color")?,
+        background_image: appearance_enum(dto.background_image, "background image")?,
+        background_animation: appearance_enum(dto.background_animation, "background animation")?,
+        text_color: appearance_color(dto.text_color, "text color")?,
+        text_font: appearance_enum(dto.text_font, "text font")?,
+        text_size: appearance_enum(dto.text_size, "text size")?,
+        text_align: appearance_enum(dto.text_align, "text align")?,
+        text_valign: appearance_enum(dto.text_valign, "text valign")?,
+    })
+}
+
 impl From<&Profile> for ProfileDto {
     fn from(profile: &Profile) -> Self {
         Self {
@@ -1170,6 +1267,11 @@ impl From<&Profile> for ProfileDto {
                         .color
                         .as_ref()
                         .map(|color| color.as_str().to_owned()),
+                    appearance: binding
+                        .appearance
+                        .as_ref()
+                        .filter(|appearance| !appearance.is_empty())
+                        .map(key_appearance_dto),
                 })
                 .collect(),
             appearance: AppearanceDto {
@@ -1244,12 +1346,18 @@ pub fn profile_from_dto(dto: ProfileDto) -> Result<Profile, IpcError> {
                     .map_err(|error| IpcError::invalid(format!("color {value:?}: {error}")))
             })
             .transpose()?;
+        let appearance = key
+            .appearance
+            .map(key_appearance_from_dto)
+            .transpose()?
+            .filter(|appearance| !appearance.is_empty());
         keys.push(KeyBinding {
             slot: SlotIndex::new(key.slot),
             action_id,
             label,
             icon,
             color,
+            appearance,
         });
     }
     let accent = dto
@@ -1596,6 +1704,7 @@ fn deck_key(key: &KeyView) -> DeckKeyDto {
         countdown_seconds: key.countdown_seconds,
         countdown_total_ms: key.countdown_total_ms,
         countdown_style: key.countdown_style.map(Into::into),
+        appearance: (!key.appearance.is_empty()).then(|| key_appearance_dto(&key.appearance)),
     }
 }
 

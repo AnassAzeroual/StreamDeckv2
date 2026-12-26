@@ -920,6 +920,8 @@ export type DeckKeyDto_Deserialize = {
   countdownTotalMs?: number | null;
   /**  Presentation style selected by the active Wait step. */
   countdownStyle?: WaitStyleDto | null;
+  /**  Background, typography, and label-placement overrides. */
+  appearance?: KeyAppearanceDto_Deserialize | null;
 };
 
 /**  One rendered deck key with effective state. */
@@ -956,6 +958,8 @@ export type DeckKeyDto_Serialize = {
   countdownTotalMs: number | null;
   /**  Presentation style selected by the active Wait step. */
   countdownStyle: WaitStyleDto | null;
+  /**  Background, typography, and label-placement overrides. */
+  appearance?: KeyAppearanceDto_Serialize;
 };
 
 /**  Emitted when deck keys / action state / flashes change. */
@@ -1104,6 +1108,49 @@ export type KeyAnimationDto =
   /**  Expanding shockwave rings. */
   | 'ripple';
 
+/**  Optional background, typography, and label-placement overrides for one key. */
+export type KeyAppearanceDto = KeyAppearanceDto_Serialize | KeyAppearanceDto_Deserialize;
+
+/**  Optional background, typography, and label-placement overrides for one key. */
+export type KeyAppearanceDto_Deserialize = {
+  /**  Solid background color `#rrggbb`. */
+  backgroundColor?: string | null;
+  /**  Background artwork preset name. */
+  backgroundImage?: string | null;
+  /**  Background motion preset name. */
+  backgroundAnimation?: string | null;
+  /**  Label color `#rrggbb`. */
+  textColor?: string | null;
+  /**  Label font preset name. */
+  textFont?: string | null;
+  /**  Label size preset name. */
+  textSize?: string | null;
+  /**  Horizontal label alignment. */
+  textAlign?: string | null;
+  /**  Vertical label placement. */
+  textValign?: string | null;
+};
+
+/**  Optional background, typography, and label-placement overrides for one key. */
+export type KeyAppearanceDto_Serialize = {
+  /**  Solid background color `#rrggbb`. */
+  backgroundColor: string | null;
+  /**  Background artwork preset name. */
+  backgroundImage: string | null;
+  /**  Background motion preset name. */
+  backgroundAnimation: string | null;
+  /**  Label color `#rrggbb`. */
+  textColor: string | null;
+  /**  Label font preset name. */
+  textFont: string | null;
+  /**  Label size preset name. */
+  textSize: string | null;
+  /**  Horizontal label alignment. */
+  textAlign: string | null;
+  /**  Vertical label placement. */
+  textValign: string | null;
+};
+
 /**  Emitted when pairing state changes. */
 export type PairingChangedEvent = PairingChangedEvent_Serialize | PairingChangedEvent_Deserialize;
 
@@ -1224,6 +1271,8 @@ export type ProfileKeyDto_Deserialize = {
   icon?: string | null;
   /**  Accent color override `#rrggbb`. */
   color?: string | null;
+  /**  Background, typography, and label-placement overrides. */
+  appearance?: KeyAppearanceDto_Deserialize | null;
 };
 
 /**  One key binding in the editor representation. */
@@ -1238,6 +1287,8 @@ export type ProfileKeyDto_Serialize = {
   icon: string | null;
   /**  Accent color override `#rrggbb`. */
   color: string | null;
+  /**  Background, typography, and label-placement overrides. */
+  appearance?: KeyAppearanceDto_Serialize;
 };
 
 /**  Profile summary for lists/switchers. */

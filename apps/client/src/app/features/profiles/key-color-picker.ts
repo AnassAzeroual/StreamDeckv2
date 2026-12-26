@@ -10,8 +10,8 @@ import { COLOR_OPTIONS } from './action-model';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Icon],
   template: `
-    <div class="color-picker" data-testid="key-color-picker">
-      <div class="color-options" role="group" aria-label="Key accent color">
+    <div class="color-picker" [class.compact]="compact()" data-testid="key-color-picker">
+      <div class="color-options" role="group" [attr.aria-label]="ariaLabel()">
         <button
           type="button"
           class="color-option color-option-default"
@@ -233,10 +233,36 @@ import { COLOR_OPTIONS } from './action-model';
     .color-reset:hover {
       text-decoration: underline;
     }
+
+    .color-picker.compact .color-options {
+      gap: 5px;
+    }
+
+    .color-picker.compact .color-option {
+      width: 29px;
+      height: 29px;
+      border-width: 2px;
+      border-radius: 9px;
+    }
+
+    .color-picker.compact .color-option app-icon {
+      transform: scale(0.8);
+    }
+
+    .color-picker.compact .color-picker-footer {
+      padding-top: 6px;
+    }
+
+    .color-picker.compact .color-current {
+      font-size: 0.73rem;
+    }
   `,
 })
 export class KeyColorPicker {
   readonly selected = input<string | null>(null);
+  readonly compact = input(false);
+  readonly ariaLabel = input('Key accent color');
+  readonly defaultName = input('Action default');
   readonly colorChange = output<string | null>();
 
   protected readonly options = COLOR_OPTIONS;
@@ -249,7 +275,7 @@ export class KeyColorPicker {
 
   protected readonly currentLabel = computed(() => {
     const selected = this.selectedLower();
-    if (selected === null) return 'Action default';
+    if (selected === null) return this.defaultName();
     return this.options.find((option) => option.value === selected)?.label ?? selected;
   });
 

@@ -189,6 +189,13 @@
                   type="button"
                   [class]="tile.classes"
                   [style.--key-accent]="tile.key.color"
+                  [style.--key-bg]="tile.key.appearance?.backgroundColor ?? null"
+                  [style.--key-text]="tile.key.appearance?.textColor ?? null"
+                  [style.--key-art]="backgroundArtCss(tile.key.appearance?.backgroundImage)"
+                  [style.--key-art-size]="backgroundArtSize(tile.key.appearance?.backgroundImage)"
+                  [style.--key-art-repeat]="
+                    backgroundArtRepeat(tile.key.appearance?.backgroundImage)
+                  "
                   [attr.data-animation]="tile.animation"
                   (click)="onTileClick(tile)"
                   (contextmenu)="onTileContextMenu($event, $index)"
@@ -202,6 +209,7 @@
                   [title]="tile.title"
                   [attr.data-testid]="'key-' + tile.key.slot"
                 >
+                  <span class="key-bg-fx" aria-hidden="true"></span>
                   <span class="key-anim-fx" aria-hidden="true"></span>
                   <span
                     class="key-icon"

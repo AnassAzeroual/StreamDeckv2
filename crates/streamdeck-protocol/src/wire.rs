@@ -238,6 +238,7 @@ impl ProfilesState {
         }
         if !supports_key_animations(protocol_version) {
             strip_key_animations(&mut self);
+            strip_key_appearance(&mut self);
         }
         self
     }
@@ -777,6 +778,14 @@ fn strip_key_animations(state: &mut ProfilesState) {
     }
 }
 
+fn strip_key_appearance(state: &mut ProfilesState) {
+    for profile in &mut state.profiles {
+        for key in &mut profile.keys {
+            key.appearance = None;
+        }
+    }
+}
+
 /// Error returned while encoding or decoding a frame.
 #[derive(Debug, Error)]
 pub enum FrameError {
@@ -1273,10 +1282,26 @@ mod tests {
                 delay_ms: 0,
             }],
         };
+        let mut profile = crate::Profile::new(
+            crate::ProfileName::new("Styled").unwrap(),
+            crate::GridLayout::KEYS_15,
+        );
+        profile.keys.push(crate::KeyBinding {
+            slot: crate::SlotIndex::new(0),
+            action_id: Some(custom_action.id.clone()),
+            label: Some(crate::KeyLabel::new("Styled").unwrap()),
+            icon: None,
+            color: None,
+            appearance: Some(crate::KeyAppearance {
+                background_image: Some(crate::KeyBackgroundImage::Aurora),
+                text_font: Some(crate::KeyTextFont::Mono),
+                ..Default::default()
+            }),
+        });
         let state = ProfilesState {
             revision: 7,
             active_profile_id: None,
-            profiles: Vec::new(),
+            profiles: vec![profile],
             custom_actions: vec![custom_action.clone()],
         };
 
@@ -1286,6 +1311,8 @@ mod tests {
         let v6_json = serde_json::to_string(&v6_state).unwrap();
         assert!(!v6_json.contains("repeat_after_ms"));
         assert!(!v6_json.contains("animation"));
+        assert!(!v6_json.contains("background_image"));
+        assert!(v6_state.profiles[0].keys[0].appearance.is_none());
         let v7_state = state.clone().for_protocol(7);
         assert_eq!(v7_state.custom_actions[0].repeat_after_ms, Some(1_000));
         assert_eq!(v7_state.custom_actions[0].animation, KeyAnimation::Classic);
@@ -1294,6 +1321,12 @@ mod tests {
                 .unwrap()
                 .contains("animation")
         );
+        assert!(
+            !serde_json::to_string(&v7_state)
+                .unwrap()
+                .contains("background_image")
+        );
+        assert!(v7_state.profiles[0].keys[0].appearance.is_none());
         let v8_state = state.clone().for_protocol(8);
         assert_eq!(v8_state.custom_actions[0].repeat_after_ms, Some(1_000));
         assert_eq!(v8_state.custom_actions[0].animation, KeyAnimation::Bounce);
@@ -1302,6 +1335,12 @@ mod tests {
                 .unwrap()
                 .contains("\"animation\":\"bounce\"")
         );
+        assert!(
+            serde_json::to_string(&v8_state)
+                .unwrap()
+                .contains("\"background_image\":\"aurora\"")
+        );
+        assert!(v8_state.profiles[0].keys[0].appearance.is_some());
 
         let reply = ServerReply::ProfilesAccepted {
             state: state.clone(),

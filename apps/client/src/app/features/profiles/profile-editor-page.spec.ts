@@ -704,4 +704,44 @@ describe('ProfileEditorPage', () => {
     expect(preview.getAttribute('aria-label')).toContain('Bounce animation');
     expect(root.textContent).toContain('Bounce animation');
   });
+
+  it('applies background and typography controls to the preview and resets them', async () => {
+    const fixture = await create({ slot: '0', mode: 'edit', depth: '0' });
+    const root = fixture.nativeElement as HTMLElement;
+    const preview = root.querySelector<HTMLButtonElement>('[data-testid="key-preview"]')!;
+
+    expect(preview.classList.contains('key-has-art')).toBe(false);
+    expect(preview.classList.contains('key-valign-top')).toBe(false);
+
+    root.querySelector<HTMLButtonElement>('[data-testid="key-bg-art-aurora"]')!.click();
+    fixture.detectChanges();
+    root.querySelector<HTMLButtonElement>('[data-testid="key-bg-animation"]')!.click();
+    fixture.detectChanges();
+    root.querySelector<HTMLButtonElement>('[data-testid="key-bg-animation-option-drift"]')!.click();
+    fixture.detectChanges();
+    root.querySelector<HTMLButtonElement>('[data-testid="key-text-font"]')!.click();
+    fixture.detectChanges();
+    root.querySelector<HTMLButtonElement>('[data-testid="key-text-font-option-mono"]')!.click();
+    fixture.detectChanges();
+    root.querySelector<HTMLButtonElement>('[data-testid="key-text-size-large"]')!.click();
+    fixture.detectChanges();
+    root.querySelector<HTMLButtonElement>('[data-testid="key-text-position-left-top"]')!.click();
+    fixture.detectChanges();
+
+    expect(preview.classList.contains('key-has-art')).toBe(true);
+    expect(preview.classList.contains('key-bg-anim-drift')).toBe(true);
+    expect(preview.classList.contains('key-font-mono')).toBe(true);
+    expect(preview.classList.contains('key-text-large')).toBe(true);
+    expect(preview.classList.contains('key-halign-left')).toBe(true);
+    expect(preview.classList.contains('key-valign-top')).toBe(true);
+    expect(preview.style.getPropertyValue('--key-art')).toContain('radial-gradient');
+
+    root.querySelector<HTMLButtonElement>('[data-testid="reset-key-appearance"]')!.click();
+    fixture.detectChanges();
+    expect(preview.classList.contains('key-has-art')).toBe(false);
+    expect(preview.classList.contains('key-font-mono')).toBe(false);
+    expect(preview.classList.contains('key-valign-top')).toBe(false);
+    expect(preview.style.getPropertyValue('--key-art')).toBe('');
+    expect(root.querySelector('[data-testid="reset-key-appearance"]')).toBeNull();
+  });
 });

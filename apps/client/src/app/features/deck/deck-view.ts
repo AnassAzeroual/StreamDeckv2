@@ -9,6 +9,7 @@ import type {
   DeckKeyDto_Serialize as DeckKey,
   KeyAnimationDto,
 } from '../../core/api/bindings';
+import { keyStyleClasses } from '../profiles/key-style';
 
 export const UNAVAILABLE_LABEL: Readonly<Record<string, string>> = {
   offline: 'Offline',
@@ -186,6 +187,8 @@ export function keyClasses(key: DeckKey, animation: KeyAnimationDto = 'classic')
   if (key.flash) classes.push(`key-flash-${key.flash}`);
   if (key.feedback === 'toggle') classes.push('key-toggle');
   classes.push(`key-anim-${animation}`);
+  const styleClasses = keyStyleClasses(key.appearance);
+  if (styleClasses) classes.push(styleClasses);
   if (key.countdownSeconds != null) {
     classes.push(`key-wait-${key.countdownStyle ?? 'number'}`);
   }

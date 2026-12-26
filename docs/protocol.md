@@ -20,7 +20,7 @@ server persists `[identity] name`, updates mDNS, and syncs every client. v7 adds
 **repeating actions** (`CustomAction.repeat_after_ms`) with a repeat countdown
 and `ExecuteDisposition::Stopped`, returned when pressing an active repeat
 action stops it. v8 adds per-action key **animation presets**
-(`CustomAction.animation`). The normative Rust types live in
+(`CustomAction.animation` and per-key appearance (`KeyBinding.appearance`). The normative Rust types live in
 [`crates/streamdeck-protocol`](../crates/streamdeck-protocol/src/lib.rs); see
 [ADR-0007](./adr/0007-in-app-actions-and-inline-scripts.md).
 
@@ -842,6 +842,7 @@ parsing. Export sorts each profile's keys by slot and emits pretty JSON.
 | `label` | no | 1–32 chars, trimmed, no control chars; falls back to action catalog name; required if `action_id` is absent (placeholder tile) |
 | `icon` | no | Closed `IconName` vocabulary; falls back to catalog icon |
 | `color` | no | `#rrggbb`; falls back to catalog color/accent |
+| `appearance` | no | Optional look overrides: `background_color`, `background_image` (`aurora`, `nebula`, `sunset`, `ocean`, `forest`, `grid`, `ember`, `stars`), `background_animation` (`drift`, `breathe`, `shimmer`, `orbit`), `text_color`, `text_font` (`system`, `mono`, `serif`, `rounded`, `display`, `hand`), `text_size` (`small`, `medium`, `large`), `text_align` (`left`, `center`, `right`), `text_valign` (`top`, `middle`, `bottom`). All fields optional. Omitted from pre-v8 views. |
 | `action_id` + `label` both absent | invalid | Empty binding rejected |
 
 - Unbound slots are simply absent. A label-only binding is a non-executable

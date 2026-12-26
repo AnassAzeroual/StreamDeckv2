@@ -42,6 +42,7 @@ export function profileSaveInput(
       label: key.label ?? null,
       icon: key.icon ?? null,
       color: key.color ?? null,
+      ...(key.appearance != null ? { appearance: key.appearance } : {}),
     })),
     appearance: {
       theme: profile.appearance.theme,

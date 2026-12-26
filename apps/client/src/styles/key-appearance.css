@@ -1,0 +1,191 @@
+/* Per-key appearance: background artwork + motion, label typography, and
+   text placement. Shared by live deck keys and the editor's key preview. */
+
+.key-bg-fx {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background-color: transparent;
+  background-image:
+    var(--key-art, none),
+    radial-gradient(
+      95% 95% at 18% 18%,
+      color-mix(in srgb, var(--key-accent, var(--accent)) 58%, transparent),
+      transparent 72%
+    ),
+    radial-gradient(
+      90% 90% at 82% 80%,
+      color-mix(in srgb, var(--key-accent, var(--accent)) 38%, transparent),
+      transparent 72%
+    );
+  background-size:
+    var(--key-art-size, 170% 170%),
+    170% 170%,
+    170% 170%;
+  background-repeat: var(--key-art-repeat, no-repeat), no-repeat, no-repeat;
+  background-position: center;
+  transition: opacity 0.24s ease;
+}
+
+.key-has-art .key-bg-fx,
+.key-has-bg-anim .key-bg-fx {
+  opacity: 1;
+}
+
+:is(.key-tile, .key-editor-preview).key-bg-anim-drift .key-bg-fx {
+  animation: key-bg-drift 9s ease-in-out infinite alternate;
+}
+
+:is(.key-tile, .key-editor-preview).key-bg-anim-breathe .key-bg-fx {
+  animation: key-bg-breathe 4.2s ease-in-out infinite;
+}
+
+:is(.key-tile, .key-editor-preview).key-bg-anim-shimmer .key-bg-fx {
+  animation: key-bg-shimmer 5.4s ease-in-out infinite;
+}
+
+:is(.key-tile, .key-editor-preview).key-bg-anim-orbit .key-bg-fx {
+  animation: key-bg-orbit 12s ease-in-out infinite;
+}
+
+@keyframes key-bg-drift {
+  from {
+    background-position: 0% 0%;
+  }
+  to {
+    background-position: 100% 100%;
+  }
+}
+
+@keyframes key-bg-breathe {
+  0%,
+  100% {
+    filter: brightness(0.9);
+    opacity: 0.76;
+  }
+  50% {
+    filter: brightness(1.28);
+    opacity: 1;
+  }
+}
+
+@keyframes key-bg-shimmer {
+  0%,
+  100% {
+    background-position: 0% 0%;
+    filter: brightness(0.94);
+  }
+  50% {
+    background-position: 100% 65%;
+    filter: brightness(1.36);
+  }
+}
+
+@keyframes key-bg-orbit {
+  0%,
+  100% {
+    background-position: 18% 22%;
+    filter: hue-rotate(0deg) brightness(1);
+  }
+  50% {
+    background-position: 82% 78%;
+    filter: hue-rotate(24deg) brightness(1.16);
+  }
+}
+
+:is(.key-tile, .key-editor-preview).key-has-text :is(.key-label, .key-editor-preview-label) {
+  color: var(--key-text);
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.55);
+}
+
+.key-tile.key-valign-top .key-badge {
+  top: auto;
+  bottom: 5px;
+}
+
+.key-editor-preview.key-valign-top .key-preview-state {
+  top: auto;
+  bottom: 8px;
+}
+
+:is(.key-tile, .key-editor-preview).key-font-mono :is(.key-label, .key-editor-preview-label) {
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace;
+  letter-spacing: -0.02em;
+}
+
+:is(.key-tile, .key-editor-preview).key-font-serif :is(.key-label, .key-editor-preview-label) {
+  font-family: Georgia, 'Iowan Old Style', 'Times New Roman', serif;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+:is(.key-tile, .key-editor-preview).key-font-rounded :is(.key-label, .key-editor-preview-label) {
+  font-family:
+    ui-rounded, 'SF Pro Rounded', 'Arial Rounded MT Bold', 'Nunito', 'Segoe UI', sans-serif;
+  font-weight: 700;
+}
+
+:is(.key-tile, .key-editor-preview).key-font-display :is(.key-label, .key-editor-preview-label) {
+  font-family: 'Avenir Next Condensed', 'Arial Narrow', 'Roboto Condensed', Impact, sans-serif;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+:is(.key-tile, .key-editor-preview).key-font-hand :is(.key-label, .key-editor-preview-label) {
+  font-family: 'Bradley Hand', 'Segoe Print', 'Comic Sans MS', cursive;
+  font-weight: 600;
+  letter-spacing: 0.015em;
+}
+
+.key-tile.key-text-small.key-text-small .key-label {
+  font-size: clamp(0.56rem, 2vw, 0.76rem);
+}
+
+.key-tile.key-text-large.key-text-large .key-label {
+  font-size: clamp(0.84rem, 3vw, 1.08rem);
+}
+
+.key-editor-preview.key-text-small .key-editor-preview-label {
+  font-size: 0.64rem;
+}
+
+.key-editor-preview.key-text-large .key-editor-preview-label {
+  font-size: 0.88rem;
+}
+
+:is(.key-tile, .key-editor-preview).key-halign-left :is(.key-label, .key-editor-preview-label) {
+  align-self: stretch;
+  text-align: left;
+}
+
+:is(.key-tile, .key-editor-preview).key-halign-right :is(.key-label, .key-editor-preview-label) {
+  align-self: stretch;
+  text-align: right;
+}
+
+.key-tile.key-valign-top.key-valign-top,
+.key-editor-preview.key-valign-top.key-valign-top {
+  justify-content: flex-start;
+  padding-top: 12px;
+}
+
+.key-tile.key-valign-bottom.key-valign-bottom,
+.key-editor-preview.key-valign-bottom.key-valign-bottom {
+  justify-content: flex-end;
+  padding-bottom: 12px;
+}
+
+.key-tile.key-valign-top.key-valign-top .key-label,
+.key-editor-preview.key-valign-top.key-valign-top .key-editor-preview-label {
+  order: -1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .key-bg-fx {
+    animation: none !important;
+  }
+}

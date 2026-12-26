@@ -42,6 +42,28 @@ describe('ClientApi save mappings', () => {
     expect(profileSaveInput(profile)).toEqual(profile);
   });
 
+  it('preserves per-key appearance overrides when saving a profile', () => {
+    const styled: ProfileDto_Serialize = {
+      ...profile,
+      keys: [
+        {
+          ...profile.keys[0]!,
+          appearance: {
+            backgroundColor: '#102030',
+            backgroundImage: 'stars',
+            backgroundAnimation: 'drift',
+            textColor: '#f8fafc',
+            textFont: 'mono',
+            textSize: 'large',
+            textAlign: 'left',
+            textValign: 'top',
+          },
+        },
+      ],
+    };
+    expect(profileSaveInput(styled)).toEqual(styled);
+  });
+
   it('fills omitted optional profile fields from a sparse input', () => {
     const sparse: ProfileDto_Deserialize = {
       id: 'sparse',

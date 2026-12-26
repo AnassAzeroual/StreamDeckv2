@@ -493,16 +493,19 @@
               <button
                 #previewKey
                 type="button"
-                class="key-editor-preview"
-                [class.is-toggle]="previewFeedback() === 'toggle'"
-                [class.is-lit]="previewFeedback() === 'toggle' && previewLit()"
-                [class.is-flashing]="previewFlashing()"
+                [class]="previewClasses()"
                 [style.--key-accent]="keyPreview().color"
+                [style.--key-bg]="focusAppearance().backgroundColor"
+                [style.--key-text]="focusAppearance().textColor"
+                [style.--key-art]="previewArtCss()"
+                [style.--key-art-size]="previewArtSize()"
+                [style.--key-art-repeat]="previewArtRepeat()"
                 [attr.data-animation]="previewAnimation()"
                 [attr.aria-label]="previewAriaLabel()"
                 data-testid="key-preview"
                 (click)="previewFeedbackClicked()"
               >
+                <span class="key-bg-fx" aria-hidden="true"></span>
                 <span class="key-preview-aura" aria-hidden="true"></span>
                 <span class="key-preview-shine" aria-hidden="true"></span>
                 <span class="key-preview-state" aria-hidden="true">
@@ -575,9 +578,9 @@
               <div class="key-editor-section-head">
                 <div>
                   <h2>Key appearance</h2>
-                  <p>Override the action’s default icon and color for this key.</p>
+                  <p>Override the action’s default icon, color, background and typography.</p>
                 </div>
-                @if (key.icon !== null || key.color !== null) {
+                @if (focusKeyHasAppearance()) {
                   <button
                     type="button"
                     class="ghost-button small"
@@ -616,6 +619,10 @@
                   />
                 </div>
               </div>
+              <app-key-style-editor
+                [appearance]="focusAppearance()"
+                (appearanceChange)="setKeyAppearance(effectiveFocusSlot(), $event)"
+              />
             </section>
 
             <section class="key-editor-danger" aria-label="Remove or delete">
@@ -910,6 +917,10 @@
                 (colorChange)="setKeyColor(selectedSlot(), $event)"
               />
             </div>
+            <app-key-style-editor
+              [appearance]="selectedAppearance()"
+              (appearanceChange)="setKeyAppearance(selectedSlot(), $event)"
+            />
           }
         </aside>
       </div>

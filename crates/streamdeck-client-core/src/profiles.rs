@@ -518,6 +518,8 @@ mod tests {
             label: Some(KeyLabel::new("Imported Mic").expect("label")),
             icon: Some(IconName::Mic),
             color: Some(ColorHex::new("#38bdf8").expect("color")),
+
+            appearance: None,
         });
         ProfileBundle::new(vec![profile.sorted()], Some("test".to_owned()))
             .to_json_pretty()
@@ -565,6 +567,8 @@ mod tests {
             label: None,
             icon: None,
             color: None,
+
+            appearance: None,
         });
         let saved = store.save(edited).expect("save");
         assert_eq!(saved.keys.len(), 1);

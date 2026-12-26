@@ -10,8 +10,8 @@ use std::collections::BTreeMap;
 
 use streamdeck_protocol::{
     ActionCatalog, ActionDescriptor, ActionId, ActionState, ExecutionOutcome, FeedbackMode,
-    IconName, KeyBinding, Profile, ProfilesState, RequestId, RunId, ServerEvent, ShutdownReason,
-    StateRevision, StateSnapshot, WaitStyle,
+    IconName, KeyAppearance, KeyBinding, Profile, ProfilesState, RequestId, RunId, ServerEvent,
+    ShutdownReason, StateRevision, StateSnapshot, WaitStyle,
 };
 
 use crate::events::ActionFeedback;
@@ -72,6 +72,8 @@ pub struct KeyView {
     pub icon: IconName,
     /// Effective accent color as `#rrggbb`.
     pub color: Option<String>,
+    /// Background, typography, and label-placement overrides.
+    pub appearance: KeyAppearance,
     /// Whether tapping the key should send an execute request.
     pub executable: bool,
     /// Non-executable reason, if any.
@@ -568,6 +570,7 @@ impl StateProjection {
             label,
             icon,
             color,
+            appearance: binding.appearance.clone().unwrap_or_default(),
             executable,
             unavailable_reason,
             active,
@@ -659,6 +662,7 @@ mod tests {
             label: label.map(|text| KeyLabel::new(text).expect("label")),
             icon: None,
             color: None,
+            appearance: None,
         }
     }
 

@@ -628,6 +628,14 @@ button.key-tile[aria-disabled='true']:active {
 
 /* --------------------------------------------------- per-key animation presets */
 
+.key-tile.key-has-bg {
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--key-bg) 60%, #0b1425),
+    color-mix(in srgb, var(--key-bg) 22%, #050b17)
+  );
+}
+
 .key-anim-fx {
   position: absolute;
   inset: 0;

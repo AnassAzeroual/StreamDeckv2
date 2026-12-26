@@ -20,6 +20,7 @@ import { map } from 'rxjs';
 import { ClientApi } from '../../core/api/client-api';
 import { errorMessage } from '../../core/api/api-error';
 import type { DeckKeyDto_Serialize as DeckKey } from '../../core/api/bindings';
+import { backgroundArtCss, backgroundArtRepeat, backgroundArtSize } from '../profiles/key-style';
 import { KeyFeedback } from '../../core/platform/key-feedback';
 import {
   ClientUpdate,
@@ -45,6 +46,9 @@ import { LongPressGate } from './long-press';
   styleUrl: './deck-page.css',
 })
 export class DeckPage {
+  protected readonly backgroundArtCss = backgroundArtCss;
+  protected readonly backgroundArtSize = backgroundArtSize;
+  protected readonly backgroundArtRepeat = backgroundArtRepeat;
   protected readonly store = inject(ClientStore);
   private readonly api = inject(ClientApi);
   private readonly startupAutoConnect = inject(StartupAutoConnect);

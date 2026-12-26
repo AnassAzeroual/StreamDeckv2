@@ -63,6 +63,16 @@ import { DeleteActionConfirm } from './delete-action-confirm';
 import { DiscardChangesConfirm } from './discard-changes-confirm';
 import { KeyColorPicker } from './key-color-picker';
 import { KeyIconPicker } from './key-icon-picker';
+import { KeyStyleEditor } from './key-style-editor';
+import {
+  backgroundArtCss,
+  backgroundArtRepeat,
+  backgroundArtSize,
+  keyAppearanceIsEmpty,
+  keyStyleClasses,
+  normalizeKeyAppearance,
+  type KeyAppearance,
+} from './key-style';
 import {
   IDLE_DRAG,
   cancelPointerDrag,
@@ -281,6 +291,7 @@ function previewEffectFrames(
     DiscardChangesConfirm,
     KeyColorPicker,
     KeyIconPicker,
+    KeyStyleEditor,
   ],
   templateUrl: './profile-editor-page.html',
   styleUrl: './profile-editor-page.css',
@@ -405,6 +416,9 @@ export class ProfileEditorPage implements OnDestroy {
   protected readonly keyMap = computed(() => keyMapFor(this.draft()?.keys));
 
   protected readonly selectedKey = computed(() => this.keyMap().get(this.selectedSlot()) ?? null);
+  protected readonly selectedAppearance = computed(() =>
+    normalizeKeyAppearance(this.selectedKey()?.appearance),
+  );
 
   protected readonly selectedAction = computed<ResolvedAction | null>(() => {
     const key = this.selectedKey();
@@ -471,6 +485,9 @@ export class ProfileEditorPage implements OnDestroy {
   });
 
   protected readonly previewFeedback = computed(() => this.focusAction()?.feedback ?? 'momentary');
+  protected readonly focusAppearance = computed(() =>
+    normalizeKeyAppearance(this.focusKey()?.appearance),
+  );
   protected readonly previewAnimation = computed<KeyAnimationDto>(
     () => this.focusCustomAction()?.animation ?? DEFAULT_KEY_ANIMATION,
   );
@@ -494,6 +511,33 @@ export class ProfileEditorPage implements OnDestroy {
       }. Press to switch.`;
     }
     return `Preview ${name} with Momentary feedback and ${animation} animation. Press to replay it.`;
+  });
+  protected readonly previewClasses = computed(() =>
+    [
+      'key-editor-preview',
+      this.previewFeedback() === 'toggle' ? 'is-toggle' : '',
+      this.previewFeedback() === 'toggle' && this.previewLit() ? 'is-lit' : '',
+      this.previewFlashing() ? 'is-flashing' : '',
+      keyStyleClasses(this.focusAppearance()),
+    ]
+      .filter(Boolean)
+      .join(' '),
+  );
+  protected readonly previewArtCss = computed(() =>
+    backgroundArtCss(this.focusAppearance().backgroundImage),
+  );
+  protected readonly previewArtSize = computed(() =>
+    backgroundArtSize(this.focusAppearance().backgroundImage),
+  );
+  protected readonly previewArtRepeat = computed(() =>
+    backgroundArtRepeat(this.focusAppearance().backgroundImage),
+  );
+  protected readonly focusKeyHasAppearance = computed(() => {
+    const key = this.focusKey();
+    return (
+      key !== null &&
+      (key.icon !== null || key.color !== null || !keyAppearanceIsEmpty(key.appearance))
+    );
   });
 
   protected readonly effectiveKeyMode = computed<'chooser' | 'edit'>(() =>
@@ -662,8 +706,14 @@ export class ProfileEditorPage implements OnDestroy {
     this.patchKey(slot, { color });
   }
 
+  protected setKeyAppearance(slot: number, appearance: KeyAppearance): void {
+    this.patchKey(slot, {
+      appearance: keyAppearanceIsEmpty(appearance) ? undefined : appearance,
+    });
+  }
+
   protected resetKeyAppearance(slot: number): void {
-    this.patchKey(slot, { icon: null, color: null });
+    this.patchKey(slot, { icon: null, color: null, appearance: undefined });
   }
 
   protected setAction(slot: number, event: Event): void {

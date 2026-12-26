@@ -63,8 +63,9 @@ pub use ids::{
     ActionId, ClientId, ClientToken, PairingPin, ProfileId, RequestId, RunId, ServerId, SessionId,
 };
 pub use profile::{
-    Appearance, GridLayout, GridLayoutError, GridPreset, KeyBinding, MAX_GRID_DIMENSION,
-    MAX_KEYS_PER_PROFILE, MAX_PROFILE_BUNDLE_BYTES, MAX_PROFILES_PER_BUNDLE,
+    Appearance, GridLayout, GridLayoutError, GridPreset, KeyAppearance, KeyBackgroundAnimation,
+    KeyBackgroundImage, KeyBinding, KeyTextAlign, KeyTextFont, KeyTextSize, KeyTextVAlign,
+    MAX_GRID_DIMENSION, MAX_KEYS_PER_PROFILE, MAX_PROFILE_BUNDLE_BYTES, MAX_PROFILES_PER_BUNDLE,
     PROFILE_SCHEMA_VERSION, Profile, ProfileBundle, ProfileBundleError, ProfileError,
     ProfileFormat, ProfileTheme,
 };

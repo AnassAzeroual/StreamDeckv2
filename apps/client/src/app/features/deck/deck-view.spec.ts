@@ -257,4 +257,29 @@ describe('deck view', () => {
     expect(view.cells[1]?.classes).toContain('key-anim-bounce');
     expect(keyClasses(key({ slot: 0 }), 'ripple')).toContain('key-anim-ripple');
   });
+
+  it('maps background, font, and text-position appearance to deck classes', () => {
+    const styled = key({
+      slot: 0,
+      appearance: {
+        backgroundColor: '#102030',
+        backgroundImage: 'aurora',
+        backgroundAnimation: 'drift',
+        textColor: '#f8fafc',
+        textFont: 'mono',
+        textSize: 'large',
+        textAlign: 'right',
+        textValign: 'bottom',
+      },
+    });
+    const classes = keyClasses(styled);
+    expect(classes).toContain('key-has-bg');
+    expect(classes).toContain('key-has-art');
+    expect(classes).toContain('key-bg-anim-drift');
+    expect(classes).toContain('key-has-text');
+    expect(classes).toContain('key-font-mono');
+    expect(classes).toContain('key-text-large');
+    expect(classes).toContain('key-halign-right');
+    expect(classes).toContain('key-valign-bottom');
+  });
 });

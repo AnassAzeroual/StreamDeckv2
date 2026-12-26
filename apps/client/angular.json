@@ -26,7 +26,8 @@
             ],
             "styles": [
               "src/styles/tokens.css",
-              "src/styles/base.css"
+              "src/styles/base.css",
+              "src/styles/key-appearance.css"
             ]
           },
           "configurations": {

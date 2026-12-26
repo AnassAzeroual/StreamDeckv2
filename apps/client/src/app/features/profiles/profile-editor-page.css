@@ -887,6 +887,14 @@
   animation: preview-lit-breathe 2.8s ease-in-out infinite;
 }
 
+.key-editor-preview.key-has-bg {
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--key-bg) 60%, #0b1425),
+    color-mix(in srgb, var(--key-bg) 22%, #050b17)
+  );
+}
+
 .key-editor-preview.is-lit .key-preview-aura {
   opacity: 0.78;
   transform: scale(1.08);

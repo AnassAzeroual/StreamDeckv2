@@ -44,6 +44,141 @@ pub const MAX_PROFILE_BUNDLE_BYTES: usize = 2 * 1024 * 1024;
 /// Maximum grid dimension (rows or columns).
 pub const MAX_GRID_DIMENSION: u8 = 8;
 
+/// Curated background artwork available on a key.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum KeyBackgroundImage {
+    /// Teal and violet aurora ribbons.
+    Aurora,
+    /// Purple and pink nebula clouds.
+    Nebula,
+    /// Warm orange and rose sunset glow.
+    Sunset,
+    /// Deep blue ocean waves.
+    Ocean,
+    /// Emerald forest light.
+    Forest,
+    /// Cyan technical grid.
+    Grid,
+    /// Red-orange ember glow.
+    Ember,
+    /// Midnight field with stars.
+    Stars,
+}
+
+/// Motion applied to a key's background artwork or accent glow.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum KeyBackgroundAnimation {
+    /// Slow diagonal drift.
+    Drift,
+    /// Gentle glow breathing.
+    Breathe,
+    /// Moving light sweep.
+    Shimmer,
+    /// Slowly orbiting glow.
+    Orbit,
+}
+
+/// Font family preset for a key's label.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum KeyTextFont {
+    /// System sans-serif.
+    System,
+    /// Monospace.
+    Mono,
+    /// Editorial serif.
+    Serif,
+    /// Soft rounded sans.
+    Rounded,
+    /// Bold display sans.
+    Display,
+    /// Casual handwriting.
+    Hand,
+}
+
+/// Relative label size preset.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum KeyTextSize {
+    /// Compact label.
+    Small,
+    /// Standard label.
+    Medium,
+    /// Prominent label.
+    Large,
+}
+
+/// Horizontal label alignment inside a key.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum KeyTextAlign {
+    /// Left aligned.
+    Left,
+    /// Centered.
+    Center,
+    /// Right aligned.
+    Right,
+}
+
+/// Vertical label placement inside a key.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum KeyTextVAlign {
+    /// At the top.
+    Top,
+    /// Centered vertically.
+    Middle,
+    /// At the bottom.
+    Bottom,
+}
+
+/// Optional per-key look overrides for background, typography, and text placement.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct KeyAppearance {
+    /// Solid background color override.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub background_color: Option<ColorHex>,
+    /// Background artwork preset.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub background_image: Option<KeyBackgroundImage>,
+    /// Background motion preset.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub background_animation: Option<KeyBackgroundAnimation>,
+    /// Label color override.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text_color: Option<ColorHex>,
+    /// Label font family preset.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text_font: Option<KeyTextFont>,
+    /// Label size preset.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text_size: Option<KeyTextSize>,
+    /// Horizontal label alignment.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text_align: Option<KeyTextAlign>,
+    /// Vertical label placement.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text_valign: Option<KeyTextVAlign>,
+}
+
+impl KeyAppearance {
+    /// Whether no look overrides are set.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.background_color.is_none()
+            && self.background_image.is_none()
+            && self.background_animation.is_none()
+            && self.text_color.is_none()
+            && self.text_font.is_none()
+            && self.text_size.is_none()
+            && self.text_align.is_none()
+            && self.text_valign.is_none()
+    }
+}
+
 /// Magic value identifying a `StreamDeck` v2 profile bundle.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -250,6 +385,9 @@ pub struct KeyBinding {
     /// Accent color override for this key.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<ColorHex>,
+    /// Background, typography, and label-placement overrides.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub appearance: Option<KeyAppearance>,
 }
 
 impl KeyBinding {
@@ -622,6 +760,8 @@ mod tests {
                     label: Some(KeyLabel::new("Mic").unwrap()),
                     icon: Some(IconName::Mic),
                     color: None,
+
+                    appearance: None,
                 },
                 KeyBinding {
                     slot: SlotIndex::new(1),
@@ -629,6 +769,8 @@ mod tests {
                     label: Some(KeyLabel::new("BRB").unwrap()),
                     icon: None,
                     color: None,
+
+                    appearance: None,
                 },
             ],
             appearance: Appearance {
@@ -669,6 +811,8 @@ mod tests {
             label: None,
             icon: None,
             color: None,
+
+            appearance: None,
         });
         assert_eq!(
             profile.validate(),
@@ -685,6 +829,8 @@ mod tests {
             label: None,
             icon: None,
             color: None,
+
+            appearance: None,
         });
         assert_eq!(
             duplicate.validate(),
@@ -698,6 +844,8 @@ mod tests {
             label: None,
             icon: None,
             color: None,
+
+            appearance: None,
         });
         assert_eq!(
             empty.validate(),
@@ -763,6 +911,8 @@ mod tests {
             label: None,
             icon: None,
             color: None,
+
+            appearance: None,
         });
         let sorted = profile.sorted();
         let slots: Vec<u16> = sorted.keys.iter().map(|k| k.slot.get()).collect();

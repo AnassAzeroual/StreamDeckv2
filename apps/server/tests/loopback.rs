@@ -1118,6 +1118,7 @@ fn key(slot: u16, action: Option<&str>, label: &str) -> KeyBinding {
         label: Some(label.parse().expect("valid label")),
         icon: None,
         color: None,
+        appearance: None,
     }
 }
 

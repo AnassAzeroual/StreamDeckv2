@@ -627,6 +627,8 @@ mod tests {
             label: Some("Mic".parse().expect("label")),
             icon: None,
             color: None,
+
+            appearance: None,
         });
         profile
     }
@@ -721,6 +723,8 @@ mod tests {
             label: Some("Added".parse().expect("label")),
             icon: None,
             color: None,
+
+            appearance: None,
         });
         let saved = store.save(edited.clone()).expect("save");
         assert!(saved.changed);
@@ -743,6 +747,8 @@ mod tests {
             label: None,
             icon: None,
             color: None,
+
+            appearance: None,
         });
         bad.layout = GridLayout::new(3, 3).expect("3x3");
         assert!(matches!(

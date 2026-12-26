@@ -43,8 +43,8 @@ use std::{
 
 use streamdeck_protocol::{
     ClientId, ClientInfo, ClientPlatform, ClientRequest, ClientToken, CustomAction, ErrorCode,
-    InstalledApplication, PairingMode, PairingPin, ProfilesState, ReplyFrame, RequestFrame,
-    RpcError, ServerEvent, ServerReply, SessionId, ShutdownReason, StateSnapshot,
+    InstalledApplication, PairingMode, PairingPin, Profile, ProfilesState, ReplyFrame,
+    RequestFrame, RpcError, ServerEvent, ServerReply, SessionId, ShutdownReason, StateSnapshot,
     SystemActionDescriptor, TimestampMs, UserAccountDescriptor, is_supported_protocol_version,
     supported_protocol_versions_label, supports_key_animations, supports_repeat_actions,
 };
@@ -1271,7 +1271,13 @@ async fn dispatch_request(
                 Err(error) => ServerReply::Error { error },
             }
         }
-        ClientRequest::ProfileSave { profile } => {
+        ClientRequest::ProfileSave { mut profile } => {
+            if !supports_key_animations(protocol_version) {
+                preserve_key_appearance_for_legacy(
+                    std::slice::from_mut(&mut profile),
+                    &ctx.profiles.state(),
+                );
+            }
             let before = ctx.profiles.custom_actions();
             profile_outcome(ctx, ctx.profiles.save(profile), before).await
         }
@@ -1289,12 +1295,13 @@ async fn dispatch_request(
             }
             if !supports_key_animations(protocol_version) {
                 preserve_animations_for_legacy(&mut bundle.custom_actions, &ctx.profiles.state());
+                preserve_key_appearance_for_legacy(&mut bundle.profiles, &ctx.profiles.state());
             }
             let before = ctx.profiles.custom_actions();
             profile_outcome(ctx, ctx.profiles.import(&bundle, mode), before).await
         }
         ClientRequest::ProfilesBootstrap {
-            profiles,
+            mut profiles,
             active_profile_id,
             mut custom_actions,
         } => {
@@ -1303,6 +1310,7 @@ async fn dispatch_request(
             }
             if !supports_key_animations(protocol_version) {
                 preserve_animations_for_legacy(&mut custom_actions, &ctx.profiles.state());
+                preserve_key_appearance_for_legacy(&mut profiles, &ctx.profiles.state());
             }
             let before = ctx.profiles.custom_actions();
             profile_outcome(
@@ -1370,6 +1378,29 @@ fn preserve_animations_for_legacy(actions: &mut [CustomAction], state: &Profiles
             .find(|existing| existing.id == action.id)
             .map(|existing| existing.animation)
             .unwrap_or_default();
+    }
+}
+
+/// Keep server-owned per-key look overrides when a pre-v8 client replaces
+/// profiles without being able to represent the appearance field.
+fn preserve_key_appearance_for_legacy(profiles: &mut [Profile], state: &ProfilesState) {
+    for profile in profiles {
+        let Some(existing) = state
+            .profiles
+            .iter()
+            .find(|existing| existing.id == profile.id)
+        else {
+            continue;
+        };
+        for key in &mut profile.keys {
+            if let Some(existing_key) = existing
+                .keys
+                .iter()
+                .find(|candidate| candidate.slot == key.slot)
+            {
+                key.appearance = existing_key.appearance.clone();
+            }
+        }
     }
 }
 
