@@ -30,10 +30,7 @@ function server(id: string, name: string): ServerDto {
   } as ServerDto;
 }
 
-function makeSnapshot(
-  servers: ServerDto[],
-  incompatible: IncompatibleServer[] = [],
-): AppSnapshot {
+function makeSnapshot(servers: ServerDto[], incompatible: IncompatibleServer[] = []): AppSnapshot {
   return {
     connection: { phase: 'disconnected', serverId: null, serverName: null },
     client: {
@@ -249,8 +246,8 @@ describe('ConnectPage update surfaces', () => {
     const mac = {
       instanceLabel: 'macOS [e47b525b]',
       serverId: 'e47b525b-0000-4000-8000-000000000000',
-      protocolVersion: 8,
-      reason: 'server speaks protocol version 8, but this build supports protocol versions 6, 7',
+      protocolVersion: 9,
+      reason: 'server speaks protocol version 9, but this build supports protocol versions 6, 7, 8',
     } as IncompatibleServer;
     const { install } = await setup(makeSnapshot([], [mac]), availableUpdate());
     const fixture = TestBed.createComponent(ConnectPage);
@@ -259,7 +256,7 @@ describe('ConnectPage update surfaces', () => {
     const card = root.querySelector('[data-testid="server-update-required"]');
     expect(card?.textContent).toContain('macOS');
     expect(card?.textContent).toContain('Update required');
-    expect(card?.textContent).toContain('Protocol v8');
+    expect(card?.textContent).toContain('Protocol v9');
     expect(card?.textContent).toContain('newer');
     expect(root.querySelector('[data-testid="picker-update-banner"]')).toBeNull();
     const button = root.querySelector<HTMLButtonElement>('[data-testid="server-update-download"]');
@@ -272,8 +269,8 @@ describe('ConnectPage update surfaces', () => {
     const mac = {
       instanceLabel: 'macOS [e47b525b]',
       serverId: 'e47b525b-0000-4000-8000-000000000000',
-      protocolVersion: 8,
-      reason: 'server speaks protocol version 8, but this build supports protocol versions 6, 7',
+      protocolVersion: 9,
+      reason: 'server speaks protocol version 9, but this build supports protocol versions 6, 7, 8',
     } as IncompatibleServer;
     const failed = {
       ...availableUpdate(),
@@ -287,14 +284,13 @@ describe('ConnectPage update surfaces', () => {
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
     expect(root.querySelector('[data-testid="server-update-download"]')).toBeNull();
-    expect(root.querySelector<HTMLButtonElement>('[data-testid="server-update-retry"]')?.textContent)
-      .toContain('Check for updates');
+    expect(
+      root.querySelector<HTMLButtonElement>('[data-testid="server-update-retry"]')?.textContent,
+    ).toContain('Check for updates');
     expect(
       root.querySelector<HTMLAnchorElement>('[data-testid="server-update-release-link"]')?.href,
     ).toContain('/releases/latest');
-    root
-      .querySelector<HTMLButtonElement>('[data-testid="server-update-retry"]')
-      ?.click();
+    root.querySelector<HTMLButtonElement>('[data-testid="server-update-retry"]')?.click();
     expect(retry).toHaveBeenCalledWith('windows');
   });
 });

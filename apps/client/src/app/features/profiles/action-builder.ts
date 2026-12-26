@@ -10,6 +10,7 @@ import type {
   CustomActionDto_Serialize as CustomAction,
   CustomActionStepDto_Serialize as CustomActionStep,
   FeedbackModeDto,
+  KeyAnimationDto,
   ProfileSummaryDto,
   ScriptLanguageDto,
   ServerPlatformDto,
@@ -20,6 +21,7 @@ import { HotkeyRecorder } from './hotkey-recorder';
 import { prettyChord } from './hotkey-capture';
 import {
   DEFAULT_REPEAT_AFTER_MS,
+  KEY_ANIMATIONS,
   LANGUAGES,
   MEDIA_KEYS,
   MIN_REPEAT_AFTER_MS,
@@ -136,6 +138,16 @@ export class ActionBuilder {
       description: 'Stays highlighted until pressed again.',
     },
   ];
+
+  protected readonly animationOptions: readonly SelectOption[] = KEY_ANIMATIONS.map((option) => ({
+    value: option.value,
+    label: option.label,
+    icon: option.icon,
+    description: option.description,
+  }));
+  protected readonly currentAnimation = computed<KeyAnimationDto>(
+    () => this.action().animation ?? 'classic',
+  );
 
   protected readonly concurrencyOptions = computed<readonly SelectOption[]>(() => {
     const options: SelectOption[] = [
@@ -389,6 +401,10 @@ export class ActionBuilder {
   protected setConcurrency(value: string): void {
     if (this.isRepeating()) return;
     this.emit({ ...this.action(), concurrency: value as ConcurrencyDto });
+  }
+
+  protected setAnimation(value: string): void {
+    this.emit({ ...this.action(), animation: value as KeyAnimationDto });
   }
 
   protected setInitialActive(event: Event): void {

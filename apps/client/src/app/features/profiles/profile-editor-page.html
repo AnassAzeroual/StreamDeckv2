@@ -498,6 +498,7 @@
                 [class.is-lit]="previewFeedback() === 'toggle' && previewLit()"
                 [class.is-flashing]="previewFlashing()"
                 [style.--key-accent]="keyPreview().color"
+                [attr.data-animation]="previewAnimation()"
                 [attr.aria-label]="previewAriaLabel()"
                 data-testid="key-preview"
                 (click)="previewFeedbackClicked()"
@@ -523,6 +524,10 @@
                   }}</span>
                   <span class="chip chip-active">
                     {{ previewFeedback() === 'toggle' ? 'Toggle feedback' : 'Momentary feedback' }}
+                  </span>
+                  <span class="chip chip-animation" [title]="previewAnimationMeta().description">
+                    <app-icon [name]="previewAnimationMeta().icon" [size]="12" />
+                    {{ previewAnimationMeta().label }} animation
                   </span>
                 </div>
               }

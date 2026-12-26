@@ -241,7 +241,7 @@ Client discovery details are in §6.3. Naming and TXT semantics are specified in
 
 ### 4.4 Transport and sessions
 
-- QUIC v1 over UDP, ALPN offers `streamdeck/7` + `streamdeck/6` and negotiates
+- QUIC v1 over UDP, ALPN offers `streamdeck/8` + `streamdeck/7` + `streamdeck/6` and negotiates
   the highest common version, TLS 1.3 only, port 41920.
 - Server certificate is self-signed and pinned; client custom verifier checks the
   SHA-256 of the presented DER certificate. No platform trust store, CA, or

@@ -682,4 +682,26 @@ describe('ProfileEditorPage', () => {
     expect(preview.classList.contains('is-flashing')).toBe(true);
     expect(preview.getAttribute('aria-label')).toContain('Momentary feedback');
   });
+
+  it('previews the selected Animation preset in the key preview', async () => {
+    const fixture = await create({ slot: '0', mode: 'edit', depth: '0' });
+    const root = fixture.nativeElement as HTMLElement;
+    const preview = root.querySelector<HTMLButtonElement>('[data-testid="key-preview"]')!;
+
+    expect(preview.getAttribute('data-animation')).toBe('classic');
+    expect(preview.getAttribute('aria-label')).toContain('3D Classic animation');
+    expect(root.textContent).toContain('3D Classic animation');
+
+    root.querySelector<HTMLButtonElement>('[data-testid="action-animation"]')!.click();
+    fixture.detectChanges();
+    root
+      .querySelector<HTMLButtonElement>('[data-testid="action-animation-option-bounce"]')!
+      .click();
+    fixture.detectChanges();
+
+    expect(preview.getAttribute('data-animation')).toBe('bounce');
+    expect(preview.classList.contains('is-flashing')).toBe(true);
+    expect(preview.getAttribute('aria-label')).toContain('Bounce animation');
+    expect(root.textContent).toContain('Bounce animation');
+  });
 });

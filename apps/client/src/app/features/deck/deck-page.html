@@ -1,98 +1,98 @@
 <div class="deck-screen" [class.immersive]="headerHidden()">
   @if (!headerHidden()) {
-  <header class="deck-header">
-    <div class="deck-brand" aria-hidden="true">
-      <app-icon name="zap" [size]="19" />
-    </div>
-    <div class="deck-header-main">
-      <div class="deck-server-row">
-        <app-status-dot [connected]="connected()" [phase]="phase()" />
-        <span class="deck-server-name" [title]="serverName()">{{ serverName() }}</span>
-        @if (clientVersion(); as version) {
-          <span
-            class="deck-client-version"
-            data-testid="deck-client-version"
-            [title]="'StreamDeck client v' + version"
-            >v{{ version }}</span
-          >
-        }
-        @if (rttMs() != null && connected()) {
-          <span class="chip chip-rtt" title="Round-trip latency">{{ rttMs() }} ms</span>
+    <header class="deck-header">
+      <div class="deck-brand" aria-hidden="true">
+        <app-icon name="zap" [size]="19" />
+      </div>
+      <div class="deck-header-main">
+        <div class="deck-server-row">
+          <app-status-dot [connected]="connected()" [phase]="phase()" />
+          <span class="deck-server-name" [title]="serverName()">{{ serverName() }}</span>
+          @if (clientVersion(); as version) {
+            <span
+              class="deck-client-version"
+              data-testid="deck-client-version"
+              [title]="'StreamDeck client v' + version"
+              >v{{ version }}</span
+            >
+          }
+          @if (rttMs() != null && connected()) {
+            <span class="chip chip-rtt" title="Round-trip latency">{{ rttMs() }} ms</span>
+          }
+        </div>
+        @if (view()?.folderId) {
+          <div class="deck-profile-row">
+            <div class="folder-nav">
+              <span class="folder-title" data-testid="folder-title">
+                {{ view()?.folderProfileName }}
+              </span>
+            </div>
+          </div>
         }
       </div>
-      @if (view()?.folderId) {
-        <div class="deck-profile-row">
-          <div class="folder-nav">
-            <span class="folder-title" data-testid="folder-title">
-              {{ view()?.folderProfileName }}
-            </span>
-          </div>
-        </div>
-      }
-    </div>
-    <nav class="deck-actions" aria-label="Deck controls">
-      @if (showUpdateButton()) {
+      <nav class="deck-actions" aria-label="Deck controls">
+        @if (showUpdateButton()) {
+          <button
+            type="button"
+            class="icon-button update-button"
+            [class.update-available]="updatePhase() === 'available'"
+            (click)="tapUpdate()"
+            [disabled]="updateDownloading()"
+            [title]="updateTitle()"
+            [attr.aria-label]="updateTitle()"
+            data-testid="update-button"
+          >
+            @if (updateDownloading()) {
+              <app-spinner [size]="16" />
+            } @else {
+              <app-icon name="download" [size]="18" />
+            }
+          </button>
+        }
         <button
           type="button"
-          class="icon-button update-button"
-          [class.update-available]="updatePhase() === 'available'"
-          (click)="tapUpdate()"
-          [disabled]="updateDownloading()"
-          [title]="updateTitle()"
-          [attr.aria-label]="updateTitle()"
-          data-testid="update-button"
+          class="icon-button"
+          (click)="ping()"
+          [disabled]="!connected() || pingBusy()"
+          title="Ping PC"
+          aria-label="Ping PC"
         >
-          @if (updateDownloading()) {
+          @if (pingBusy()) {
             <app-spinner [size]="16" />
           } @else {
-            <app-icon name="download" [size]="18" />
+            <app-icon name="signal" [size]="18" />
           }
         </button>
-      }
-      <button
-        type="button"
-        class="icon-button"
-        (click)="ping()"
-        [disabled]="!connected() || pingBusy()"
-        title="Ping PC"
-        aria-label="Ping PC"
-      >
-        @if (pingBusy()) {
-          <app-spinner [size]="16" />
-        } @else {
-          <app-icon name="signal" [size]="18" />
-        }
-      </button>
-      <button
-        type="button"
-        class="icon-button"
-        (click)="enterImmersive()"
-        title="Full screen — hide header"
-        aria-label="Enter full screen and hide header"
-        data-testid="deck-fullscreen-button"
-      >
-        <app-icon name="app-window" [size]="18" />
-      </button>
-      <button
-        type="button"
-        class="icon-button"
-        (click)="openSettings()"
-        title="Settings"
-        aria-label="Settings"
-      >
-        <app-icon name="settings" [size]="18" />
-      </button>
-      <button
-        type="button"
-        class="icon-button danger"
-        (click)="disconnect()"
-        title="Disconnect"
-        aria-label="Disconnect from PC"
-      >
-        <app-icon name="power-off" [size]="18" />
-      </button>
-    </nav>
-  </header>
+        <button
+          type="button"
+          class="icon-button"
+          (click)="enterImmersive()"
+          title="Full screen — hide header"
+          aria-label="Enter full screen and hide header"
+          data-testid="deck-fullscreen-button"
+        >
+          <app-icon name="app-window" [size]="18" />
+        </button>
+        <button
+          type="button"
+          class="icon-button"
+          (click)="openSettings()"
+          title="Settings"
+          aria-label="Settings"
+        >
+          <app-icon name="settings" [size]="18" />
+        </button>
+        <button
+          type="button"
+          class="icon-button danger"
+          (click)="disconnect()"
+          title="Disconnect"
+          aria-label="Disconnect from PC"
+        >
+          <app-icon name="power-off" [size]="18" />
+        </button>
+      </nav>
+    </header>
   }
 
   @if (reconnecting()) {
@@ -189,6 +189,7 @@
                   type="button"
                   [class]="tile.classes"
                   [style.--key-accent]="tile.key.color"
+                  [attr.data-animation]="tile.animation"
                   (click)="onTileClick(tile)"
                   (contextmenu)="onTileContextMenu($event, $index)"
                   (pointerdown)="onTilePointerDown($event, $index)"
@@ -201,6 +202,7 @@
                   [title]="tile.title"
                   [attr.data-testid]="'key-' + tile.key.slot"
                 >
+                  <span class="key-anim-fx" aria-hidden="true"></span>
                   <span
                     class="key-icon"
                     [class.key-icon-ring]="showWaitRing(tile.key)"

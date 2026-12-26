@@ -23,8 +23,8 @@
   </label>
 
   @if (!isFolderAction()) {
-    @if (!isRepeating()) {
-      <div class="inline-fields">
+    <div class="inline-fields">
+      @if (!isRepeating()) {
         <label class="field">
           <span>Feedback</span>
           <app-styled-select
@@ -35,6 +35,18 @@
             (valueChange)="setFeedback($event)"
           />
         </label>
+      }
+      <label class="field animation-field">
+        <span>Animation</span>
+        <app-styled-select
+          [options]="animationOptions"
+          [value]="currentAnimation()"
+          ariaLabel="Key animation"
+          testId="action-animation"
+          (valueChange)="setAnimation($event)"
+        />
+      </label>
+      @if (!isRepeating()) {
         <label class="field">
           <span>If pressed while running</span>
           <app-styled-select
@@ -45,7 +57,9 @@
             (valueChange)="setConcurrency($event)"
           />
         </label>
-      </div>
+      }
+    </div>
+    @if (!isRepeating()) {
       @if (action().feedback === 'toggle') {
         <label class="checkbox-row">
           <input

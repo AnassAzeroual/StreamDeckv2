@@ -7,6 +7,7 @@ import type {
   AppSnapshotDto_Serialize as AppSnapshot,
   DeckDto_Serialize as DeckDto,
   DeckKeyDto_Serialize as DeckKey,
+  KeyAnimationDto,
 } from '../../core/api/bindings';
 
 export const UNAVAILABLE_LABEL: Readonly<Record<string, string>> = {
@@ -17,6 +18,7 @@ export const UNAVAILABLE_LABEL: Readonly<Record<string, string>> = {
 
 export interface DeckCellView {
   readonly key: DeckKey;
+  readonly animation: KeyAnimationDto;
   readonly classes: string;
   readonly aria: string;
   readonly title: string;
@@ -136,13 +138,18 @@ export function buildDeckView(snapshot: AppSnapshot, folderPath: readonly string
   for (const key of deck?.keys ?? []) {
     bySlot.set(key.slot, key);
   }
+  const animationByAction = new Map<string, KeyAnimationDto>(
+    (snapshot.customActions ?? []).map((action) => [action.id, action.animation ?? 'classic']),
+  );
   const cells = Array.from({ length: total }, (_, slot) => {
     const key = bySlot.get(slot);
     if (!key) return null;
     const canRun = key.executable && key.unavailableReason === null;
+    const animation = key.actionId ? (animationByAction.get(key.actionId) ?? 'classic') : 'classic';
     return {
       key,
-      classes: keyClasses(key),
+      animation,
+      classes: keyClasses(key, animation),
       aria: tileAriaLabel(key),
       title: key.unavailableReason !== null ? unavailableHint(key) : (key.description ?? key.label),
       badge: keyBadge(key),
@@ -167,7 +174,7 @@ export function buildDeckView(snapshot: AppSnapshot, folderPath: readonly string
   };
 }
 
-export function keyClasses(key: DeckKey): string {
+export function keyClasses(key: DeckKey, animation: KeyAnimationDto = 'classic'): string {
   const classes = ['key-tile'];
   if (key.unavailableReason !== null) classes.push('key-unavailable');
   if (key.unavailableReason === 'offline') classes.push('key-offline');
@@ -178,6 +185,7 @@ export function keyClasses(key: DeckKey): string {
   if (key.pending) classes.push('key-pending');
   if (key.flash) classes.push(`key-flash-${key.flash}`);
   if (key.feedback === 'toggle') classes.push('key-toggle');
+  classes.push(`key-anim-${animation}`);
   if (key.countdownSeconds != null) {
     classes.push(`key-wait-${key.countdownStyle ?? 'number'}`);
   }

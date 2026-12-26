@@ -18,8 +18,8 @@ StreamDeck v2 is a local-first virtual Stream Deck:
 
 Repository: <https://github.com/AnassAzeroual/StreamDeckv2>  
 License: MIT OR Apache-2.0  
-Current version: **0.4.32** (release/tag `v0.4.32`). Protocol: **v7**, supported window v6+v7
-(ALPN `streamdeck/7`, `streamdeck/6`).
+Current version: **0.4.32** (release/tag `v0.4.32`). Protocol: **v8**, supported window v6+v7+v8
+(ALPN `streamdeck/8`, `streamdeck/7`, `streamdeck/6`).
 
 Primary platforms:
 
@@ -568,7 +568,9 @@ Android + Windows hashes; each macOS DMG has its own `.sha256`.
 - Android v0.4.30 and newer use the same new debug signing key; an install from
   v0.4.27–v0.4.29 needs one uninstall/reinstall.
 - Repeating actions are process-lifetime only; a server restart does not resume
-  them. v0.4.32 speaks v6 and v7; v6 clients treat repeat actions as one-shot.
+  them. The current build speaks v6, v7 and v8; v6 clients treat repeat actions
+  as one-shot, and v7 clients cannot decode the v8 animation preset (stripped
+  from their view; server-owned animation choices are preserved on save).
 - Two-PC / DHCP change / Wi-Fi roam soak and long Android Doze behavior are not
   fully device-validated; the long-idle reconnect retry fix is unit-tested.
 - Barcode/QR pairing uses the rotating six-digit PIN flow; QR/PAKE hardening,

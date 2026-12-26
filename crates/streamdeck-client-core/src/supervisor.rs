@@ -2447,6 +2447,7 @@ mod tests {
             icon: Default::default(),
             color: None,
             feedback: FeedbackMode::Momentary,
+            animation: streamdeck_protocol::KeyAnimation::Classic,
             initial_active: false,
             concurrency: ConcurrencyPolicy::Drop,
             repeat_after_ms,

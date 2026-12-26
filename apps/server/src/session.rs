@@ -46,7 +46,7 @@ use streamdeck_protocol::{
     InstalledApplication, PairingMode, PairingPin, ProfilesState, ReplyFrame, RequestFrame,
     RpcError, ServerEvent, ServerReply, SessionId, ShutdownReason, StateSnapshot,
     SystemActionDescriptor, TimestampMs, UserAccountDescriptor, is_supported_protocol_version,
-    supported_protocol_versions_label, supports_repeat_actions,
+    supported_protocol_versions_label, supports_key_animations, supports_repeat_actions,
 };
 use streamdeck_transport::{
     TransportError, accept_control_stream, negotiated_protocol_version, open_event_stream, quinn,
@@ -1287,6 +1287,9 @@ async fn dispatch_request(
             if !supports_repeat_actions(protocol_version) {
                 preserve_repeats_for_legacy(&mut bundle.custom_actions, &ctx.profiles.state());
             }
+            if !supports_key_animations(protocol_version) {
+                preserve_animations_for_legacy(&mut bundle.custom_actions, &ctx.profiles.state());
+            }
             let before = ctx.profiles.custom_actions();
             profile_outcome(ctx, ctx.profiles.import(&bundle, mode), before).await
         }
@@ -1297,6 +1300,9 @@ async fn dispatch_request(
         } => {
             if !supports_repeat_actions(protocol_version) {
                 preserve_repeats_for_legacy(&mut custom_actions, &ctx.profiles.state());
+            }
+            if !supports_key_animations(protocol_version) {
+                preserve_animations_for_legacy(&mut custom_actions, &ctx.profiles.state());
             }
             let before = ctx.profiles.custom_actions();
             profile_outcome(
@@ -1311,6 +1317,11 @@ async fn dispatch_request(
             if !supports_repeat_actions(protocol_version) {
                 let mut actions = vec![action];
                 preserve_repeats_for_legacy(&mut actions, &ctx.profiles.state());
+                action = actions.pop().expect("one action");
+            }
+            if !supports_key_animations(protocol_version) {
+                let mut actions = vec![action];
+                preserve_animations_for_legacy(&mut actions, &ctx.profiles.state());
                 action = actions.pop().expect("one action");
             }
             let before = ctx.profiles.custom_actions();
@@ -1346,6 +1357,19 @@ fn preserve_repeats_for_legacy(actions: &mut [CustomAction], state: &ProfilesSta
             .iter()
             .find(|existing| existing.id == action.id)
             .and_then(|existing| existing.repeat_after_ms);
+    }
+}
+
+/// Keep server-owned animation presets when a pre-v8 client sends a
+/// custom-action list that cannot represent the v8 field.
+fn preserve_animations_for_legacy(actions: &mut [CustomAction], state: &ProfilesState) {
+    for action in actions {
+        action.animation = state
+            .custom_actions
+            .iter()
+            .find(|existing| existing.id == action.id)
+            .map(|existing| existing.animation)
+            .unwrap_or_default();
     }
 }
 
@@ -1798,9 +1822,10 @@ mod tests {
     }
 
     #[test]
-    fn legacy_custom_action_save_preserves_server_owned_repeat_interval() {
+    fn legacy_custom_action_save_preserves_server_owned_repeat_interval_and_animation() {
         use streamdeck_protocol::{
-            ActionId, ConcurrencyPolicy, CustomActionStep, FeedbackMode, IconName, WaitStyle,
+            ActionId, ConcurrencyPolicy, CustomActionStep, FeedbackMode, IconName, KeyAnimation,
+            WaitStyle,
         };
 
         let mut action = CustomAction {
@@ -1810,6 +1835,7 @@ mod tests {
             icon: IconName::Terminal,
             color: None,
             feedback: FeedbackMode::Momentary,
+            animation: KeyAnimation::Classic,
             initial_active: false,
             concurrency: ConcurrencyPolicy::Drop,
             repeat_after_ms: None,
@@ -1824,10 +1850,13 @@ mod tests {
             profiles: Vec::new(),
             custom_actions: vec![CustomAction {
                 repeat_after_ms: Some(15_000),
+                animation: KeyAnimation::Bounce,
                 ..action.clone()
             }],
         };
         preserve_repeats_for_legacy(std::slice::from_mut(&mut action), &state);
+        preserve_animations_for_legacy(std::slice::from_mut(&mut action), &state);
         assert_eq!(action.repeat_after_ms, Some(15_000));
+        assert_eq!(action.animation, KeyAnimation::Bounce);
     }
 }

@@ -47,7 +47,7 @@ pub use action::{
     SystemActionDescriptor, UserAccountDescriptor, WaitStyle,
 };
 pub use deck::{
-    CustomAction, CustomActionError, CustomActionStep, MAX_ACTION_DESCRIPTION_CHARS,
+    CustomAction, CustomActionError, CustomActionStep, KeyAnimation, MAX_ACTION_DESCRIPTION_CHARS,
     MAX_ACTION_TEXT_CHARS, MAX_CUSTOM_ACTION_STEPS, MAX_CUSTOM_ACTIONS, MAX_HOTKEY_CHARS,
     MAX_LAUNCH_ARG_CHARS, MAX_LAUNCH_ARGS, MAX_LAUNCH_TARGET_CHARS, MAX_SCRIPT_CODE_BYTES,
     MAX_SCRIPT_TIMEOUT_MS, MAX_URL_CHARS, MIN_REPEAT_AFTER_MS, ScriptLanguage,
@@ -72,11 +72,11 @@ pub use text::{
     ColorHex, DisplayName, KeyLabel, ProfileName, SlotIndex, StateRevision, TextError, TimestampMs,
 };
 pub use wire::{
-    ALPN, ALPN_V6, ClientInfo, ClientRequest, ErrorCode, ExecuteDisposition, FrameError,
+    ALPN, ALPN_V6, ALPN_V7, ClientInfo, ClientRequest, ErrorCode, ExecuteDisposition, FrameError,
     MAX_ERROR_MESSAGE_CHARS, MAX_FRAME_BYTES, PROTOCOL_VERSION, ProfileImportMode, ProfilesState,
     ReplyFrame, RequestFrame, RpcError, SUPPORTED_ALPNS, SUPPORTED_PROTOCOL_VERSIONS, ServerEvent,
     ServerInfo, ServerReply, ShutdownReason, alpn_for_protocol_version, decode_frame,
     decode_payload, encode_frame, is_supported_protocol_version, protocol_version_for_alpn,
-    sanitize_message, supported_protocol_versions_label, supports_repeat_actions, validate_catalog,
-    validate_frame_length,
+    sanitize_message, supported_protocol_versions_label, supports_key_animations,
+    supports_repeat_actions, validate_catalog, validate_frame_length,
 };

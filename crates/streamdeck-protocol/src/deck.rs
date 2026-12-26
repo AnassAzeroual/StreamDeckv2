@@ -50,6 +50,34 @@ pub const MAX_LAUNCH_ARG_CHARS: usize = 512;
 /// Maximum description length for a custom action.
 pub const MAX_ACTION_DESCRIPTION_CHARS: usize = 160;
 
+/// Visual animation played on keys bound to this action.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum KeyAnimation {
+    /// Signature 3D tilt with an accent flash.
+    #[default]
+    Classic,
+    /// Springy 3D hop with a soft landing.
+    Bounce,
+    /// Full 3D card flip.
+    Flip,
+    /// Neon heartbeat pulse.
+    Pulse,
+    /// Glossy light sweep across the key.
+    Shine,
+    /// Expanding shockwave rings.
+    Ripple,
+}
+
+impl KeyAnimation {
+    /// Whether this is the default animation; its field is omitted on the wire
+    /// so pre-v8 peers never see an unknown key.
+    #[must_use]
+    pub const fn is_classic(&self) -> bool {
+        matches!(self, Self::Classic)
+    }
+}
+
 /// Script language offered by the inline editor.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -225,6 +253,9 @@ pub struct CustomAction {
     /// Momentary flash or persistent toggle illumination.
     #[serde(default)]
     pub feedback: FeedbackMode,
+    /// Key animation preset (defaults to the classic 3D tilt and flash).
+    #[serde(default, skip_serializing_if = "KeyAnimation::is_classic")]
+    pub animation: KeyAnimation,
     /// Initial toggle state (only valid for toggle actions).
     #[serde(default)]
     pub initial_active: bool,
@@ -490,6 +521,7 @@ mod tests {
             icon: IconName::Terminal,
             color: None,
             feedback: FeedbackMode::Momentary,
+            animation: KeyAnimation::Classic,
             initial_active: false,
             concurrency: ConcurrencyPolicy::Drop,
             repeat_after_ms: None,

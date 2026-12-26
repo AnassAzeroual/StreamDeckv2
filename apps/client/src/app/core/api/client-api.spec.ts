@@ -133,6 +133,11 @@ describe('ClientApi save mappings', () => {
     expect(customActionSaveInput(repeating)).toEqual(repeating);
   });
 
+  it('preserves the animation preset when saving a custom action', () => {
+    const animated: CustomActionDto_Serialize = { ...action, animation: 'flip' };
+    expect(customActionSaveInput(animated)).toEqual(animated);
+  });
+
   it('omits repeatAfterMs when repeating is disabled', () => {
     expect(customActionSaveInput(action)).not.toHaveProperty('repeatAfterMs');
   });

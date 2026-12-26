@@ -61,19 +61,20 @@ use crate::{
 /// and broadcast `ServerEvent::ServerRenamed`. Version 7 adds repeating
 /// actions (`CustomAction.repeat_after_ms`) and the `stopped` execute
 /// disposition used when pressing an active repeat action to stop it.
+/// Version 8 adds per-action key animation presets (`CustomAction.animation`).
 ///
 /// [`SUPPORTED_PROTOCOL_VERSIONS`] is the rolling compatibility window (at most
-/// three versions): v0.4.32 accepts v6 and v7, and a future v8 would accept
-/// v8, v7 and v6. Older nodes receive a version-specific view rather than
+/// three versions): this build accepts v8, v7 and v6. Older nodes receive a
+/// version-specific view rather than
 /// unknown fields or enum variants.
-pub const PROTOCOL_VERSION: u16 = 7;
+pub const PROTOCOL_VERSION: u16 = 8;
 
 /// Wire protocol versions this build can speak.
 ///
 /// The window is rolling and capped at three versions: when a new current
-/// version is introduced, the oldest one is dropped. v0.4.32 speaks v6 and v7;
-/// v8 would speak v8, v7 and v6.
-pub const SUPPORTED_PROTOCOL_VERSIONS: [u16; 2] = [6, 7];
+/// version is introduced, the oldest one is dropped. This build speaks v6, v7
+/// and v8.
+pub const SUPPORTED_PROTOCOL_VERSIONS: [u16; 3] = [6, 7, 8];
 
 /// ALPN identifier for the QUIC/TLS handshake.
 ///
@@ -82,13 +83,16 @@ pub const SUPPORTED_PROTOCOL_VERSIONS: [u16; 2] = [6, 7];
 /// [`ClientRequest::Hello`] is a second check for fast fail with a structured
 /// [`ErrorCode::UnsupportedProtocol`]. mDNS `pv` lets the UI hide incompatible
 /// servers before connecting.
-pub const ALPN: &[u8] = b"streamdeck/7";
+pub const ALPN: &[u8] = b"streamdeck/8";
+
+/// ALPN for the previous protocol version (v7).
+pub const ALPN_V7: &[u8] = b"streamdeck/7";
 
 /// ALPN for the previous protocol version.
 pub const ALPN_V6: &[u8] = b"streamdeck/6";
 
 /// ALPN identifiers offered/accepted by this build, current version first.
-pub const SUPPORTED_ALPNS: [&[u8]; 2] = [ALPN, ALPN_V6];
+pub const SUPPORTED_ALPNS: [&[u8]; 3] = [ALPN, ALPN_V7, ALPN_V6];
 
 /// Whether this build can speak `version`.
 #[must_use]
@@ -101,7 +105,8 @@ pub fn is_supported_protocol_version(version: u16) -> bool {
 pub const fn alpn_for_protocol_version(version: u16) -> Option<&'static [u8]> {
     match version {
         6 => Some(ALPN_V6),
-        7 => Some(ALPN),
+        7 => Some(ALPN_V7),
+        8 => Some(ALPN),
         _ => None,
     }
 }
@@ -130,6 +135,13 @@ pub fn supported_protocol_versions_label() -> String {
 #[must_use]
 pub const fn supports_repeat_actions(protocol_version: u16) -> bool {
     protocol_version >= 7
+}
+
+/// Whether a protocol version can represent per-action key animation presets
+/// and their custom-action field (introduced in v8).
+#[must_use]
+pub const fn supports_key_animations(protocol_version: u16) -> bool {
+    protocol_version >= 8
 }
 
 /// Hard upper bound for one framed message (payload bytes, excluding prefix).
@@ -223,6 +235,9 @@ impl ProfilesState {
     pub fn for_protocol(mut self, protocol_version: u16) -> Self {
         if !supports_repeat_actions(protocol_version) {
             strip_repeat_after_ms(&mut self);
+        }
+        if !supports_key_animations(protocol_version) {
+            strip_key_animations(&mut self);
         }
         self
     }
@@ -574,15 +589,12 @@ pub enum ServerReply {
 impl ServerReply {
     /// Return the representation this reply must use for an older peer.
     ///
-    /// v6 clients use strict custom-action decoding and don't know
-    /// [`ExecuteDisposition::Stopped`], so repeating metadata is omitted and a
-    /// v7-only stop response is never put on a v6 wire. Newer versions return
-    /// the reply unchanged.
+    /// Clients use strict custom-action decoding, so metadata introduced after
+    /// their protocol is stripped from shared state. v6 also does not know
+    /// [`ExecuteDisposition::Stopped`], so a v7-only stop response is never put
+    /// on a v6 wire.
     #[must_use]
     pub fn for_protocol(self, protocol_version: u16) -> Self {
-        if supports_repeat_actions(protocol_version) {
-            return self;
-        }
         match self {
             Self::HelloAccepted {
                 session_id,
@@ -613,7 +625,7 @@ impl ServerReply {
             Self::ExecuteAccepted {
                 disposition: ExecuteDisposition::Stopped,
                 ..
-            } => Self::Error {
+            } if !supports_repeat_actions(protocol_version) => Self::Error {
                 error: RpcError::new(
                     ErrorCode::UnsupportedProtocol,
                     "repeating actions require a newer client; update StreamDeck",
@@ -740,14 +752,10 @@ pub enum ServerEvent {
 impl ServerEvent {
     /// Return the representation this event must use for an older peer.
     ///
-    /// v6 clients reject unknown fields on `CustomAction`; only
-    /// [`ServerEvent::ProfilesChanged`] carries custom actions, so the repeat
-    /// setting is removed for them. Other events are unchanged.
+    /// Only [`ServerEvent::ProfilesChanged`] carries custom actions; newer
+    /// fields unknown to the peer are removed there. Other events are unchanged.
     #[must_use]
     pub fn for_protocol(self, protocol_version: u16) -> Self {
-        if supports_repeat_actions(protocol_version) {
-            return self;
-        }
         match self {
             Self::ProfilesChanged { state } => Self::ProfilesChanged {
                 state: state.for_protocol(protocol_version),
@@ -760,6 +768,12 @@ impl ServerEvent {
 fn strip_repeat_after_ms(state: &mut ProfilesState) {
     for action in &mut state.custom_actions {
         action.repeat_after_ms = None;
+    }
+}
+
+fn strip_key_animations(state: &mut ProfilesState) {
+    for action in &mut state.custom_actions {
+        action.animation = crate::deck::KeyAnimation::Classic;
     }
 }
 
@@ -945,7 +959,7 @@ mod tests {
     use super::*;
     use crate::{
         action::ActionDescriptor,
-        deck::{CustomAction, CustomActionStep},
+        deck::{CustomAction, CustomActionStep, KeyAnimation},
         discovery::PairingMode,
         icon::IconName,
         ids::{ClientId, ProfileId},
@@ -1116,6 +1130,7 @@ mod tests {
             icon: IconName::Terminal,
             color: None,
             feedback: crate::FeedbackMode::Momentary,
+            animation: crate::deck::KeyAnimation::Classic,
             initial_active: false,
             concurrency: crate::ConcurrencyPolicy::Drop,
             repeat_after_ms: None,
@@ -1216,22 +1231,30 @@ mod tests {
     }
 
     #[test]
-    fn supported_protocol_window_maps_both_alpns() {
-        assert_eq!(SUPPORTED_PROTOCOL_VERSIONS, [6, 7]);
+    fn supported_protocol_window_maps_all_alpns() {
+        assert_eq!(SUPPORTED_PROTOCOL_VERSIONS, [6, 7, 8]);
         assert!(is_supported_protocol_version(6));
         assert!(is_supported_protocol_version(7));
+        assert!(is_supported_protocol_version(8));
         assert!(!is_supported_protocol_version(5));
-        assert!(!is_supported_protocol_version(8));
+        assert!(!is_supported_protocol_version(9));
         assert_eq!(protocol_version_for_alpn(b"streamdeck/6"), Some(6));
         assert_eq!(protocol_version_for_alpn(b"streamdeck/7"), Some(7));
-        assert_eq!(protocol_version_for_alpn(b"streamdeck/8"), None);
-        assert_eq!(SUPPORTED_ALPNS.len(), 2);
+        assert_eq!(protocol_version_for_alpn(b"streamdeck/8"), Some(8));
+        assert_eq!(protocol_version_for_alpn(b"streamdeck/9"), None);
+        assert_eq!(SUPPORTED_ALPNS.len(), 3);
+        assert_eq!(ALPN, b"streamdeck/8");
+        assert_eq!(ALPN_V7, b"streamdeck/7");
         assert!(!supports_repeat_actions(6));
         assert!(supports_repeat_actions(7));
+        assert!(supports_repeat_actions(8));
+        assert!(!supports_key_animations(6));
+        assert!(!supports_key_animations(7));
+        assert!(supports_key_animations(8));
     }
 
     #[test]
-    fn v6_views_strip_repeat_state_and_never_emit_stopped() {
+    fn legacy_views_strip_new_custom_action_fields_and_v6_never_emits_stopped() {
         let custom_action = CustomAction {
             id: ActionId::new("custom.repeat").unwrap(),
             name: DisplayName::new("Repeat script").unwrap(),
@@ -1239,6 +1262,7 @@ mod tests {
             icon: IconName::Terminal,
             color: None,
             feedback: crate::FeedbackMode::Momentary,
+            animation: KeyAnimation::Bounce,
             initial_active: false,
             concurrency: crate::ConcurrencyPolicy::Drop,
             repeat_after_ms: Some(1_000),
@@ -1258,10 +1282,26 @@ mod tests {
 
         let v6_state = state.clone().for_protocol(6);
         assert!(v6_state.custom_actions[0].repeat_after_ms.is_none());
+        assert_eq!(v6_state.custom_actions[0].animation, KeyAnimation::Classic);
         let v6_json = serde_json::to_string(&v6_state).unwrap();
         assert!(!v6_json.contains("repeat_after_ms"));
+        assert!(!v6_json.contains("animation"));
         let v7_state = state.clone().for_protocol(7);
         assert_eq!(v7_state.custom_actions[0].repeat_after_ms, Some(1_000));
+        assert_eq!(v7_state.custom_actions[0].animation, KeyAnimation::Classic);
+        assert!(
+            !serde_json::to_string(&v7_state)
+                .unwrap()
+                .contains("animation")
+        );
+        let v8_state = state.clone().for_protocol(8);
+        assert_eq!(v8_state.custom_actions[0].repeat_after_ms, Some(1_000));
+        assert_eq!(v8_state.custom_actions[0].animation, KeyAnimation::Bounce);
+        assert!(
+            serde_json::to_string(&v8_state)
+                .unwrap()
+                .contains("\"animation\":\"bounce\"")
+        );
 
         let reply = ServerReply::ProfilesAccepted {
             state: state.clone(),
@@ -1272,22 +1312,38 @@ mod tests {
             reply.clone().for_protocol(6),
             ServerReply::ProfilesAccepted { state, .. }
                 if state.custom_actions[0].repeat_after_ms.is_none()
+                    && state.custom_actions[0].animation == KeyAnimation::Classic
         ));
         assert!(matches!(
-            reply.for_protocol(7),
+            reply.clone().for_protocol(7),
             ServerReply::ProfilesAccepted { state, .. }
                 if state.custom_actions[0].repeat_after_ms == Some(1_000)
+                    && state.custom_actions[0].animation == KeyAnimation::Classic
+        ));
+        assert!(matches!(
+            reply.for_protocol(8),
+            ServerReply::ProfilesAccepted { state, .. }
+                if state.custom_actions[0].repeat_after_ms == Some(1_000)
+                    && state.custom_actions[0].animation == KeyAnimation::Bounce
         ));
         let event = ServerEvent::ProfilesChanged { state };
         assert!(matches!(
             event.clone().for_protocol(6),
             ServerEvent::ProfilesChanged { state }
                 if state.custom_actions[0].repeat_after_ms.is_none()
+                    && state.custom_actions[0].animation == KeyAnimation::Classic
         ));
         assert!(matches!(
-            event.for_protocol(7),
+            event.clone().for_protocol(7),
             ServerEvent::ProfilesChanged { state }
                 if state.custom_actions[0].repeat_after_ms == Some(1_000)
+                    && state.custom_actions[0].animation == KeyAnimation::Classic
+        ));
+        assert!(matches!(
+            event.for_protocol(8),
+            ServerEvent::ProfilesChanged { state }
+                if state.custom_actions[0].repeat_after_ms == Some(1_000)
+                    && state.custom_actions[0].animation == KeyAnimation::Bounce
         ));
 
         let stopped = ServerReply::ExecuteAccepted {

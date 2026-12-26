@@ -21,8 +21,8 @@ use streamdeck_client_core::{
 use streamdeck_protocol::{
     ActionCatalog, ActionId, Appearance, ColorHex, ConcurrencyPolicy, CustomAction,
     CustomActionStep, DisplayName, ExecutionOutcome, FeedbackMode, GridLayout, IconName,
-    KeyBinding, KeyLabel, Profile, ProfileBundle, ProfileId, ProfileName, ProfileTheme,
-    ScriptLanguage, ServerPlatform, SlotIndex, StateSnapshot,
+    KeyAnimation, KeyBinding, KeyLabel, Profile, ProfileBundle, ProfileId, ProfileName,
+    ProfileTheme, ScriptLanguage, ServerPlatform, SlotIndex, StateSnapshot,
 };
 
 /// Structured IPC error returned by every fallible command.
@@ -161,6 +161,25 @@ pub enum FeedbackModeDto {
     Momentary,
     /// Persistent toggle illumination.
     Toggle,
+}
+
+/// Visual animation preset for keys bound to a custom action.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum KeyAnimationDto {
+    /// Signature 3D tilt and accent flash.
+    #[default]
+    Classic,
+    /// Springy 3D hop.
+    Bounce,
+    /// Full 3D card flip.
+    Flip,
+    /// Neon heartbeat pulse.
+    Pulse,
+    /// Glossy light sweep.
+    Shine,
+    /// Expanding shockwave rings.
+    Ripple,
 }
 
 /// Inline script language for app-authored actions.
@@ -455,6 +474,9 @@ pub struct CustomActionDto {
     pub color: Option<String>,
     /// Feedback mode.
     pub feedback: FeedbackModeDto,
+    /// Key animation preset. Missing from older local state defaults to classic.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub animation: Option<KeyAnimationDto>,
     /// Initial toggle state.
     pub initial_active: bool,
     /// Concurrency policy.
@@ -967,6 +989,28 @@ fn feedback_mode(mode: FeedbackMode) -> FeedbackModeDto {
     }
 }
 
+fn key_animation_dto(animation: KeyAnimation) -> KeyAnimationDto {
+    match animation {
+        KeyAnimation::Classic => KeyAnimationDto::Classic,
+        KeyAnimation::Bounce => KeyAnimationDto::Bounce,
+        KeyAnimation::Flip => KeyAnimationDto::Flip,
+        KeyAnimation::Pulse => KeyAnimationDto::Pulse,
+        KeyAnimation::Shine => KeyAnimationDto::Shine,
+        KeyAnimation::Ripple => KeyAnimationDto::Ripple,
+    }
+}
+
+fn key_animation_from_dto(animation: KeyAnimationDto) -> KeyAnimation {
+    match animation {
+        KeyAnimationDto::Classic => KeyAnimation::Classic,
+        KeyAnimationDto::Bounce => KeyAnimation::Bounce,
+        KeyAnimationDto::Flip => KeyAnimation::Flip,
+        KeyAnimationDto::Pulse => KeyAnimation::Pulse,
+        KeyAnimationDto::Shine => KeyAnimation::Shine,
+        KeyAnimationDto::Ripple => KeyAnimation::Ripple,
+    }
+}
+
 fn flash_kind(kind: FlashKind) -> FeedbackKindDto {
     match kind {
         FlashKind::Success => FeedbackKindDto::Success,
@@ -1373,6 +1417,10 @@ pub fn custom_action_from_dto(dto: CustomActionDto) -> Result<CustomAction, IpcE
         icon,
         color,
         feedback: feedback_from_dto(dto.feedback),
+        animation: dto
+            .animation
+            .map(key_animation_from_dto)
+            .unwrap_or_default(),
         initial_active: dto.initial_active,
         concurrency: concurrency_from_dto(dto.concurrency),
         repeat_after_ms: dto.repeat_after_ms,
@@ -1394,6 +1442,7 @@ pub fn custom_action_dto(action: &CustomAction) -> CustomActionDto {
         icon: icon_name(action.icon),
         color: action.color.as_ref().map(|color| color.as_str().to_owned()),
         feedback: feedback_mode(action.feedback),
+        animation: Some(key_animation_dto(action.animation)),
         initial_active: action.initial_active,
         concurrency: concurrency_dto(action.concurrency),
         repeat_after_ms: action.repeat_after_ms,

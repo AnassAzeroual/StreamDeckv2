@@ -163,6 +163,27 @@ describe('ActionBuilder', () => {
     expect(root.querySelector('[data-testid="action-concurrency-option-parallel"]')).toBeNull();
   });
 
+  it('offers six key animation presets next to feedback and keeps the choice', async () => {
+    const { fixture, latest } = await create(action());
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('[data-testid="action-animation"]')).not.toBeNull();
+
+    const options = openOptions(fixture, root, 'action-animation');
+    expect(options.length).toBe(6);
+    expect(
+      root.querySelector('[data-testid="action-animation-option-bounce"]')?.textContent,
+    ).toContain('Bounce');
+    root.querySelector<HTMLButtonElement>('[data-testid="action-animation-option-flip"]')!.click();
+    fixture.detectChanges();
+
+    expect(latest().animation).toBe('flip');
+    expect(root.querySelector('[data-testid="action-animation"]')?.textContent).toContain('Flip');
+
+    pick(fixture, root, 'action-feedback', 'toggle');
+    expect(latest().feedback).toBe('toggle');
+    expect(latest().animation).toBe('flip');
+  });
+
   it('deletes and records hotkeys through the recorder overlay', async () => {
     const { fixture, latest } = await create(action(), true);
     const root = fixture.nativeElement as HTMLElement;
@@ -278,6 +299,7 @@ describe('ActionBuilder', () => {
     expect(latest().concurrency).toBe('drop');
     expect(root.querySelector('[data-testid="action-feedback"]')).toBeNull();
     expect(root.querySelector('[data-testid="action-concurrency"]')).toBeNull();
+    expect(root.querySelector('[data-testid="action-animation"]')).not.toBeNull();
 
     const after = root.querySelector<HTMLInputElement>('[data-testid="action-repeat-after"]')!;
     expect(after.value).toBe('60000');

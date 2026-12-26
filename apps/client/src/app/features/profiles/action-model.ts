@@ -8,6 +8,7 @@ import type {
   CustomActionDto_Serialize as CustomAction,
   CustomActionStepDto_Serialize as CustomActionStep,
   FeedbackModeDto,
+  KeyAnimationDto,
   ProfileKeyDto_Serialize as ProfileKey,
   ProfileSummaryDto,
   ScriptLanguageDto,
@@ -20,6 +21,59 @@ import type {
 export const DEFAULT_REPEAT_AFTER_MS = 60_000;
 /** Server-side minimum repeat interval. */
 export const MIN_REPEAT_AFTER_MS = 100;
+
+/** Default key animation when an action has no explicit preset. */
+export const DEFAULT_KEY_ANIMATION: KeyAnimationDto = 'classic';
+
+/** Key animation presets offered next to Feedback in the Action Builder. */
+export const KEY_ANIMATIONS: readonly {
+  value: KeyAnimationDto;
+  label: string;
+  description: string;
+  icon: string;
+}[] = [
+  {
+    value: 'classic',
+    label: '3D Classic',
+    description: 'Signature tilt with an accent flash.',
+    icon: 'zap',
+  },
+  {
+    value: 'bounce',
+    label: 'Bounce',
+    description: 'A springy 3D hop with a soft landing.',
+    icon: 'play',
+  },
+  {
+    value: 'flip',
+    label: 'Flip',
+    description: 'A full 3D card flip on every press.',
+    icon: 'refresh-cw',
+  },
+  {
+    value: 'pulse',
+    label: 'Pulse',
+    description: 'A neon heartbeat that swells and glows.',
+    icon: 'radio',
+  },
+  {
+    value: 'shine',
+    label: 'Shine',
+    description: 'A glossy sweep of light across the key.',
+    icon: 'star',
+  },
+  {
+    value: 'ripple',
+    label: 'Ripple',
+    description: 'Expanding rings ripple out from the key.',
+    icon: 'signal',
+  },
+];
+
+/** Metadata for one animation value, defaulting to Classic. */
+export function keyAnimationMeta(value: KeyAnimationDto | null | undefined) {
+  return KEY_ANIMATIONS.find((option) => option.value === (value ?? DEFAULT_KEY_ANIMATION))!;
+}
 
 export const COLOR_OPTIONS = [
   { value: '#38bdf8', label: 'Sky' },

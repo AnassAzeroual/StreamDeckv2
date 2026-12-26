@@ -3,7 +3,14 @@
 // Switch PC while connected (then a back control is shown). Server names are
 // read-only here and are changed only from the server app on the PC.
 
-import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  signal,
+} from '@angular/core';
 import { Location } from '@angular/common';
 import type {
   DiscoveryStatusDto_Serialize as DiscoveryStatus,
@@ -46,7 +53,7 @@ interface ServerRow {
 }
 
 /** Highest wire protocol spoken by this client build (matches Rust PROTOCOL_VERSION). */
-const CLIENT_PROTOCOL_VERSION = 7;
+const CLIENT_PROTOCOL_VERSION = 8;
 
 @Component({
   selector: 'app-connect-page',
@@ -82,22 +89,17 @@ export class ConnectPage {
   protected readonly updateDownloading = computed(
     () => this.update.status()?.phase === 'downloading',
   );
-  protected readonly updateChecking = computed(
-    () => this.update.status()?.phase === 'checking',
-  );
-  protected readonly releasesUrl =
-    'https://github.com/AnassAzeroual/StreamDeckv2/releases/latest';
+  protected readonly updateChecking = computed(() => this.update.status()?.phase === 'checking');
+  protected readonly releasesUrl = 'https://github.com/AnassAzeroual/StreamDeckv2/releases/latest';
   /** Protocol mismatches where the server is newer than this client build. */
   protected readonly updateRequired = computed(() =>
     this.incompatible().filter(
-      (entry) =>
-        entry.protocolVersion != null && entry.protocolVersion > CLIENT_PROTOCOL_VERSION,
+      (entry) => entry.protocolVersion != null && entry.protocolVersion > CLIENT_PROTOCOL_VERSION,
     ),
   );
   protected readonly otherIncompatible = computed(() =>
     this.incompatible().filter(
-      (entry) =>
-        entry.protocolVersion == null || entry.protocolVersion <= CLIENT_PROTOCOL_VERSION,
+      (entry) => entry.protocolVersion == null || entry.protocolVersion <= CLIENT_PROTOCOL_VERSION,
     ),
   );
   /** A general update banner is only needed when no specific server needs attention. */

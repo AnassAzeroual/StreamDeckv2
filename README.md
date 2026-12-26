@@ -33,20 +33,21 @@ Prebuilt downloads are attached to the latest GitHub Release:
 | **macOS server app** | `StreamDeck-Server-App-<version>-macos-universal.dmg` | Universal **Apple Silicon (M1–M6) + Intel** server control center + CLI in the DMG. Self-signed after v0.4.30 (not notarized): right-click → **Open**, then grant **Accessibility** for input actions and **Local Network**. See [docs/macos.md](docs/macos.md). |
 | **Linux** | build from source | See [docs/configuration.md](docs/configuration.md) and the quickstart below. |
 
-Each release also includes `SHA256SUMS.txt` and a macOS `.dmg.sha256`. v0.4.32
-speaks **protocol v6 and v7** so older clients can reconnect and update.
+Each release also includes `SHA256SUMS.txt` and a macOS `.dmg.sha256`. This
+build speaks **protocol v6, v7 and v8** so older clients can reconnect and update.
 Download matching or newer compatible versions together. The repository and
 releases are public.
 
 ## What's new in v0.4.32
 
-- **Rolling protocol compatibility (v6 + v7):** the v0.4.32 client and server
-  both speak v6 and v7. The server advertises a legacy v6 mDNS alias beside its
-  normal v7 advertisement, so v0.4.30 clients can reconnect to a v0.4.32 server
-  and receive the update hint instead of getting stuck at protocol mismatch.
+- **Rolling protocol compatibility (v6 + v7 + v8):** the client and server
+  speak v6, v7 and v8. The server advertises legacy v6 and v7 mDNS aliases beside
+  its normal v8 advertisement, so older clients can reconnect to the server and
+  receive the update hint instead of getting stuck at protocol mismatch.
   A v0.4.30 picker may require one tap on the v6-compatible card.
-  v6 clients get a compatible view: repeat fields are omitted and repeat
-  actions run once (update the client to use the repeating loop).
+  Older clients get a compatible view: fields they cannot decode are omitted,
+  repeat actions run once on v6, and server-owned repeat/animation choices are
+  preserved when older clients save or import actions.
 - **Update check is independent of the connection:** it starts at app startup
   and the server picker shows an **Update available** banner. A
   protocol-incompatible macOS server appears as an **Update required** card with
@@ -485,7 +486,7 @@ flowchart LR
   instance `<name> [<id8>]`, TXT `id/name/proto/pv/fp/pair/os`; auto address
   updates + active `verify()` for DHCP changes.
 - **Transport:** QUIC v1 over UDP (`quinn` + `rustls` ring + `rcgen`),
-  self-signed cert pinned by SHA-256, ALPN `streamdeck/7` + `streamdeck/6` (v7 with v6 compatibility), keepalive
+  self-signed cert pinned by SHA-256, ALPN `streamdeck/8` + `streamdeck/7` + `streamdeck/6`, keepalive
   5 s / idle 15 s, ordered streams. No TCP listener.
 - **Security:** six-digit rotating PIN + default PC approval → 256-bit bearer
   token (hashed server-side); actions are invoked by ID and execute only on the
@@ -533,10 +534,12 @@ flowchart LR
   website, open application/file, waits, close window, media/volume keys,
   folders, switch profile, feedback/concurrency, icon, and color. Key appearance
   offers a searchable visual icon grid, a 16-color named palette, a custom color
-  picker, and a reset-to-defaults control. The live 3D key preview replays the
-  selected feedback: a momentary flash or a toggle that stays lit (click it to
-  switch or replay). Real deck keys echo that motion with an immediate 3D press,
-  an accent-colored 3D success flash, and a persistent lit/breathing glow for
+  picker, and a reset-to-defaults control. An **Animation** select beside
+  Feedback offers 3D Classic, Bounce, Flip, Pulse, Shine and Ripple presets for
+  both preview and real keys. The live 3D key preview replays the selected
+  feedback: a momentary flash or a toggle that stays lit (click it to switch or
+  replay). Real deck keys echo that motion with an immediate 3D press, an
+  accent-colored 3D success flash, and a persistent lit/breathing glow for
   active toggles. Script
   source is stored in the app; no external file or `server.toml` edit needed.
 - **Step timing:** each authored step's **Start delay (ms)** runs *before* that step
@@ -685,7 +688,7 @@ acceptance criteria.
 | `streamdeck-server` | **Implemented (PC server)** | 80 unit + 11 QUIC loopback (+1 ignored) + 1 console-approval e2e tests; `--check`, mDNS, QUIC, pairing/token, fixed/no-PIN modes, remove/re-pair, `--unpair`, shared deck state (profiles + custom actions), live catalog recompile/broadcast, inline script execution, `--import-profiles`, execute, state, logs, shutdown |
 | `streamdeck-server-app` (native Rust GUI) | **Implemented; Windows release verified** | egui/eframe 0.38.1 + egui_glow + tray-icon 0.28; tray/background, live logs, connected clients, compatibility, per-device PINs (Argon2id), GUI pairing approval. 7 lib tests + device-PIN loopback e2e; all six pages captured. See [docs/server-app.md](docs/server-app.md). |
 | `streamdeck-client-core` | **Implemented** | 49 tests: shared deck cache/apply/bootstrap, online mutation gating, custom action export/import, storage/pairing, discovery cache, state projection, supervisor |
-| Tauri shell + Angular 22 UI + typed IPC | **Implemented; phone and Windows UI validated** | 29 commands, 7 events, generated bindings; `npm run build` + 170 Vitest tests green; Windows release exe/NSIS built and launched (`target\release\streamdeck-client.exe`); server picker, deck/folders, settings, profiles/import/export, key editor, ActionBuilder, app picker/hotkey recorder, dirty guard and delete confirmation validated on S25 Ultra + Windows. React UI removed; see [Angular migration audit](docs/angular-migration-audit.md). |
+| Tauri shell + Angular 22 UI + typed IPC | **Implemented; phone and Windows UI validated** | 29 commands, 7 events, generated bindings; `npm run build` + 174 Vitest tests green; Windows release exe/NSIS built and launched (`target\release\streamdeck-client.exe`); server picker, deck/folders, settings, profiles/import/export, key editor, ActionBuilder, app picker/hotkey recorder, dirty guard and delete confirmation validated on S25 Ultra + Windows. React UI removed; see [Angular migration audit](docs/angular-migration-audit.md). |
 | Android `gen/android` + overlay + release APK | **Built and validated on S25 Ultra (Android 17)** | targetSdk 37, API 37 `ACCESS_LOCAL_NETWORK` prompt/denial verified, MulticastLock lifecycle, 16 KB-aligned native lib; minimal header, **keep-screen-on**, and landscape deck reflow (header unchanged, keys 8×5 for a 5×8 profile) validated on device (screenshots 66–67; [keep-screen-on](docs/device-validation.md#android-keep-screen-on-2026-12-19), [landscape](docs/device-validation.md#header-and-android-landscape-2026-12-19)) |
 | Full live phone ↔ PC session | **Validated** | Discover → pair → execute → live state/feedback → profiles export/import → multi-PC switch → reconnect, over Wi-Fi/QUIC; see [device-validation](docs/device-validation.md) |
 | Real-time profile sync (Windows ↔ Android) | **Implemented and validated** | Protocol v2 shared profiles: Windows-added key migrated to Android; Android key appeared live on Windows; Windows key appeared live on Android; shared active profile switched both ways; server restart persistence; per-server set in `shared_profiles.json`; see [profile-sync validation](docs/device-validation.md#follow-up-profile-sync-2026-12-17) |

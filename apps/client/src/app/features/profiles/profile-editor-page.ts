@@ -21,6 +21,7 @@ import type {
   ApplicationDto,
   CatalogDto_Serialize as Catalog,
   CustomActionDto_Serialize as CustomAction,
+  KeyAnimationDto,
   ProfileDto_Serialize as ProfileDto,
   ProfileKeyDto_Serialize as ProfileKey,
   SystemActionDto,
@@ -40,6 +41,7 @@ import { ICON_LABELS } from '../../core/ui/icons';
 import { ActionBuilder } from './action-builder';
 import {
   CREATE_GROUPS,
+  DEFAULT_KEY_ANIMATION,
   createApplicationTemplate,
   createSystemActionTemplate,
   createTemplate,
@@ -47,6 +49,7 @@ import {
   createUserActionTemplate,
   createUserToggleTemplate,
   emptyKey,
+  keyAnimationMeta,
   type CreateKind,
 } from './action-model';
 import {
@@ -94,6 +97,176 @@ import {
   type EditorCellView,
   type ResolvedAction,
 } from './profile-editor-view';
+
+type PreviewEffect = 'flash' | 'toggle';
+
+const PREVIEW_REST_TRANSFORM = 'perspective(900px) rotateX(6deg) rotateY(-8deg)';
+const PREVIEW_EASING = 'cubic-bezier(0.22, 0.9, 0.3, 1)';
+
+/** Keyframe sets for the preview card, matching the six live-deck presets. */
+function previewEffectFrames(
+  animation: KeyAnimationDto,
+  kind: PreviewEffect,
+): { frames: Keyframe[]; duration: number } {
+  if (animation === 'bounce') {
+    return {
+      frames: [
+        { transform: PREVIEW_REST_TRANSFORM, filter: 'brightness(1)', offset: 0 },
+        {
+          transform: 'perspective(900px) rotateX(4deg) translateY(3px) scale(1.04, 0.95)',
+          filter: 'brightness(1.08)',
+          offset: 0.18,
+        },
+        {
+          transform: 'perspective(900px) rotateX(-5deg) translateY(-16px) scale(0.97, 1.07)',
+          filter: 'brightness(1.28)',
+          offset: 0.44,
+        },
+        {
+          transform: 'perspective(900px) rotateX(3deg) translateY(3px) scale(1.04, 0.95)',
+          filter: 'brightness(1.1)',
+          offset: 0.72,
+        },
+        {
+          transform: 'perspective(900px) rotateX(1deg) translateY(-4px) scale(0.995, 1.015)',
+          offset: 0.87,
+        },
+        { transform: PREVIEW_REST_TRANSFORM, filter: 'brightness(1)', offset: 1 },
+      ],
+      duration: 760,
+    };
+  }
+  if (animation === 'flip') {
+    return {
+      frames: [
+        { transform: 'perspective(900px) rotateX(6deg) rotateY(-8deg)', offset: 0 },
+        {
+          transform: 'perspective(900px) rotateX(1deg) rotateY(95deg) scale(1.04)',
+          filter: 'brightness(1.25)',
+          offset: 0.26,
+        },
+        {
+          transform: 'perspective(900px) rotateX(-2deg) rotateY(180deg) scale(1.07)',
+          filter: 'brightness(1.1)',
+          offset: 0.48,
+        },
+        {
+          transform: 'perspective(900px) rotateX(4deg) rotateY(275deg) scale(1.03)',
+          filter: 'brightness(1.2)',
+          offset: 0.72,
+        },
+        { transform: PREVIEW_REST_TRANSFORM, offset: 1 },
+      ],
+      duration: 760,
+    };
+  }
+  if (animation === 'pulse') {
+    return {
+      frames: [
+        { transform: PREVIEW_REST_TRANSFORM, filter: 'brightness(1) saturate(1)', offset: 0 },
+        {
+          transform: 'perspective(900px) rotateX(6deg) rotateY(-8deg) scale(1.11)',
+          filter: 'brightness(1.35) saturate(1.25)',
+          offset: 0.22,
+        },
+        {
+          transform: 'perspective(900px) rotateX(6deg) rotateY(-8deg) scale(0.95)',
+          filter: 'brightness(0.98)',
+          offset: 0.42,
+        },
+        {
+          transform: 'perspective(900px) rotateX(5deg) rotateY(-7deg) scale(1.085)',
+          filter: 'brightness(1.3) saturate(1.2)',
+          offset: 0.62,
+        },
+        {
+          transform: 'perspective(900px) rotateX(6deg) rotateY(-8deg) scale(0.985)',
+          filter: 'brightness(1.04)',
+          offset: 0.82,
+        },
+        { transform: PREVIEW_REST_TRANSFORM, filter: 'brightness(1) saturate(1)', offset: 1 },
+      ],
+      duration: 760,
+    };
+  }
+  if (animation === 'shine') {
+    return {
+      frames: [
+        { transform: PREVIEW_REST_TRANSFORM, filter: 'brightness(1)', offset: 0 },
+        {
+          transform: 'perspective(900px) rotateX(4deg) rotateY(3deg) translateY(-3px) scale(1.035)',
+          filter: 'brightness(1.5) saturate(1.2)',
+          offset: 0.32,
+        },
+        {
+          transform: 'perspective(900px) rotateX(6deg) rotateY(-8deg) scale(0.995)',
+          filter: 'brightness(1.14)',
+          offset: 0.68,
+        },
+        { transform: PREVIEW_REST_TRANSFORM, filter: 'brightness(1)', offset: 1 },
+      ],
+      duration: 700,
+    };
+  }
+  if (animation === 'ripple') {
+    return {
+      frames: [
+        { transform: PREVIEW_REST_TRANSFORM, filter: 'brightness(1)', offset: 0 },
+        {
+          transform: 'perspective(900px) rotateX(6deg) rotateY(-8deg) scale(0.96)',
+          filter: 'brightness(1.25)',
+          offset: 0.16,
+        },
+        {
+          transform: 'perspective(900px) rotateX(6deg) rotateY(-8deg) scale(1.1)',
+          filter: 'brightness(1.38)',
+          offset: 0.42,
+        },
+        {
+          transform: 'perspective(900px) rotateX(6deg) rotateY(-8deg) scale(1.025)',
+          filter: 'brightness(1.1)',
+          offset: 0.7,
+        },
+        { transform: PREVIEW_REST_TRANSFORM, filter: 'brightness(1)', offset: 1 },
+      ],
+      duration: 760,
+    };
+  }
+  if (kind === 'toggle') {
+    return {
+      frames: [
+        { transform: PREVIEW_REST_TRANSFORM, offset: 0 },
+        {
+          transform: 'perspective(900px) rotateX(-8deg) rotateY(8deg) translateY(-5px) scale(1.08)',
+          offset: 0.35,
+        },
+        {
+          transform: 'perspective(900px) rotateX(8deg) rotateY(-8deg) translateY(1px) scale(0.98)',
+          offset: 0.7,
+        },
+        { transform: PREVIEW_REST_TRANSFORM, offset: 1 },
+      ],
+      duration: 680,
+    };
+  }
+  return {
+    frames: [
+      { transform: PREVIEW_REST_TRANSFORM, filter: 'brightness(1)', offset: 0 },
+      {
+        transform: 'perspective(900px) rotateX(-4deg) rotateY(4deg) translateY(-6px) scale(1.1)',
+        filter: 'brightness(1.45) saturate(1.25)',
+        offset: 0.28,
+      },
+      {
+        transform: 'perspective(900px) rotateX(8deg) rotateY(-8deg) translateY(2px) scale(0.97)',
+        filter: 'brightness(1.08)',
+        offset: 0.58,
+      },
+      { transform: PREVIEW_REST_TRANSFORM, filter: 'brightness(1)', offset: 1 },
+    ],
+    duration: 620,
+  };
+}
 
 @Component({
   selector: 'app-profile-editor-page',
@@ -298,6 +471,12 @@ export class ProfileEditorPage implements OnDestroy {
   });
 
   protected readonly previewFeedback = computed(() => this.focusAction()?.feedback ?? 'momentary');
+  protected readonly previewAnimation = computed<KeyAnimationDto>(
+    () => this.focusCustomAction()?.animation ?? DEFAULT_KEY_ANIMATION,
+  );
+  protected readonly previewAnimationMeta = computed(() =>
+    keyAnimationMeta(this.previewAnimation()),
+  );
   protected readonly previewLit = signal(false);
   protected readonly previewFlashing = signal(false);
   protected readonly previewHint = computed(() => {
@@ -308,12 +487,13 @@ export class ProfileEditorPage implements OnDestroy {
   });
   protected readonly previewAriaLabel = computed(() => {
     const name = this.focusAction()?.name ?? 'Unassigned key';
+    const animation = this.previewAnimationMeta().label;
     if (this.previewFeedback() === 'toggle') {
-      return `Preview ${name} with Toggle feedback. It is currently ${
+      return `Preview ${name} with Toggle feedback and ${animation} animation. It is currently ${
         this.previewLit() ? 'lit' : 'unlit'
       }. Press to switch.`;
     }
-    return `Preview ${name} with Momentary feedback. Press to replay the flash.`;
+    return `Preview ${name} with Momentary feedback and ${animation} animation. Press to replay it.`;
   });
 
   protected readonly effectiveKeyMode = computed<'chooser' | 'edit'>(() =>
@@ -712,6 +892,8 @@ export class ProfileEditorPage implements OnDestroy {
 
   protected updateDraftAction(next: CustomAction): void {
     const previous = this.keyEditorOpen() ? this.focusCustomAction() : null;
+    const previousAnimation = previous?.animation ?? 'classic';
+    const nextAnimation = next.animation ?? 'classic';
     this.draftActions.update((current) => ({ ...current, [next.id]: next }));
     this.dirtyActionIds.update((ids) => (ids.includes(next.id) ? ids : [...ids, next.id]));
     this.dirty.set(true);
@@ -720,6 +902,9 @@ export class ProfileEditorPage implements OnDestroy {
     if (previous?.id === next.id) {
       if (previous.feedback !== next.feedback) {
         this.previewLit.set(next.feedback === 'toggle');
+        this.playPreviewEffect(next.feedback === 'toggle' ? 'toggle' : 'flash');
+      } else if (previousAnimation !== nextAnimation) {
+        if (next.feedback === 'toggle') this.previewLit.set(true);
         this.playPreviewEffect(next.feedback === 'toggle' ? 'toggle' : 'flash');
       } else if (next.feedback === 'toggle' && previous.initialActive !== next.initialActive) {
         this.previewLit.set(next.initialActive);
@@ -743,7 +928,7 @@ export class ProfileEditorPage implements OnDestroy {
     this.previewFlashTimer = setTimeout(() => {
       this.previewFlashing.set(false);
       this.previewFlashTimer = null;
-    }, 720);
+    }, 800);
 
     const element = this.previewKey()?.nativeElement;
     if (
@@ -754,44 +939,8 @@ export class ProfileEditorPage implements OnDestroy {
     ) {
       return;
     }
-    const rest = 'perspective(900px) rotateX(6deg) rotateY(-8deg)';
-    if (kind === 'toggle') {
-      element.animate(
-        [
-          { transform: rest, offset: 0 },
-          {
-            transform:
-              'perspective(900px) rotateX(-8deg) rotateY(8deg) translateY(-5px) scale(1.08)',
-            offset: 0.35,
-          },
-          {
-            transform:
-              'perspective(900px) rotateX(8deg) rotateY(-8deg) translateY(1px) scale(0.98)',
-            offset: 0.7,
-          },
-          { transform: rest, offset: 1 },
-        ],
-        { duration: 680, easing: 'cubic-bezier(0.22, 0.9, 0.3, 1)' },
-      );
-      return;
-    }
-    element.animate(
-      [
-        { transform: rest, filter: 'brightness(1)', offset: 0 },
-        {
-          transform: 'perspective(900px) rotateX(-4deg) rotateY(4deg) translateY(-6px) scale(1.1)',
-          filter: 'brightness(1.45) saturate(1.25)',
-          offset: 0.28,
-        },
-        {
-          transform: 'perspective(900px) rotateX(8deg) rotateY(-8deg) translateY(2px) scale(0.97)',
-          filter: 'brightness(1.08)',
-          offset: 0.58,
-        },
-        { transform: rest, filter: 'brightness(1)', offset: 1 },
-      ],
-      { duration: 620, easing: 'cubic-bezier(0.22, 0.9, 0.3, 1)' },
-    );
+    const effect = previewEffectFrames(this.previewAnimation(), kind);
+    element.animate(effect.frames, { duration: effect.duration, easing: PREVIEW_EASING });
   }
 
   ngOnDestroy(): void {

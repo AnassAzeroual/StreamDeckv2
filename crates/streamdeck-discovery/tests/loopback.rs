@@ -197,13 +197,13 @@ async fn advertises_supported_protocols_as_separate_compatible_aliases() {
         txt.clone(),
         41920,
         DiscoveryOptions::default(),
-        &[6, 7],
+        &[6, 7, 8],
     )
     .expect("advertise both protocols");
     let (browser, mut events) = Browser::start(BrowserConfig::default()).expect("browser");
 
     let mut seen = Vec::new();
-    while seen.len() < 2 {
+    while seen.len() < 3 {
         let event = wait_for(&mut events, Duration::from_secs(10), |event| {
             matches!(event, DiscoveryEvent::Resolved(server) if server.txt.server_id == server_id)
         })
@@ -215,13 +215,13 @@ async fn advertises_supported_protocols_as_separate_compatible_aliases() {
         }
     }
     seen.sort_unstable();
-    assert_eq!(seen, [6, 7]);
+    assert_eq!(seen, [6, 7, 8]);
 
     let mut updated = txt.clone();
     updated.pairing = PairingMode::Disabled;
     advertiser.update(updated.clone()).expect("update aliases");
     let mut updated_seen = Vec::new();
-    while updated_seen.len() < 2 {
+    while updated_seen.len() < 3 {
         let event = wait_for(&mut events, Duration::from_secs(10), |event| {
             matches!(
                 event,
@@ -238,7 +238,7 @@ async fn advertises_supported_protocols_as_separate_compatible_aliases() {
         }
     }
     updated_seen.sort_unstable();
-    assert_eq!(updated_seen, [6, 7]);
+    assert_eq!(updated_seen, [6, 7, 8]);
 
     advertiser.shutdown().await.expect("shutdown advertiser");
     browser.shutdown().await.expect("shutdown browser");

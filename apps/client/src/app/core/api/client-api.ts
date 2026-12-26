@@ -97,6 +97,7 @@ export function customActionSaveInput(
     icon: action.icon,
     color: action.color ?? null,
     feedback: action.feedback,
+    ...(action.animation != null ? { animation: action.animation } : {}),
     initialActive: action.initialActive,
     concurrency: action.concurrency,
     ...(action.repeatAfterMs != null ? { repeatAfterMs: action.repeatAfterMs } : {}),

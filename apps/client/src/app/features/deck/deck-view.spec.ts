@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type {
   AppSnapshotDto_Serialize as AppSnapshot,
+  CustomActionDto_Serialize as CustomAction,
   DeckDto_Serialize as DeckDto,
   DeckKeyDto_Serialize as DeckKey,
 } from '../../core/api/bindings';
@@ -230,5 +231,30 @@ describe('deck view', () => {
     expect(keyClasses(key({ slot: 0, feedback: 'momentary', active: true }))).not.toContain(
       'key-active',
     );
+  });
+
+  it('applies the animation preset from the bound custom action', () => {
+    const custom = {
+      id: 'custom.bounce',
+      name: 'Bouncy',
+      description: null,
+      icon: 'zap',
+      color: null,
+      feedback: 'momentary',
+      animation: 'bounce',
+      initialActive: false,
+      concurrency: 'drop',
+      steps: [{ type: 'wait', ms: 1, style: 'none' }],
+    } as CustomAction;
+    const view = buildDeckView(
+      snapshot({
+        deck: deck({ keys: [key({ slot: 1, actionId: 'custom.bounce' })] }),
+        customActions: [custom],
+      }),
+      [],
+    );
+    expect(view.cells[1]?.animation).toBe('bounce');
+    expect(view.cells[1]?.classes).toContain('key-anim-bounce');
+    expect(keyClasses(key({ slot: 0 }), 'ripple')).toContain('key-anim-ripple');
   });
 });

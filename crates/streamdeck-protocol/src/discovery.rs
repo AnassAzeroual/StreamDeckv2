@@ -605,7 +605,7 @@ mod tests {
             txt.ensure_compatible(),
             Err(DiscoveryTxtError::UnsupportedProtocolVersion {
                 found: PROTOCOL_VERSION + 1,
-                supported: "6, 7".to_owned()
+                supported: "6, 7, 8".to_owned()
             })
         );
         txt.protocol_version = PROTOCOL_VERSION - 1;
