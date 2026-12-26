@@ -25,7 +25,7 @@ function server(id: string, name: string): ServerDto {
     platform: 'windows',
     addresses: ['192.168.1.10'],
     port: 35465,
-    protocolVersion: 6,
+    protocolVersion: 8,
     fingerprintShort: 'aa:bb',
   } as ServerDto;
 }
@@ -246,8 +246,9 @@ describe('ConnectPage update surfaces', () => {
     const mac = {
       instanceLabel: 'macOS [e47b525b]',
       serverId: 'e47b525b-0000-4000-8000-000000000000',
-      protocolVersion: 9,
-      reason: 'server speaks protocol version 9, but this build supports protocol versions 6, 7, 8',
+      protocolVersion: 10,
+      reason:
+        'server speaks protocol version 10, but this build supports protocol versions 7, 8, 9',
     } as IncompatibleServer;
     const { install } = await setup(makeSnapshot([], [mac]), availableUpdate());
     const fixture = TestBed.createComponent(ConnectPage);
@@ -256,7 +257,7 @@ describe('ConnectPage update surfaces', () => {
     const card = root.querySelector('[data-testid="server-update-required"]');
     expect(card?.textContent).toContain('macOS');
     expect(card?.textContent).toContain('Update required');
-    expect(card?.textContent).toContain('Protocol v9');
+    expect(card?.textContent).toContain('Protocol v10');
     expect(card?.textContent).toContain('newer');
     expect(root.querySelector('[data-testid="picker-update-banner"]')).toBeNull();
     const button = root.querySelector<HTMLButtonElement>('[data-testid="server-update-download"]');
@@ -269,8 +270,9 @@ describe('ConnectPage update surfaces', () => {
     const mac = {
       instanceLabel: 'macOS [e47b525b]',
       serverId: 'e47b525b-0000-4000-8000-000000000000',
-      protocolVersion: 9,
-      reason: 'server speaks protocol version 9, but this build supports protocol versions 6, 7, 8',
+      protocolVersion: 10,
+      reason:
+        'server speaks protocol version 10, but this build supports protocol versions 7, 8, 9',
     } as IncompatibleServer;
     const failed = {
       ...availableUpdate(),

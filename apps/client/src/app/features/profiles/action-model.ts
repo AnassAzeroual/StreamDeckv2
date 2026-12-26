@@ -33,6 +33,12 @@ export const KEY_ANIMATIONS: readonly {
   icon: string;
 }[] = [
   {
+    value: 'none',
+    label: 'None',
+    description: 'No press or completion animation.',
+    icon: 'circle',
+  },
+  {
     value: 'classic',
     label: '3D Classic',
     description: 'Signature tilt with an accent flash.',

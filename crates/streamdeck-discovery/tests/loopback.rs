@@ -197,7 +197,7 @@ async fn advertises_supported_protocols_as_separate_compatible_aliases() {
         txt.clone(),
         41920,
         DiscoveryOptions::default(),
-        &[6, 7, 8],
+        &[7, 8, 9],
     )
     .expect("advertise both protocols");
     let (browser, mut events) = Browser::start(BrowserConfig::default()).expect("browser");
@@ -215,7 +215,7 @@ async fn advertises_supported_protocols_as_separate_compatible_aliases() {
         }
     }
     seen.sort_unstable();
-    assert_eq!(seen, [6, 7, 8]);
+    assert_eq!(seen, [7, 8, 9]);
 
     let mut updated = txt.clone();
     updated.pairing = PairingMode::Disabled;
@@ -238,7 +238,7 @@ async fn advertises_supported_protocols_as_separate_compatible_aliases() {
         }
     }
     updated_seen.sort_unstable();
-    assert_eq!(updated_seen, [6, 7, 8]);
+    assert_eq!(updated_seen, [7, 8, 9]);
 
     advertiser.shutdown().await.expect("shutdown advertiser");
     browser.shutdown().await.expect("shutdown browser");

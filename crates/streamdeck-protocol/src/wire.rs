@@ -33,10 +33,10 @@ use thiserror::Error;
 
 use crate::{
     action::{
-        ActionCatalog, ActionState, ExecutionOutcome, InstalledApplication, MAX_ACTIONS_IN_CATALOG,
-        StateSnapshot, SystemActionDescriptor,
+        ActionCatalog, ActionState, ExecutionOutcome, FeedbackMode, InstalledApplication,
+        MAX_ACTIONS_IN_CATALOG, StateSnapshot, SystemActionDescriptor,
     },
-    deck::{CustomAction, ScriptLanguage},
+    deck::{CustomAction, KeyAnimation, ScriptLanguage},
     discovery::{ClientPlatform, PairingMode, ServerPlatform},
     ids::{
         ActionId, ClientId, ClientToken, PairingPin, ProfileId, RequestId, RunId, ServerId,
@@ -62,19 +62,20 @@ use crate::{
 /// actions (`CustomAction.repeat_after_ms`) and the `stopped` execute
 /// disposition used when pressing an active repeat action to stop it.
 /// Version 8 adds per-action key animation presets (`CustomAction.animation`).
+/// Version 9 adds explicit `none` values for feedback and key animation.
 ///
 /// [`SUPPORTED_PROTOCOL_VERSIONS`] is the rolling compatibility window (at most
-/// three versions): this build accepts v8, v7 and v6. Older nodes receive a
+/// three versions): this build accepts v9, v8 and v7. Older nodes receive a
 /// version-specific view rather than
 /// unknown fields or enum variants.
-pub const PROTOCOL_VERSION: u16 = 8;
+pub const PROTOCOL_VERSION: u16 = 9;
 
 /// Wire protocol versions this build can speak.
 ///
 /// The window is rolling and capped at three versions: when a new current
-/// version is introduced, the oldest one is dropped. This build speaks v6, v7
-/// and v8.
-pub const SUPPORTED_PROTOCOL_VERSIONS: [u16; 3] = [6, 7, 8];
+/// version is introduced, the oldest one is dropped. This build speaks v7, v8
+/// and v9.
+pub const SUPPORTED_PROTOCOL_VERSIONS: [u16; 3] = [7, 8, 9];
 
 /// ALPN identifier for the QUIC/TLS handshake.
 ///
@@ -83,7 +84,10 @@ pub const SUPPORTED_PROTOCOL_VERSIONS: [u16; 3] = [6, 7, 8];
 /// [`ClientRequest::Hello`] is a second check for fast fail with a structured
 /// [`ErrorCode::UnsupportedProtocol`]. mDNS `pv` lets the UI hide incompatible
 /// servers before connecting.
-pub const ALPN: &[u8] = b"streamdeck/8";
+pub const ALPN: &[u8] = b"streamdeck/9";
+
+/// ALPN for the previous protocol version (v8).
+pub const ALPN_V8: &[u8] = b"streamdeck/8";
 
 /// ALPN for the previous protocol version (v7).
 pub const ALPN_V7: &[u8] = b"streamdeck/7";
@@ -92,7 +96,7 @@ pub const ALPN_V7: &[u8] = b"streamdeck/7";
 pub const ALPN_V6: &[u8] = b"streamdeck/6";
 
 /// ALPN identifiers offered/accepted by this build, current version first.
-pub const SUPPORTED_ALPNS: [&[u8]; 3] = [ALPN, ALPN_V7, ALPN_V6];
+pub const SUPPORTED_ALPNS: [&[u8]; 3] = [ALPN, ALPN_V8, ALPN_V7];
 
 /// Whether this build can speak `version`.
 #[must_use]
@@ -104,9 +108,9 @@ pub fn is_supported_protocol_version(version: u16) -> bool {
 #[must_use]
 pub const fn alpn_for_protocol_version(version: u16) -> Option<&'static [u8]> {
     match version {
-        6 => Some(ALPN_V6),
         7 => Some(ALPN_V7),
-        8 => Some(ALPN),
+        8 => Some(ALPN_V8),
+        9 => Some(ALPN),
         _ => None,
     }
 }
@@ -142,6 +146,13 @@ pub const fn supports_repeat_actions(protocol_version: u16) -> bool {
 #[must_use]
 pub const fn supports_key_animations(protocol_version: u16) -> bool {
     protocol_version >= 8
+}
+
+/// Whether a protocol version can represent explicit `none` feedback and
+/// animation values (introduced in v9).
+#[must_use]
+pub const fn supports_none_options(protocol_version: u16) -> bool {
+    protocol_version >= 9
 }
 
 /// Hard upper bound for one framed message (payload bytes, excluding prefix).
@@ -239,6 +250,9 @@ impl ProfilesState {
         if !supports_key_animations(protocol_version) {
             strip_key_animations(&mut self);
             strip_key_appearance(&mut self);
+        }
+        if !supports_none_options(protocol_version) {
+            downgrade_none_options(&mut self);
         }
         self
     }
@@ -600,20 +614,25 @@ impl ServerReply {
             Self::HelloAccepted {
                 session_id,
                 server,
-                catalog,
+                mut catalog,
                 profiles,
                 applications,
                 system_actions,
                 user_accounts,
-            } => Self::HelloAccepted {
-                session_id,
-                server,
-                catalog,
-                profiles: profiles.for_protocol(protocol_version),
-                applications,
-                system_actions,
-                user_accounts,
-            },
+            } => {
+                if !supports_none_options(protocol_version) {
+                    downgrade_catalog(&mut catalog);
+                }
+                Self::HelloAccepted {
+                    session_id,
+                    server,
+                    catalog,
+                    profiles: profiles.for_protocol(protocol_version),
+                    applications,
+                    system_actions,
+                    user_accounts,
+                }
+            }
             Self::ProfilesAccepted {
                 state,
                 added,
@@ -761,7 +780,32 @@ impl ServerEvent {
             Self::ProfilesChanged { state } => Self::ProfilesChanged {
                 state: state.for_protocol(protocol_version),
             },
+            Self::CatalogChanged { mut catalog, state } => {
+                if !supports_none_options(protocol_version) {
+                    downgrade_catalog(&mut catalog);
+                }
+                Self::CatalogChanged { catalog, state }
+            }
             other => other,
+        }
+    }
+}
+
+fn downgrade_none_options(state: &mut ProfilesState) {
+    for action in &mut state.custom_actions {
+        if action.feedback == FeedbackMode::None {
+            action.feedback = FeedbackMode::Momentary;
+        }
+        if action.animation == KeyAnimation::None {
+            action.animation = KeyAnimation::Classic;
+        }
+    }
+}
+
+fn downgrade_catalog(catalog: &mut ActionCatalog) {
+    for action in &mut catalog.actions {
+        if action.feedback == FeedbackMode::None {
+            action.feedback = FeedbackMode::Momentary;
         }
     }
 }
@@ -1241,25 +1285,86 @@ mod tests {
 
     #[test]
     fn supported_protocol_window_maps_all_alpns() {
-        assert_eq!(SUPPORTED_PROTOCOL_VERSIONS, [6, 7, 8]);
-        assert!(is_supported_protocol_version(6));
+        assert_eq!(SUPPORTED_PROTOCOL_VERSIONS, [7, 8, 9]);
+        assert!(!is_supported_protocol_version(6));
         assert!(is_supported_protocol_version(7));
         assert!(is_supported_protocol_version(8));
-        assert!(!is_supported_protocol_version(5));
-        assert!(!is_supported_protocol_version(9));
-        assert_eq!(protocol_version_for_alpn(b"streamdeck/6"), Some(6));
+        assert!(is_supported_protocol_version(9));
+        assert!(!is_supported_protocol_version(10));
+        assert_eq!(protocol_version_for_alpn(b"streamdeck/6"), None);
         assert_eq!(protocol_version_for_alpn(b"streamdeck/7"), Some(7));
         assert_eq!(protocol_version_for_alpn(b"streamdeck/8"), Some(8));
-        assert_eq!(protocol_version_for_alpn(b"streamdeck/9"), None);
+        assert_eq!(protocol_version_for_alpn(b"streamdeck/9"), Some(9));
+        assert_eq!(protocol_version_for_alpn(b"streamdeck/10"), None);
         assert_eq!(SUPPORTED_ALPNS.len(), 3);
-        assert_eq!(ALPN, b"streamdeck/8");
+        assert_eq!(ALPN, b"streamdeck/9");
+        assert_eq!(ALPN_V8, b"streamdeck/8");
         assert_eq!(ALPN_V7, b"streamdeck/7");
-        assert!(!supports_repeat_actions(6));
         assert!(supports_repeat_actions(7));
         assert!(supports_repeat_actions(8));
+        assert!(supports_repeat_actions(9));
         assert!(!supports_key_animations(6));
         assert!(!supports_key_animations(7));
         assert!(supports_key_animations(8));
+        assert!(supports_key_animations(9));
+        assert!(!supports_none_options(7));
+        assert!(!supports_none_options(8));
+        assert!(supports_none_options(9));
+    }
+
+    #[test]
+    fn pre_v9_views_downgrade_none_feedback_and_animation() {
+        let action = CustomAction {
+            id: ActionId::new("custom.quiet").unwrap(),
+            name: DisplayName::new("Quiet script").unwrap(),
+            description: None,
+            icon: IconName::Terminal,
+            color: None,
+            feedback: crate::FeedbackMode::None,
+            animation: KeyAnimation::None,
+            initial_active: false,
+            concurrency: crate::ConcurrencyPolicy::Drop,
+            repeat_after_ms: None,
+            steps: vec![CustomActionStep::Wait {
+                ms: 1,
+                style: crate::WaitStyle::Number,
+            }],
+        };
+        let state = ProfilesState {
+            revision: 1,
+            active_profile_id: None,
+            profiles: Vec::new(),
+            custom_actions: vec![action],
+        };
+        let v8 = state.clone().for_protocol(8);
+        assert_eq!(
+            v8.custom_actions[0].feedback,
+            crate::FeedbackMode::Momentary
+        );
+        assert_eq!(v8.custom_actions[0].animation, KeyAnimation::Classic);
+        assert!(!serde_json::to_string(&v8).unwrap().contains("\"none\""));
+        let v9 = state.for_protocol(9);
+        assert_eq!(v9.custom_actions[0].feedback, crate::FeedbackMode::None);
+        assert_eq!(v9.custom_actions[0].animation, KeyAnimation::None);
+        assert!(
+            serde_json::to_string(&v9)
+                .unwrap()
+                .contains("\"feedback\":\"none\"")
+        );
+
+        let mut catalog = ActionCatalog {
+            actions: vec![ActionDescriptor {
+                id: ActionId::new("custom.quiet").unwrap(),
+                name: DisplayName::new("Quiet script").unwrap(),
+                description: None,
+                icon: IconName::Terminal,
+                color: None,
+                feedback: crate::FeedbackMode::None,
+                enabled: true,
+            }],
+        };
+        downgrade_catalog(&mut catalog);
+        assert_eq!(catalog.actions[0].feedback, crate::FeedbackMode::Momentary);
     }
 
     #[test]

@@ -282,4 +282,14 @@ describe('deck view', () => {
     expect(classes).toContain('key-halign-right');
     expect(classes).toContain('key-valign-bottom');
   });
+
+  it('suppresses flash feedback classes and badges when feedback is None', () => {
+    const quiet = key({ slot: 0, feedback: 'none', flash: 'success' });
+    expect(keyClasses(quiet)).not.toContain('key-flash-success');
+    expect(keyBadge(quiet)).toBeNull();
+
+    const momentary = key({ slot: 0, feedback: 'momentary', flash: 'success' });
+    expect(keyClasses(momentary)).toContain('key-flash-success');
+    expect(keyBadge(momentary)).toEqual({ text: 'Done', kind: 'badge-success' });
+  });
 });

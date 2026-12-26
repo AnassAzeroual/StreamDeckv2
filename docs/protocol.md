@@ -1,8 +1,8 @@
 # StreamDeck v2 — Wire Protocol & Profile Format
 
-Status: current protocol version **8**, rolling compatibility window **v6–v8**
-(`SUPPORTED_PROTOCOL_VERSIONS = [6, 7, 8]`, ALPN `streamdeck/8`, `streamdeck/7` and
-`streamdeck/6`), profile schema version **1**. The rolling three-version
+Status: current protocol version **9**, rolling compatibility window **v7–v9**
+(`SUPPORTED_PROTOCOL_VERSIONS = [7, 8, 9]`, ALPN `streamdeck/9`, `streamdeck/8` and
+`streamdeck/7`), profile schema version **1**. The rolling three-version
 compatibility window lets server and client negotiate the highest common ALPN and
 serve a version-specific view to older peers. v2 added server-authoritative shared profiles for real-time sync
 (`HelloAccepted.profiles`, `ProfilesChanged`, profile RPCs). v3 added
@@ -34,9 +34,9 @@ portable profile JSON. Server configuration and action/script definitions are in
 
 | Constant | Value | Notes |
 |---|---|---|
-| `PROTOCOL_VERSION` | `8` | Current (highest) protocol version; advertised as the primary mDNS `pv` |
-| `SUPPORTED_PROTOCOL_VERSIONS` | `[6, 7, 8]` | Rolling window of at most 3 versions |
-| `ALPN` / `SUPPORTED_ALPNS` | `streamdeck/8` / v8, v7 and v6 | QUIC/TLS offers and accepts the supported window; negotiates its highest common version |
+| `PROTOCOL_VERSION` | `9` | Current (highest) protocol version; advertised as the primary mDNS `pv` |
+| `SUPPORTED_PROTOCOL_VERSIONS` | `[7, 8, 9]` | Rolling window of at most 3 versions |
+| `ALPN` / `SUPPORTED_ALPNS` | `streamdeck/9` / v9, v8 and v7 | QUIC/TLS offers and accepts the supported window; negotiates its highest common version |
 | `MDNS_SERVICE_TYPE` | `_streamdeck._udp.local.` | QUIC runs over UDP; service type reflects that |
 | `DEFAULT_PORT` | `41920` | UDP port for QUIC; configurable, advertised via SRV |
 | `MAX_FRAME_BYTES` | `4194304` (4 MiB) | Length-prefixed JSON payload hard limit; fits a maximum 2 MiB profile bundle plus envelope overhead |
@@ -134,7 +134,7 @@ Rules:
 
 ## 3. Transport and TLS
 
-- QUIC v1 over UDP, TLS 1.3 only, ALPN offers `streamdeck/8`, `streamdeck/7` and `streamdeck/6`, using `quinn` and
+- QUIC v1 over UDP, TLS 1.3 only, ALPN offers `streamdeck/9`, `streamdeck/8` and `streamdeck/7`, using `quinn` and
   `rustls` with the `ring` crypto provider. No TCP, no HTTP, no CA, no
   `platform-verifier`.
 - **Server certificate:** self-signed ECDSA (P-384 default from rcgen 0.14),
@@ -412,7 +412,7 @@ creation. Older clients ignore the new field. No protocol bump is required.
 - `description`, `color` are optional and omitted when absent.
 - `icon` is a closed enum (`streamdeck_protocol::IconName`, kebab-case); unknown
   icons fail deserialization and are a protocol error.
-- `feedback`: `momentary` (flash only) or `toggle` (server flips `active` after a
+- `feedback`: `momentary` (flash only), `toggle` (server flips `active` after a
   successful run).
 - `enabled: false` actions remain visible in binding pickers but `execute` returns
   `action_disabled`.
@@ -897,8 +897,8 @@ parsing. Export sorts each profile's keys by slot and emits pretty JSON.
 |---|---|
 | `id` | Valid `ActionId`; unique within custom actions; must not collide with a config action or generated script ID |
 | `name` / `description` / `icon` / `color` | Same validated types/limits as catalog actions |
-| `feedback` | `momentary` (default) or `toggle`; `toggle` + `parallel` rejected; `initial_active` only for toggle |
-| `animation` | Optional key animation preset: `classic` (default), `bounce`, `flip`, `pulse`, `shine`, or `ripple`. Omitted when classic so pre-v8 peers see no unknown field. |
+| `feedback` | `momentary` (default), `toggle`, or `none` (no flash/badge/lit state); `toggle` + `parallel` rejected; `initial_active` only for toggle |
+| `animation` | Optional key animation preset: `classic` (default), `bounce`, `flip`, `pulse`, `shine`, `ripple`, or `none` (no key motion). Omitted when classic so pre-v8 peers see no unknown field. |
 | `concurrency` | `drop` (default), `queue`, `cancel_previous`, `parallel` |
 | `repeat_after_ms` | Optional; at least 100. After all steps finish successfully, wait this many milliseconds (with a countdown), then run again indefinitely. Pressing the action again while it is active stops it. Requires momentary feedback and `drop` concurrency; folder actions cannot repeat. |
 | `steps` | 1..=32 typed steps (multi-action = multiple steps); fail-fast, total delay ≤600 s |
@@ -957,9 +957,9 @@ Step types (`tag = "type"`):
 
 | Version knob | Current | Incompatible change handling |
 |---|---|---|
-| ALPN | `streamdeck/8` + `streamdeck/7` + `streamdeck/6` | Peers offer/accept the supported window and negotiate the highest common version; mDNS `pv` has one legacy alias per older supported version |
-| `Hello.protocol_version` | negotiated from ALPN (6, 7 or 8) | Server accepts the rolling window and requires Hello to match the negotiated ALPN; otherwise returns `unsupported_protocol` |
-| mDNS TXT `pv` | primary `8` plus legacy aliases `7` and `6` | Server advertises one alias per older supported version so old clients that compare `pv` exactly can still discover it |
+| ALPN | `streamdeck/9` + `streamdeck/8` + `streamdeck/7` | Peers offer/accept the supported window and negotiate the highest common version; mDNS `pv` has one legacy alias per older supported version |
+| `Hello.protocol_version` | negotiated from ALPN (7, 8 or 9) | Server accepts the rolling window and requires Hello to match the negotiated ALPN; otherwise returns `unsupported_protocol` |
+| mDNS TXT `pv` | primary `9` plus legacy aliases `8` and `7` | Server advertises one alias per older supported version so old clients that compare `pv` exactly can still discover it |
 | Profile `schema_version` | `1` | Import rejects other versions; future migrations run before validation |
 | mDNS `proto` | `quic` | Unknown transport rejected |
 
@@ -983,22 +983,20 @@ Rules for evolving within a protocol version without a bump:
   exactly 1.
 - **Rolling window:** both sides offer all versions in
   `SUPPORTED_PROTOCOL_VERSIONS`; ALPN selects the highest common one. This build
-  supports v8, v7 and v6; when v9 is introduced, v6 is dropped. Earlier protocol
-  steps were: v3 custom actions/catalog events; v4 countdowns; v5 folder steps;
-  v6 live rename; v7 `CustomAction.repeat_after_ms` and
-  `ExecuteDisposition::Stopped`; v8 `CustomAction.animation`.
+  supports v9, v8 and v7; v6 is dropped. Earlier protocol steps were: v3 custom
+  actions/catalog events; v4 countdowns; v5 folder steps; v6 live rename; v7
+  `CustomAction.repeat_after_ms` and `ExecuteDisposition::Stopped`; v8
+  `CustomAction.animation` and `KeyBinding.appearance`; v9 `none` feedback and
+  animation values.
 - **Per-version views:** the strict `CustomAction` type means fields introduced
   after the peer's protocol must be projected away. v6 clients cannot decode
-  `repeat_after_ms` or `stopped`; v7 clients cannot decode `animation` (and v6
-  cannot decode either). v6 views omit repeat metadata and never receive
-  `stopped`; a v6 Execute of a repeat-enabled action runs once without the loop.
-  A v6/v7 save/import/import-bootstrap preserves the server-owned fields by
-  action ID. Repeat interval is preserved for v6; animation is preserved for v6
-  and v7.
-- v0.4.30 clients (v6-only) require an exact `pv=6` mDNS record. The server
-  therefore publishes distinct legacy service aliases with `pv=6` and `pv=7`,
-  same server ID, certificate and port, while current clients use the normal
-  `pv=8` record.
+  `repeat_after_ms` or `stopped`; v7 clients cannot decode `animation` or
+  `appearance`; v8 clients cannot decode `none` feedback/animation values.
+  v7/v8 views omit or downgrade fields they cannot represent (`none` becomes
+  `momentary`/`classic`), while preserving server-owned values by action ID on
+  save/import/bootstrap. v6 is outside the supported window in v0.4.34.
+- Legacy mDNS aliases for `pv=7` and `pv=8` are published alongside the current
+  `pv=9` record with the same server ID, certificate and port.
   v0.4.32+ clients count all versions as one logical server in the discovery
   cache. A v0.4.30 picker may briefly show the pv7 alias as an incompatible
   service alongside the usable pv6 card; tap that card once to connect/update.

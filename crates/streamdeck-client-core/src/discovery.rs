@@ -609,15 +609,15 @@ mod tests {
         let mut cache = ServerCache::new();
         let id = ServerId::new();
         let mut current = discovered("Studio PC", id, fp(1), 41920);
-        current.txt.protocol_version = 7;
+        current.txt.protocol_version = 8;
         cache.apply(DiscoveryEvent::Resolved(current), 1_000);
         let mut legacy = discovered("Studio PC", id, fp(1), 41920);
-        legacy.txt.protocol_version = 6;
+        legacy.txt.protocol_version = 7;
         legacy.fullname = "Studio PC [legacy]".to_owned();
         cache.apply(DiscoveryEvent::Resolved(legacy), 1_100);
         let list = cache.list(&BTreeMap::new(), &BTreeMap::new());
         assert_eq!(list.servers.len(), 1);
-        assert_eq!(list.servers[0].protocol_version, 7);
+        assert_eq!(list.servers[0].protocol_version, 8);
         assert!(list.incompatible.is_empty());
     }
 
@@ -626,12 +626,12 @@ mod tests {
         let mut cache = ServerCache::new();
         let id = ServerId::new();
         let mut current = discovered("Studio PC", id, fp(1), 41920);
-        current.txt.protocol_version = 7;
+        current.txt.protocol_version = 8;
         current.fullname = "Studio PC [current]".to_owned();
         let current_fullname = current.fullname.clone();
         cache.apply(DiscoveryEvent::Resolved(current), 1_000);
         let mut legacy = discovered("Studio PC", id, fp(1), 41920);
-        legacy.txt.protocol_version = 6;
+        legacy.txt.protocol_version = 7;
         legacy.fullname = "Studio PC [legacy]".to_owned();
         let legacy_fullname = legacy.fullname.clone();
         cache.apply(DiscoveryEvent::Resolved(legacy), 1_100);

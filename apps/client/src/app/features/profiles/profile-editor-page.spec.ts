@@ -705,6 +705,35 @@ describe('ProfileEditorPage', () => {
     expect(root.textContent).toContain('Bounce animation');
   });
 
+  it('shows no feedback or animation when both None options are selected', async () => {
+    const fixture = await create({ slot: '0', mode: 'edit', depth: '0' });
+    const root = fixture.nativeElement as HTMLElement;
+    const preview = root.querySelector<HTMLButtonElement>('[data-testid="key-preview"]')!;
+
+    root.querySelector<HTMLButtonElement>('[data-testid="action-feedback"]')!.click();
+    fixture.detectChanges();
+    root.querySelector<HTMLButtonElement>('[data-testid="action-feedback-option-none"]')!.click();
+    fixture.detectChanges();
+
+    expect(preview.textContent).toContain('NONE');
+    expect(preview.classList.contains('is-lit')).toBe(false);
+    expect(preview.classList.contains('is-flashing')).toBe(false);
+    expect(preview.getAttribute('aria-label')).toContain('no feedback');
+    expect(root.textContent).toContain('No feedback is selected');
+    expect(root.querySelector('.chip-active')?.textContent).toContain('No feedback');
+
+    preview.click();
+    fixture.detectChanges();
+    expect(preview.classList.contains('is-lit')).toBe(false);
+    expect(preview.classList.contains('is-flashing')).toBe(false);
+
+    root.querySelector<HTMLButtonElement>('[data-testid="action-animation"]')!.click();
+    fixture.detectChanges();
+    root.querySelector<HTMLButtonElement>('[data-testid="action-animation-option-none"]')!.click();
+    fixture.detectChanges();
+    expect(preview.getAttribute('data-animation')).toBe('none');
+  });
+
   it('applies background and typography controls to the preview and resets them', async () => {
     const fixture = await create({ slot: '0', mode: 'edit', depth: '0' });
     const root = fixture.nativeElement as HTMLElement;

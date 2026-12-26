@@ -163,13 +163,13 @@ describe('ActionBuilder', () => {
     expect(root.querySelector('[data-testid="action-concurrency-option-parallel"]')).toBeNull();
   });
 
-  it('offers six key animation presets next to feedback and keeps the choice', async () => {
+  it('offers seven key animation presets next to feedback and keeps the choice', async () => {
     const { fixture, latest } = await create(action());
     const root = fixture.nativeElement as HTMLElement;
     expect(root.querySelector('[data-testid="action-animation"]')).not.toBeNull();
 
     const options = openOptions(fixture, root, 'action-animation');
-    expect(options.length).toBe(6);
+    expect(options.length).toBe(7);
     expect(
       root.querySelector('[data-testid="action-animation-option-bounce"]')?.textContent,
     ).toContain('Bounce');
@@ -182,6 +182,22 @@ describe('ActionBuilder', () => {
     pick(fixture, root, 'action-feedback', 'toggle');
     expect(latest().feedback).toBe('toggle');
     expect(latest().animation).toBe('flip');
+  });
+
+  it('allows choosing no feedback and no animation', async () => {
+    const { fixture, latest } = await create(
+      action({ feedback: 'momentary', animation: 'bounce' }),
+    );
+    const root = fixture.nativeElement as HTMLElement;
+
+    pick(fixture, root, 'action-feedback', 'none');
+    expect(latest().feedback).toBe('none');
+    expect(latest().initialActive).toBe(false);
+    expect(root.querySelector('[data-testid="action-initial-active"]')).toBeNull();
+
+    pick(fixture, root, 'action-animation', 'none');
+    expect(latest().animation).toBe('none');
+    expect(root.querySelector('[data-testid="action-animation"]')?.textContent).toContain('None');
   });
 
   it('deletes and records hotkeys through the recorder overlay', async () => {

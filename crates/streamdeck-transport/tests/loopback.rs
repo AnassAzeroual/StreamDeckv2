@@ -183,10 +183,10 @@ async fn server_accepts_both_legacy_and_current_alpn() {
     let client = ClientEndpoint::new().expect("client endpoint");
 
     let legacy = client
-        .connect_with_protocol(server.addr, server.server_id, server.fingerprint, 6)
+        .connect_with_protocol(server.addr, server.server_id, server.fingerprint, 7)
         .await
         .expect("legacy ALPN handshake");
-    assert_eq!(negotiated_protocol_version(&legacy), Some(6));
+    assert_eq!(negotiated_protocol_version(&legacy), Some(7));
     legacy.close(0u32.into(), b"done");
 
     let current = client

@@ -509,7 +509,15 @@
                 <span class="key-preview-aura" aria-hidden="true"></span>
                 <span class="key-preview-shine" aria-hidden="true"></span>
                 <span class="key-preview-state" aria-hidden="true">
-                  {{ previewFeedback() === 'toggle' ? (previewLit() ? 'LIT' : 'OFF') : 'FLASH' }}
+                  {{
+                    previewFeedback() === 'toggle'
+                      ? previewLit()
+                        ? 'LIT'
+                        : 'OFF'
+                      : previewFeedback() === 'none'
+                        ? 'NONE'
+                        : 'FLASH'
+                  }}
                 </span>
                 <span class="key-editor-preview-icon" aria-hidden="true">
                   <app-icon [name]="keyPreview().icon" [size]="32" [strokeWidth]="1.9" />
@@ -526,7 +534,13 @@
                     focusCustomAction() ? 'Custom action' : 'PC action'
                   }}</span>
                   <span class="chip chip-active">
-                    {{ previewFeedback() === 'toggle' ? 'Toggle feedback' : 'Momentary feedback' }}
+                    {{
+                      previewFeedback() === 'toggle'
+                        ? 'Toggle feedback'
+                        : previewFeedback() === 'none'
+                          ? 'No feedback'
+                          : 'Momentary feedback'
+                    }}
                   </span>
                   <span class="chip chip-animation" [title]="previewAnimationMeta().description">
                     <app-icon [name]="previewAnimationMeta().icon" [size]="12" />

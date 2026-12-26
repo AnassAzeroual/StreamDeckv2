@@ -43,10 +43,11 @@ use std::{
 
 use streamdeck_protocol::{
     ClientId, ClientInfo, ClientPlatform, ClientRequest, ClientToken, CustomAction, ErrorCode,
-    InstalledApplication, PairingMode, PairingPin, Profile, ProfilesState, ReplyFrame,
-    RequestFrame, RpcError, ServerEvent, ServerReply, SessionId, ShutdownReason, StateSnapshot,
-    SystemActionDescriptor, TimestampMs, UserAccountDescriptor, is_supported_protocol_version,
-    supported_protocol_versions_label, supports_key_animations, supports_repeat_actions,
+    FeedbackMode, InstalledApplication, KeyAnimation, PairingMode, PairingPin, Profile,
+    ProfilesState, ReplyFrame, RequestFrame, RpcError, ServerEvent, ServerReply, SessionId,
+    ShutdownReason, StateSnapshot, SystemActionDescriptor, TimestampMs, UserAccountDescriptor,
+    is_supported_protocol_version, supported_protocol_versions_label, supports_key_animations,
+    supports_none_options, supports_repeat_actions,
 };
 use streamdeck_transport::{
     TransportError, accept_control_stream, negotiated_protocol_version, open_event_stream, quinn,
@@ -1297,6 +1298,9 @@ async fn dispatch_request(
                 preserve_animations_for_legacy(&mut bundle.custom_actions, &ctx.profiles.state());
                 preserve_key_appearance_for_legacy(&mut bundle.profiles, &ctx.profiles.state());
             }
+            if !supports_none_options(protocol_version) {
+                preserve_none_options_for_legacy(&mut bundle.custom_actions, &ctx.profiles.state());
+            }
             let before = ctx.profiles.custom_actions();
             profile_outcome(ctx, ctx.profiles.import(&bundle, mode), before).await
         }
@@ -1311,6 +1315,9 @@ async fn dispatch_request(
             if !supports_key_animations(protocol_version) {
                 preserve_animations_for_legacy(&mut custom_actions, &ctx.profiles.state());
                 preserve_key_appearance_for_legacy(&mut profiles, &ctx.profiles.state());
+            }
+            if !supports_none_options(protocol_version) {
+                preserve_none_options_for_legacy(&mut custom_actions, &ctx.profiles.state());
             }
             let before = ctx.profiles.custom_actions();
             profile_outcome(
@@ -1330,6 +1337,11 @@ async fn dispatch_request(
             if !supports_key_animations(protocol_version) {
                 let mut actions = vec![action];
                 preserve_animations_for_legacy(&mut actions, &ctx.profiles.state());
+                action = actions.pop().expect("one action");
+            }
+            if !supports_none_options(protocol_version) {
+                let mut actions = vec![action];
+                preserve_none_options_for_legacy(&mut actions, &ctx.profiles.state());
                 action = actions.pop().expect("one action");
             }
             let before = ctx.profiles.custom_actions();
@@ -1378,6 +1390,26 @@ fn preserve_animations_for_legacy(actions: &mut [CustomAction], state: &Profiles
             .find(|existing| existing.id == action.id)
             .map(|existing| existing.animation)
             .unwrap_or_default();
+    }
+}
+
+/// Preserve explicit `none` feedback/animation choices when an older client
+/// sees their downgraded defaults and saves the action back.
+fn preserve_none_options_for_legacy(actions: &mut [CustomAction], state: &ProfilesState) {
+    for action in actions {
+        let Some(existing) = state
+            .custom_actions
+            .iter()
+            .find(|existing| existing.id == action.id)
+        else {
+            continue;
+        };
+        if existing.feedback == FeedbackMode::None && action.feedback == FeedbackMode::Momentary {
+            action.feedback = FeedbackMode::None;
+        }
+        if existing.animation == KeyAnimation::None && action.animation == KeyAnimation::Classic {
+            action.animation = KeyAnimation::None;
+        }
     }
 }
 
@@ -1889,5 +1921,31 @@ mod tests {
         preserve_animations_for_legacy(std::slice::from_mut(&mut action), &state);
         assert_eq!(action.repeat_after_ms, Some(15_000));
         assert_eq!(action.animation, KeyAnimation::Bounce);
+
+        let none_state = ProfilesState {
+            custom_actions: vec![CustomAction {
+                feedback: FeedbackMode::None,
+                animation: KeyAnimation::None,
+                ..action.clone()
+            }],
+            ..state
+        };
+        let mut legacy_view = CustomAction {
+            feedback: FeedbackMode::Momentary,
+            animation: KeyAnimation::Classic,
+            ..action.clone()
+        };
+        preserve_none_options_for_legacy(std::slice::from_mut(&mut legacy_view), &none_state);
+        assert_eq!(legacy_view.feedback, FeedbackMode::None);
+        assert_eq!(legacy_view.animation, KeyAnimation::None);
+
+        let mut changed = CustomAction {
+            feedback: FeedbackMode::Toggle,
+            animation: KeyAnimation::Flip,
+            ..action
+        };
+        preserve_none_options_for_legacy(std::slice::from_mut(&mut changed), &none_state);
+        assert_eq!(changed.feedback, FeedbackMode::Toggle);
+        assert_eq!(changed.animation, KeyAnimation::Flip);
     }
 }

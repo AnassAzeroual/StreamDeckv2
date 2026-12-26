@@ -645,6 +645,16 @@ button.key-tile[aria-disabled='true']:active {
   opacity: 0;
 }
 
+.key-tile.key-anim-none.key-active,
+.key-tile.key-anim-none.key-running,
+.key-tile.key-anim-none.key-flash-success {
+  animation: none !important;
+}
+
+.key-tile.key-anim-none.key-flash-success::before {
+  animation: none !important;
+}
+
 /* Bounce */
 .key-tile[data-animation='bounce'].key-active {
   animation: key-bounce-active 2.2s ease-in-out infinite;

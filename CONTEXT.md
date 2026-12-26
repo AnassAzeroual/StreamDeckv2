@@ -18,8 +18,9 @@ StreamDeck v2 is a local-first virtual Stream Deck:
 
 Repository: <https://github.com/AnassAzeroual/StreamDeckv2>  
 License: MIT OR Apache-2.0  
-Current version: **0.4.32** (release/tag `v0.4.32`). Protocol: **v8**, supported window v6+v7+v8
-(ALPN `streamdeck/8`, `streamdeck/7`, `streamdeck/6`).
+Current version: **0.4.34**. Protocol: **v9**, supported window v7+v8+v9
+(ALPN `streamdeck/9`, `streamdeck/8`, `streamdeck/7`). Latest published release:
+v0.4.33.
 
 Primary platforms:
 

@@ -58,6 +58,8 @@ pub enum FeedbackMode {
     /// The server flips `active` after a successful run, providing a persistent
     /// illuminated indicator (for example, recording on/off).
     Toggle,
+    /// No post-run flash, badge, or persistent indicator is shown.
+    None,
 }
 
 /// How a wait/countdown is presented on a key while it is running.

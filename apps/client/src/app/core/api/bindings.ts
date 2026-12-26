@@ -1028,7 +1028,9 @@ export type FeedbackModeDto =
   /**  Momentary flash only. */
   | 'momentary'
   /**  Persistent toggle illumination. */
-  | 'toggle';
+  | 'toggle'
+  /**  No flash or persistent indicator. */
+  | 'none';
 
 /**  Grid geometry. */
 export type GridLayoutDto = {
@@ -1106,7 +1108,9 @@ export type KeyAnimationDto =
   /**  Glossy light sweep. */
   | 'shine'
   /**  Expanding shockwave rings. */
-  | 'ripple';
+  | 'ripple'
+  /**  No key press or completion animation. */
+  | 'none';
 
 /**  Optional background, typography, and label-placement overrides for one key. */
 export type KeyAppearanceDto = KeyAppearanceDto_Serialize | KeyAppearanceDto_Deserialize;

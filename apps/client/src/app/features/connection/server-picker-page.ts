@@ -53,7 +53,7 @@ interface ServerRow {
 }
 
 /** Highest wire protocol spoken by this client build (matches Rust PROTOCOL_VERSION). */
-const CLIENT_PROTOCOL_VERSION = 8;
+const CLIENT_PROTOCOL_VERSION = 9;
 
 @Component({
   selector: 'app-connect-page',

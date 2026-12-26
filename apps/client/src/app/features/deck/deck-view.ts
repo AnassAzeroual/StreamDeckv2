@@ -184,7 +184,7 @@ export function keyClasses(key: DeckKey, animation: KeyAnimationDto = 'classic')
   if (key.active && key.feedback === 'toggle') classes.push('key-active');
   if (key.running) classes.push('key-running');
   if (key.pending) classes.push('key-pending');
-  if (key.flash) classes.push(`key-flash-${key.flash}`);
+  if (key.flash && key.feedback !== 'none') classes.push(`key-flash-${key.flash}`);
   if (key.feedback === 'toggle') classes.push('key-toggle');
   classes.push(`key-anim-${animation}`);
   const styleClasses = keyStyleClasses(key.appearance);
@@ -202,7 +202,7 @@ export function keyBadge(key: DeckKey): { text: string; kind: string } | null {
       kind: 'badge-unavailable',
     };
   }
-  if (key.flash) {
+  if (key.flash && key.feedback !== 'none') {
     const text = key.flash === 'success' ? 'Done' : key.flash === 'error' ? 'Failed' : 'Cancelled';
     return { text, kind: `badge-${key.flash}` };
   }

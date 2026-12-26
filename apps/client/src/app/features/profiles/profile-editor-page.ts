@@ -498,6 +498,9 @@ export class ProfileEditorPage implements OnDestroy {
   protected readonly previewFlashing = signal(false);
   protected readonly previewHint = computed(() => {
     if (!this.focusAction()) return 'This is how the key will look on your deck.';
+    if (this.previewFeedback() === 'none') {
+      return 'No feedback is selected — the key will not flash, show a badge, or stay lit.';
+    }
     return this.previewFeedback() === 'toggle'
       ? 'Toggle (stays lit) is selected — press the preview to switch its lit state.'
       : 'Momentary (flash only) is selected — press the preview to replay the flash.';
@@ -509,6 +512,9 @@ export class ProfileEditorPage implements OnDestroy {
       return `Preview ${name} with Toggle feedback and ${animation} animation. It is currently ${
         this.previewLit() ? 'lit' : 'unlit'
       }. Press to switch.`;
+    }
+    if (this.previewFeedback() === 'none') {
+      return `Preview ${name} with no feedback and ${animation} animation. Press to replay it.`;
     }
     return `Preview ${name} with Momentary feedback and ${animation} animation. Press to replay it.`;
   });
@@ -952,7 +958,15 @@ export class ProfileEditorPage implements OnDestroy {
     if (previous?.id === next.id) {
       if (previous.feedback !== next.feedback) {
         this.previewLit.set(next.feedback === 'toggle');
-        this.playPreviewEffect(next.feedback === 'toggle' ? 'toggle' : 'flash');
+        if (next.feedback === 'none') {
+          this.previewFlashing.set(false);
+          if (this.previewFlashTimer !== null) {
+            clearTimeout(this.previewFlashTimer);
+            this.previewFlashTimer = null;
+          }
+        } else {
+          this.playPreviewEffect(next.feedback === 'toggle' ? 'toggle' : 'flash');
+        }
       } else if (previousAnimation !== nextAnimation) {
         if (next.feedback === 'toggle') this.previewLit.set(true);
         this.playPreviewEffect(next.feedback === 'toggle' ? 'toggle' : 'flash');
@@ -969,16 +983,33 @@ export class ProfileEditorPage implements OnDestroy {
       this.playPreviewEffect('toggle');
       return;
     }
+    if (this.previewFeedback() === 'none') this.previewLit.set(false);
     this.playPreviewEffect('flash');
   }
 
   private playPreviewEffect(kind: 'flash' | 'toggle'): void {
-    this.previewFlashing.set(true);
-    if (this.previewFlashTimer !== null) clearTimeout(this.previewFlashTimer);
-    this.previewFlashTimer = setTimeout(() => {
+    if (this.previewAnimation() === 'none') {
       this.previewFlashing.set(false);
-      this.previewFlashTimer = null;
-    }, 800);
+      if (this.previewFlashTimer !== null) {
+        clearTimeout(this.previewFlashTimer);
+        this.previewFlashTimer = null;
+      }
+      return;
+    }
+    if (this.previewFeedback() === 'none') {
+      this.previewFlashing.set(false);
+      if (this.previewFlashTimer !== null) {
+        clearTimeout(this.previewFlashTimer);
+        this.previewFlashTimer = null;
+      }
+    } else {
+      this.previewFlashing.set(true);
+      if (this.previewFlashTimer !== null) clearTimeout(this.previewFlashTimer);
+      this.previewFlashTimer = setTimeout(() => {
+        this.previewFlashing.set(false);
+        this.previewFlashTimer = null;
+      }, 800);
+    }
 
     const element = this.previewKey()?.nativeElement;
     if (

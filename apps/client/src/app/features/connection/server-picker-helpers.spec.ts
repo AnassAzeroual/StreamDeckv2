@@ -21,7 +21,7 @@ function server(partial: Partial<ServerDto> & { id: string; name: string }): Ser
     platform: 'windows',
     addresses: ['192.168.1.10'],
     port: 35465,
-    protocolVersion: 6,
+    protocolVersion: 8,
     fingerprintShort: 'aa:bb',
     ...partial,
   } as ServerDto;

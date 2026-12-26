@@ -137,6 +137,12 @@ export class ActionBuilder {
       icon: 'lightbulb',
       description: 'Stays highlighted until pressed again.',
     },
+    {
+      value: 'none',
+      label: 'None (no feedback)',
+      icon: 'circle',
+      description: 'No flash, badge, or lit state after running.',
+    },
   ];
 
   protected readonly animationOptions: readonly SelectOption[] = KEY_ANIMATIONS.map((option) => ({

@@ -895,6 +895,15 @@
   );
 }
 
+.key-editor-preview[data-animation='none'],
+.key-editor-preview[data-animation='none'] .key-preview-shine {
+  animation: none !important;
+}
+
+.key-editor-preview[data-animation='none'] {
+  transition: none;
+}
+
 .key-editor-preview.is-lit .key-preview-aura {
   opacity: 0.78;
   transform: scale(1.08);

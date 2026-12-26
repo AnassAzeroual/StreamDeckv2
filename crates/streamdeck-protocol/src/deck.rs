@@ -67,6 +67,8 @@ pub enum KeyAnimation {
     Shine,
     /// Expanding shockwave rings.
     Ripple,
+    /// No key press or completion animation.
+    None,
 }
 
 impl KeyAnimation {

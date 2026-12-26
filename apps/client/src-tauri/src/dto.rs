@@ -161,6 +161,8 @@ pub enum FeedbackModeDto {
     Momentary,
     /// Persistent toggle illumination.
     Toggle,
+    /// No flash or persistent indicator.
+    None,
 }
 
 /// Visual animation preset for keys bound to a custom action.
@@ -180,6 +182,8 @@ pub enum KeyAnimationDto {
     Shine,
     /// Expanding shockwave rings.
     Ripple,
+    /// No key press or completion animation.
+    None,
 }
 
 /// Inline script language for app-authored actions.
@@ -1014,6 +1018,7 @@ fn feedback_mode(mode: FeedbackMode) -> FeedbackModeDto {
     match mode {
         FeedbackMode::Momentary => FeedbackModeDto::Momentary,
         FeedbackMode::Toggle => FeedbackModeDto::Toggle,
+        FeedbackMode::None => FeedbackModeDto::None,
     }
 }
 
@@ -1025,6 +1030,7 @@ fn key_animation_dto(animation: KeyAnimation) -> KeyAnimationDto {
         KeyAnimation::Pulse => KeyAnimationDto::Pulse,
         KeyAnimation::Shine => KeyAnimationDto::Shine,
         KeyAnimation::Ripple => KeyAnimationDto::Ripple,
+        KeyAnimation::None => KeyAnimationDto::None,
     }
 }
 
@@ -1036,6 +1042,7 @@ fn key_animation_from_dto(animation: KeyAnimationDto) -> KeyAnimation {
         KeyAnimationDto::Pulse => KeyAnimation::Pulse,
         KeyAnimationDto::Shine => KeyAnimation::Shine,
         KeyAnimationDto::Ripple => KeyAnimation::Ripple,
+        KeyAnimationDto::None => KeyAnimation::None,
     }
 }
 
@@ -1391,6 +1398,7 @@ fn feedback_from_dto(mode: FeedbackModeDto) -> FeedbackMode {
     match mode {
         FeedbackModeDto::Momentary => FeedbackMode::Momentary,
         FeedbackModeDto::Toggle => FeedbackMode::Toggle,
+        FeedbackModeDto::None => FeedbackMode::None,
     }
 }
 

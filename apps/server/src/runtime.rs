@@ -614,6 +614,7 @@ fn write_check_actions(out: &mut String, loaded: &LoadedConfig) {
             match action.feedback {
                 FeedbackMode::Toggle => "toggle",
                 FeedbackMode::Momentary => "momentary",
+                FeedbackMode::None => "none",
             },
             definition.map_or("?", |definition| definition.concurrency.as_str()),
             steps,
