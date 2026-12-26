@@ -1,0 +1,4 @@
+interface:
+  display_name: "Flawless UI/UX"
+  short_description: "Product onboarding, art direction and UI/UX refinement"
+  default_prompt: "Use $flawless-ui-ux init to establish this project's product context."
