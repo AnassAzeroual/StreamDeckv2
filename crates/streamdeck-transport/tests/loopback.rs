@@ -18,8 +18,8 @@ use std::{
 };
 
 use streamdeck_protocol::{
-    ClientRequest, ErrorCode, FrameError, MAX_FRAME_BYTES, ReplyFrame, RequestFrame, RequestId,
-    RpcError, ServerEvent, ServerId, ServerReply, ShutdownReason,
+    ClientRequest, ErrorCode, FrameError, MAX_FRAME_BYTES, PROTOCOL_VERSION, ReplyFrame,
+    RequestFrame, RequestId, RpcError, ServerEvent, ServerId, ServerReply, ShutdownReason,
 };
 use streamdeck_transport::quinn::Connection;
 use streamdeck_transport::{
@@ -193,7 +193,10 @@ async fn server_accepts_both_legacy_and_current_alpn() {
         .connect(server.addr, server.server_id, server.fingerprint)
         .await
         .expect("current ALPN handshake");
-    assert_eq!(negotiated_protocol_version(&current), Some(7));
+    assert_eq!(
+        negotiated_protocol_version(&current),
+        Some(PROTOCOL_VERSION)
+    );
     current.close(0u32.into(), b"done");
 
     client.wait_idle().await;
