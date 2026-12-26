@@ -57,7 +57,7 @@ import { Icon } from './icon';
       padding: calc(18px + var(--safe-top)) calc(20px + var(--safe-right)) 14px
         calc(20px + var(--safe-left));
       border-bottom: 1px solid var(--border);
-      background: rgba(7, 11, 20, 0.94);
+      background: color-mix(in srgb, var(--bg) 94%, transparent);
       flex: 0 0 auto;
     }
 

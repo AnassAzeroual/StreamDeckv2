@@ -128,19 +128,19 @@ import {
       border-radius: 14px;
       border: 1px dashed var(--border-strong);
       background:
-        radial-gradient(120% 120% at 50% 0%, rgba(56, 189, 248, 0.12), transparent 65%),
-        rgba(7, 12, 23, 0.72);
+        radial-gradient(120% 120% at 50% 0%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 65%),
+        color-mix(in srgb, var(--bg) 72%, transparent);
       outline: none;
     }
 
     .hotkey-listening.active {
-      border-color: rgba(56, 189, 248, 0.65);
-      box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.18);
+      border-color: color-mix(in srgb, var(--accent) 65%, transparent);
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 18%, transparent);
     }
 
     .hotkey-listening.captured {
       border-style: solid;
-      border-color: rgba(34, 197, 94, 0.6);
+      border-color: color-mix(in srgb, var(--success) 60%, transparent);
     }
 
     .hotkey-listening-status {
@@ -153,11 +153,11 @@ import {
     }
 
     .hotkey-listening.active .hotkey-listening-status {
-      color: #bae6fd;
+      color: var(--accent-text-soft);
     }
 
     .hotkey-listening.captured .hotkey-listening-status {
-      color: #bbf7d0;
+      color: var(--success-text-soft);
     }
 
     .listening-dot {
@@ -165,7 +165,7 @@ import {
       height: 8px;
       border-radius: 50%;
       background: var(--accent);
-      box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.7);
+      box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 70%, transparent);
       animation: listening-pulse 1.25s ease-out infinite;
     }
 
@@ -177,13 +177,13 @@ import {
 
     @keyframes listening-pulse {
       0% {
-        box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.65);
+        box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 65%, transparent);
       }
       70% {
-        box-shadow: 0 0 0 8px rgba(56, 189, 248, 0);
+        box-shadow: 0 0 0 8px color-mix(in srgb, var(--accent) 0%, transparent);
       }
       100% {
-        box-shadow: 0 0 0 0 rgba(56, 189, 248, 0);
+        box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 0%, transparent);
       }
     }
 
@@ -196,9 +196,9 @@ import {
       max-width: 100%;
       padding: 8px 14px;
       border-radius: 12px;
-      background: rgba(56, 189, 248, 0.1);
-      border: 1px solid rgba(56, 189, 248, 0.35);
-      color: #f0f9ff;
+      background: color-mix(in srgb, var(--accent) 10%, transparent);
+      border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+      color: var(--accent-text);
       font-size: 1.18rem;
       font-weight: 700;
       letter-spacing: 0.01em;
@@ -214,14 +214,14 @@ import {
     }
 
     .hotkey-listening.captured .hotkey-preview {
-      border-color: rgba(34, 197, 94, 0.45);
-      background: rgba(34, 197, 94, 0.1);
+      border-color: color-mix(in srgb, var(--success) 45%, transparent);
+      background: color-mix(in srgb, var(--success) 10%, transparent);
     }
 
     .hotkey-chord-code {
       padding: 2px 8px;
       border-radius: 7px;
-      background: rgba(2, 6, 14, 0.6);
+      background: color-mix(in srgb, var(--well) 60%, transparent);
       border: 1px solid var(--border);
       color: var(--muted);
       font-family: 'Cascadia Code', 'JetBrains Mono', Consolas, monospace;
@@ -241,7 +241,7 @@ import {
       padding: 1px 5px;
       border-radius: 5px;
       border: 1px solid var(--border-strong);
-      background: rgba(15, 23, 42, 0.8);
+      background: color-mix(in srgb, var(--field) 80%, transparent);
       color: var(--text);
       font-family: inherit;
       font-size: 0.75rem;
@@ -252,7 +252,7 @@ import {
       align-items: center;
       gap: 6px;
       margin: 0;
-      color: #fca5a5;
+      color: var(--danger-text);
       font-size: 0.86rem;
     }
   `,

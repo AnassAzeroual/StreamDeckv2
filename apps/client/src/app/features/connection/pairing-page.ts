@@ -151,13 +151,13 @@ import { parsePairingQr } from './pairing-qr';
       padding: 12px 8px 12px 20px;
       border-radius: 16px;
       border: 1px solid var(--border-strong);
-      background: rgba(4, 9, 18, 0.82);
+      background: color-mix(in srgb, var(--well) 82%, transparent);
       font-variant-numeric: tabular-nums;
     }
 
     .pin-input:focus {
       border-color: var(--accent);
-      box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.18);
+      box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent);
       outline: none;
     }
 
@@ -180,7 +180,7 @@ import { parsePairingQr } from './pairing-qr';
       align-items: center;
       gap: 6px;
       margin: 0;
-      color: #fca5a5;
+      color: var(--danger-text);
       font-size: 0.84rem;
       text-align: left;
     }
@@ -202,14 +202,14 @@ import { parsePairingQr } from './pairing-qr';
     }
 
     .step-chip.active {
-      color: #e0f4ff;
-      border-color: rgba(56, 189, 248, 0.5);
-      background: rgba(56, 189, 248, 0.12);
+      color: var(--accent-text);
+      border-color: color-mix(in srgb, var(--accent) 50%, transparent);
+      background: color-mix(in srgb, var(--accent) 12%, transparent);
     }
 
     .step-chip.done {
-      color: #86efac;
-      border-color: rgba(34, 197, 94, 0.35);
+      color: var(--success-text);
+      border-color: color-mix(in srgb, var(--success) 35%, transparent);
     }
 
     .pairing-hint {

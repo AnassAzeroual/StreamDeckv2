@@ -36,8 +36,8 @@ export type BannerKind = 'info' | 'warning' | 'error' | 'success';
       padding: 11px 13px;
       border-radius: 12px;
       border: 1px solid var(--border);
-      background: rgba(56, 189, 248, 0.08);
-      color: #cfe9f8;
+      background: color-mix(in srgb, var(--accent) 8%, transparent);
+      color: var(--accent-text);
       font-size: 0.88rem;
       line-height: 1.45;
       margin: 10px 0;
@@ -48,21 +48,21 @@ export type BannerKind = 'info' | 'warning' | 'error' | 'success';
     }
 
     .banner-warning {
-      background: rgba(245, 158, 11, 0.1);
-      border-color: rgba(245, 158, 11, 0.35);
-      color: #fde8b8;
+      background: color-mix(in srgb, var(--warning) 10%, transparent);
+      border-color: color-mix(in srgb, var(--warning) 35%, transparent);
+      color: var(--warning-text-soft);
     }
 
     .banner-error {
-      background: rgba(239, 68, 68, 0.12);
-      border-color: rgba(239, 68, 68, 0.4);
-      color: #fecaca;
+      background: color-mix(in srgb, var(--danger) 12%, transparent);
+      border-color: color-mix(in srgb, var(--danger) 40%, transparent);
+      color: var(--danger-text-soft);
     }
 
     .banner-success {
-      background: rgba(34, 197, 94, 0.1);
-      border-color: rgba(34, 197, 94, 0.35);
-      color: #bbf7d0;
+      background: color-mix(in srgb, var(--success) 10%, transparent);
+      border-color: color-mix(in srgb, var(--success) 35%, transparent);
+      color: var(--success-text-soft);
     }
 
     .banner-icon {

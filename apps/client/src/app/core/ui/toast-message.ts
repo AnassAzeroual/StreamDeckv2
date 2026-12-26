@@ -49,7 +49,7 @@ import { Icon } from './icon';
       padding: 11px 12px 11px 16px;
       border-radius: 13px;
       border: 1px solid var(--border-strong);
-      background: rgba(11, 18, 32, 0.96);
+      background: color-mix(in srgb, var(--bg-elevated) 96%, transparent);
       color: var(--text);
       box-shadow: var(--shadow);
       font-size: 0.9rem;
@@ -58,15 +58,15 @@ import { Icon } from './icon';
     }
 
     .toast-success {
-      border-color: rgba(34, 197, 94, 0.45);
+      border-color: color-mix(in srgb, var(--success) 45%, transparent);
     }
 
     .toast-error {
-      border-color: rgba(239, 68, 68, 0.55);
+      border-color: color-mix(in srgb, var(--danger) 55%, transparent);
     }
 
     .toast-info {
-      border-color: rgba(56, 189, 248, 0.45);
+      border-color: color-mix(in srgb, var(--accent) 45%, transparent);
     }
 
     .toast-close {
@@ -82,7 +82,7 @@ import { Icon } from './icon';
     }
 
     .toast-close:hover {
-      background: rgba(148, 163, 184, 0.12);
+      background: color-mix(in srgb, var(--muted) 12%, transparent);
       color: var(--text);
     }
 

@@ -898,7 +898,7 @@ export class ProfileEditorPage implements OnDestroy {
       action.id === 'os.restart' ||
       action.id === 'os.sign_out' ||
       action.id === 'os.log_out'
-      ? '#fca5a5'
+      ? 'var(--danger-text)'
       : null;
   }
 

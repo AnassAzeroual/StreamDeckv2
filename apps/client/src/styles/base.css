@@ -17,8 +17,8 @@ app-root {
 
 body {
   background:
-    radial-gradient(1100px 700px at 85% -10%, rgba(56, 189, 248, 0.14), transparent 60%),
-    radial-gradient(900px 600px at -10% 110%, rgba(168, 85, 247, 0.12), transparent 60%),
+    radial-gradient(1100px 700px at 85% -10%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 60%),
+    radial-gradient(900px 600px at -10% 110%, color-mix(in srgb, var(--violet) 12%, transparent), transparent 60%),
     var(--bg);
   color: var(--text);
   font-size: 15px;
@@ -64,7 +64,7 @@ ul {
 code {
   font-family: ui-monospace, 'SFMono-Regular', 'Cascadia Mono', Consolas, monospace;
   font-size: 0.88em;
-  background: rgba(148, 163, 184, 0.12);
+  background: color-mix(in srgb, var(--muted) 12%, transparent);
   border-radius: 6px;
   padding: 1px 5px;
   overflow-wrap: anywhere;
@@ -144,13 +144,13 @@ app-root {
 }
 
 .primary-button {
-  background: linear-gradient(180deg, #4cc9fb, #0ea5e9);
-  color: #03131f;
-  box-shadow: 0 10px 26px -12px rgba(14, 165, 233, 0.9);
+  background: linear-gradient(180deg, var(--accent-gradient-start), var(--accent-strong));
+  color: var(--on-accent);
+  box-shadow: 0 10px 26px -12px color-mix(in srgb, var(--accent-strong) 90%, transparent);
 }
 
 .primary-button:hover:not(:disabled) {
-  background: linear-gradient(180deg, #67d4fc, #16b0f5);
+  background: linear-gradient(180deg, var(--accent-gradient-hover-start), var(--accent-gradient-hover-end));
 }
 
 .primary-button:active:not(:disabled) {
@@ -159,25 +159,25 @@ app-root {
 
 .ghost-button,
 .icon-button {
-  background: rgba(148, 163, 184, 0.09);
+  background: color-mix(in srgb, var(--muted) 9%, transparent);
   border-color: var(--border);
   color: var(--text);
 }
 
 .ghost-button:hover:not(:disabled),
 .icon-button:hover:not(:disabled) {
-  background: rgba(148, 163, 184, 0.16);
+  background: color-mix(in srgb, var(--muted) 16%, transparent);
   border-color: var(--border-strong);
 }
 
 .danger-button {
-  background: rgba(239, 68, 68, 0.14);
-  border-color: rgba(239, 68, 68, 0.4);
-  color: #fecaca;
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  border-color: color-mix(in srgb, var(--danger) 40%, transparent);
+  color: var(--danger-text-soft);
 }
 
 .danger-button:hover:not(:disabled) {
-  background: rgba(239, 68, 68, 0.22);
+  background: color-mix(in srgb, var(--danger) 22%, transparent);
 }
 
 .link-button {
@@ -263,7 +263,7 @@ app-root {
   min-height: 44px;
   border-radius: 11px;
   border: 1px solid var(--border);
-  background: rgba(4, 9, 18, 0.72);
+  background: color-mix(in srgb, var(--well) 72%, transparent);
   color: var(--text);
   padding: 9px 12px;
   font-size: 1rem;
@@ -273,7 +273,7 @@ app-root {
 .field select:focus,
 .field textarea:focus {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.16);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
   outline: none;
 }
 
@@ -299,7 +299,7 @@ app-root {
   padding: 2px 8px;
   border-radius: 999px;
   border: 1px solid var(--border);
-  background: rgba(148, 163, 184, 0.1);
+  background: color-mix(in srgb, var(--muted) 10%, transparent);
   color: var(--muted);
   font-size: 0.7rem;
   font-weight: 600;
@@ -308,21 +308,21 @@ app-root {
 }
 
 .chip-online {
-  color: #86efac;
-  border-color: rgba(34, 197, 94, 0.35);
-  background: rgba(34, 197, 94, 0.1);
+  color: var(--success-text);
+  border-color: color-mix(in srgb, var(--success) 35%, transparent);
+  background: color-mix(in srgb, var(--success) 10%, transparent);
 }
 
 .chip-offline {
-  color: #fca5a5;
-  border-color: rgba(239, 68, 68, 0.3);
-  background: rgba(239, 68, 68, 0.08);
+  color: var(--danger-text);
+  border-color: color-mix(in srgb, var(--danger) 30%, transparent);
+  background: color-mix(in srgb, var(--danger) 8%, transparent);
 }
 
 .chip-rtt {
-  color: #bae6fd;
-  border-color: rgba(56, 189, 248, 0.3);
-  background: rgba(56, 189, 248, 0.08);
+  color: var(--accent-text-soft);
+  border-color: color-mix(in srgb, var(--accent) 30%, transparent);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
   font-variant-numeric: tabular-nums;
 }
 
@@ -335,12 +335,12 @@ app-root {
 
 .dot-online {
   background: var(--success);
-  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.18);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 18%, transparent);
 }
 
 .dot-warn {
   background: var(--warning);
-  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.18);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--warning) 18%, transparent);
   animation: dot-blink 1.2s ease-in-out infinite;
 }
 

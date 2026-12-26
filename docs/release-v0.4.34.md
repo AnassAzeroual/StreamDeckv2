@@ -1,6 +1,6 @@
 # StreamDeck v0.4.34
 
-Adds explicit **None** choices to Feedback and Animation.
+Adds explicit **None** choices to Feedback and Animation, plus three app-wide themes.
 
 ## What's new
 
@@ -16,5 +16,13 @@ Adds explicit **None** choices to Feedback and Animation.
   window moves to **v7–v9** (ALPN `streamdeck/9`, `streamdeck/8`, `streamdeck/7`).
   v8 peers automatically see `none` as `momentary`/`classic`; server-owned None
   values are preserved when they save or import.
-- 182 Angular tests; Rust protocol, engine, client-core, server and loopback tests
+- **App-wide themes** — Settings → Appearance lets the user choose **Midnight**,
+  **Ember**, or **Daylight**. Every screen, card, form, dialog, menu, chip, deck
+  surface and native titlebar changes palette immediately. The selection persists
+  locally and is applied before Angular boots (no flash). Key tiles stay dark
+  objects in every theme, preserving key artwork and text legibility.
+- The theme picker uses native radio inputs, keyboard focus rings, selected-state
+  checks, and a palette preview per theme; Daylight keeps text contrast above
+  WCAG AA on primary surfaces.
+- 187 Angular tests; Rust protocol, engine, client-core, server and loopback tests
   cover the new compatibility window.

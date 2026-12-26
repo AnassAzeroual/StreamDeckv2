@@ -108,9 +108,9 @@ import { PageFrame } from '../../core/ui/page-frame';
       align-items: center;
       gap: 8px;
       padding: 0 10px;
-      border: 1px solid rgba(148, 163, 184, 0.25);
+      border: 1px solid color-mix(in srgb, var(--muted) 25%, transparent);
       border-radius: 10px;
-      background: rgba(15, 23, 42, 0.65);
+      background: color-mix(in srgb, var(--field) 65%, transparent);
       color: var(--muted);
     }
 
@@ -145,9 +145,9 @@ import { PageFrame } from '../../core/ui/page-frame';
       gap: 10px;
       width: 100%;
       padding: 9px 10px;
-      border: 1px solid rgba(148, 163, 184, 0.16);
+      border: 1px solid color-mix(in srgb, var(--muted) 16%, transparent);
       border-radius: 10px;
-      background: rgba(15, 23, 42, 0.55);
+      background: color-mix(in srgb, var(--field) 55%, transparent);
       color: var(--text);
       text-align: left;
       cursor: pointer;
@@ -157,12 +157,12 @@ import { PageFrame } from '../../core/ui/page-frame';
     }
 
     .app-picker-row:hover {
-      border-color: rgba(56, 189, 248, 0.5);
-      background: rgba(30, 41, 59, 0.85);
+      border-color: color-mix(in srgb, var(--accent) 50%, transparent);
+      background: color-mix(in srgb, var(--field) 85%, transparent);
     }
 
     .app-picker-row.app-picker-current {
-      border-color: rgba(56, 189, 248, 0.65);
+      border-color: color-mix(in srgb, var(--accent) 65%, transparent);
     }
 
     .app-picker-icon {
@@ -173,7 +173,7 @@ import { PageFrame } from '../../core/ui/page-frame';
       width: 32px;
       height: 32px;
       border-radius: 9px;
-      background: rgba(56, 189, 248, 0.12);
+      background: color-mix(in srgb, var(--accent) 12%, transparent);
       color: var(--accent);
     }
 
@@ -200,7 +200,7 @@ import { PageFrame } from '../../core/ui/page-frame';
 
     .app-picker-empty {
       padding: 22px 14px;
-      border: 1px dashed rgba(148, 163, 184, 0.25);
+      border: 1px dashed color-mix(in srgb, var(--muted) 25%, transparent);
       border-radius: 10px;
       color: var(--muted);
       font-size: 0.84rem;

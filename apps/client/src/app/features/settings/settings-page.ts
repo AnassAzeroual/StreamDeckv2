@@ -8,6 +8,7 @@ import { Router, RouterLink } from '@angular/router';
 import { ClientStore } from '../../core/state/client-store';
 import { NativeBridge } from '../../core/platform/native-bridge';
 import { KeyFeedback } from '../../core/platform/key-feedback';
+import { APP_THEMES, AppThemeStore, type AppThemeId } from '../../core/platform/app-theme';
 import {
   CLICK_SOUNDS,
   ClickSoundStore,
@@ -29,15 +30,16 @@ export class SettingsPage {
   protected readonly store = inject(ClientStore);
   protected readonly native = inject(NativeBridge);
   private readonly clickSoundStore = inject(ClickSoundStore);
+  private readonly appThemeStore = inject(AppThemeStore);
   private readonly keyFeedback = inject(KeyFeedback);
   private readonly toasts = inject(ToastService);
   private readonly router = inject(Router);
   private readonly location = inject(Location);
 
   protected readonly clickSounds = CLICK_SOUNDS;
-  protected readonly selectedSoundId = computed(
-    () => this.clickSoundStore.selectedSound().id,
-  );
+  protected readonly themes = APP_THEMES;
+  protected readonly selectedTheme = computed(() => this.appThemeStore.theme().id);
+  protected readonly selectedSoundId = computed(() => this.clickSoundStore.selectedSound().id);
 
   protected readonly snapshot = this.store.snapshot;
   protected readonly connection = this.store.connection;
@@ -59,9 +61,7 @@ export class SettingsPage {
     );
   });
 
-  protected readonly serverId = computed(
-    () => this.server()?.id ?? this.selectedId() ?? null,
-  );
+  protected readonly serverId = computed(() => this.server()?.id ?? this.selectedId() ?? null);
 
   protected readonly activeProfile = computed(() => {
     const snapshot = this.snapshot();
@@ -109,6 +109,10 @@ export class SettingsPage {
   protected selectSound(sound: ClickSoundOption): void {
     this.clickSoundStore.select(sound.id);
     this.toasts.show('success', `Key click sound set to “${sound.label}”.`);
+  }
+
+  protected selectTheme(id: AppThemeId): void {
+    this.appThemeStore.select(id);
   }
 
   protected previewSound(sound: ClickSoundOption): void {

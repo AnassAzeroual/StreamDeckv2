@@ -112,7 +112,7 @@ import { COLOR_OPTIONS } from './action-model';
     .color-option.selected {
       border-color: #f8fafc;
       box-shadow:
-        0 0 0 2px rgba(56, 189, 248, 0.62),
+        0 0 0 2px color-mix(in srgb, var(--accent) 62%, transparent),
         inset 0 0 0 1px rgba(255, 255, 255, 0.35);
     }
 
@@ -124,7 +124,7 @@ import { COLOR_OPTIONS } from './action-model';
     .color-option-default {
       border-style: dashed;
       border-color: var(--border-strong);
-      background: rgba(148, 163, 184, 0.1);
+      background: color-mix(in srgb, var(--muted) 10%, transparent);
       color: var(--muted);
       font-size: 0.68rem;
       font-weight: 700;
@@ -134,7 +134,7 @@ import { COLOR_OPTIONS } from './action-model';
     .color-option-default.selected {
       border-style: solid;
       border-color: var(--accent);
-      background: rgba(56, 189, 248, 0.16);
+      background: color-mix(in srgb, var(--accent) 16%, transparent);
       color: var(--text);
     }
 
@@ -145,7 +145,7 @@ import { COLOR_OPTIONS } from './action-model';
       justify-content: space-between;
       gap: 8px 12px;
       padding-top: 8px;
-      border-top: 1px solid rgba(148, 163, 184, 0.12);
+      border-top: 1px solid color-mix(in srgb, var(--muted) 12%, transparent);
     }
 
     .color-current {
@@ -170,7 +170,7 @@ import { COLOR_OPTIONS } from './action-model';
       overflow: hidden;
       border: 1px solid var(--border);
       border-radius: 10px;
-      background: rgba(148, 163, 184, 0.07);
+      background: color-mix(in srgb, var(--muted) 7%, transparent);
       color: var(--text);
       font-size: 0.76rem;
       font-weight: 600;
@@ -179,7 +179,7 @@ import { COLOR_OPTIONS } from './action-model';
 
     .color-custom-button:hover {
       border-color: var(--border-strong);
-      background: rgba(148, 163, 184, 0.14);
+      background: color-mix(in srgb, var(--muted) 14%, transparent);
     }
 
     .color-custom-button input {
@@ -211,8 +211,8 @@ import { COLOR_OPTIONS } from './action-model';
     }
 
     .color-custom-button.has-custom {
-      border-color: rgba(56, 189, 248, 0.55);
-      background: rgba(56, 189, 248, 0.1);
+      border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+      background: color-mix(in srgb, var(--accent) 10%, transparent);
     }
 
     .color-custom-button.has-custom .color-custom-dot {

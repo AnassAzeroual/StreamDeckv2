@@ -7,7 +7,25 @@
       content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no"
     />
     <meta name="theme-color" content="#070b14" />
-    <meta name="color-scheme" content="dark" />
+    <meta name="color-scheme" content="dark light" />
+    <script>
+      (() => {
+        try {
+          const themes = {
+            midnight: '#070b14',
+            ember: '#0e0a08',
+            daylight: '#f2eee4',
+          };
+          const saved = localStorage.getItem('streamdeck.app-theme.v1');
+          const theme = saved && saved in themes ? saved : 'midnight';
+          document.documentElement.dataset.theme = theme;
+          const meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', themes[theme]);
+        } catch {
+          document.documentElement.dataset.theme = 'midnight';
+        }
+      })();
+    </script>
     <title>StreamDeck</title>
     <base href="/" />
     <link rel="icon" type="image/x-icon" href="favicon.ico" />

@@ -1,183 +1,236 @@
-    <app-page-frame
-      title="Settings"
-      subtitle="Connection, current page, key sound, device and app information."
-      (close)="back()"
-    >
-      <div class="settings-page" data-testid="settings-content">
-        <div class="settings-column">
-          <section class="settings-section" aria-labelledby="settings-connection">
-            <h3 class="section-title" id="settings-connection">
-              <app-icon name="monitor-smartphone" [size]="14" /> Connection
-            </h3>
-            <div class="settings-card">
-              <div class="settings-rows">
-                <span class="settings-row-label">PC</span>
-                <span class="settings-row-value wrap-anywhere" data-testid="settings-server-name">
-                  {{ server()?.name ?? connection()?.serverName ?? '—' }}
+<app-page-frame
+  title="Settings"
+  subtitle="Appearance, connection, current page, key sound, device and app information."
+  (close)="back()"
+>
+  <div class="settings-page" data-testid="settings-content">
+    <div class="settings-column">
+      <section class="settings-section" aria-labelledby="settings-appearance">
+        <h3 class="section-title" id="settings-appearance">
+          <app-icon name="star" [size]="14" /> Appearance
+        </h3>
+        <div class="settings-card theme-card">
+          <p class="settings-help">
+            Choose how StreamDeck looks across the app. Changes apply immediately and are saved on
+            this device.
+          </p>
+          <div class="theme-options" role="radiogroup" aria-label="App theme">
+            @for (theme of themes; track theme.id) {
+              <label
+                class="theme-option"
+                [class.theme-option-selected]="selectedTheme() === theme.id"
+                [attr.data-testid]="'theme-option-' + theme.id"
+              >
+                <input
+                  class="theme-radio"
+                  type="radio"
+                  name="app-theme"
+                  [value]="theme.id"
+                  [checked]="selectedTheme() === theme.id"
+                  (change)="selectTheme(theme.id)"
+                />
+                <span class="theme-preview" [attr.data-theme-preview]="theme.id" aria-hidden="true">
+                  <span class="theme-preview-head">
+                    <span class="theme-preview-mark"></span>
+                    <span class="theme-preview-title"></span>
+                    <span class="theme-preview-dot"></span>
+                  </span>
+                  <span class="theme-preview-keys">
+                    <span></span><span></span><span></span><span></span>
+                  </span>
                 </span>
-                <span class="settings-row-label">Status</span>
-                <span class="settings-row-value wrap-anywhere settings-status">
-                  <app-status-dot [connected]="connected()" [phase]="phase()" />
-                  {{ phaseLabel() }}
-                  @if (rttMs() != null && connected()) {
-                    <span class="chip chip-rtt">{{ rttMs() }} ms</span>
-                  }
-                </span>
-                <span class="settings-row-label">Address</span>
-                <span class="settings-row-value wrap-anywhere">{{ address() }}</span>
-                <span class="settings-row-label">Server ID</span>
-                <span class="settings-row-value wrap-anywhere">
-                  <span class="settings-mono" [title]="serverId() ?? ''">{{ serverId() ?? '—' }}</span>
-                </span>
-                <span class="settings-row-label">Protocol</span>
-                <span class="settings-row-value wrap-anywhere">{{ protocol() }}</span>
-              </div>
-
-              <p class="settings-help" data-testid="server-name-readonly-help">
-                The PC name is read-only here. Change it from the StreamDeck Server app on the
-                PC (Settings → Server name); every connected app updates automatically.
-              </p>
-              <div class="settings-actions">
-                <a class="ghost-button" routerLink="/connect">
-                  <app-icon name="monitor-smartphone" [size]="15" /> Switch PC
-                </a>
-              </div>
-            </div>
-          </section>
-
-          <section class="settings-section" aria-labelledby="settings-page">
-            <h3 class="section-title" id="settings-page">
-              <app-icon name="layout-grid" [size]="14" /> Current page
-            </h3>
-            <div class="settings-card">
-              <div class="settings-rows">
-                <span class="settings-row-label">Active page</span>
-                <span class="settings-row-value wrap-anywhere">{{ activeProfile()?.name ?? 'No page selected' }}</span>
-                <span class="settings-row-label">Grid</span>
-                <span class="settings-row-value wrap-anywhere">
-                  @if (activeProfile(); as profile) {
-                    {{ profile.layout.columns }} × {{ profile.layout.rows }} · {{ profile.keyCount }}
-                    key{{ profile.keyCount === 1 ? '' : 's' }}
-                  } @else {
-                    —
-                  }
-                </span>
-              </div>
-              <p class="settings-help">
-                Switch pages, create or rename pages, change the grid, drag &amp; drop keys, and
-                import or export layouts from the Profiles page.
-              </p>
-              <div class="settings-actions">
-                <a class="primary-button" routerLink="/profiles">
-                  <app-icon name="layout-grid" [size]="15" /> Profiles &amp; layout
-                </a>
-              </div>
-            </div>
-          </section>
-        </div>
-
-        <div class="settings-column">
-          <section class="settings-section" aria-labelledby="settings-device">
-            <h3 class="section-title" id="settings-device">
-              <app-icon name="monitor" [size]="14" /> Device
-            </h3>
-            <div class="settings-card">
-              <div class="settings-rows">
-                <span class="settings-row-label">This device</span>
-                <span class="settings-row-value wrap-anywhere" data-testid="settings-client-name">
-                  {{ client()?.name ?? '—' }}
-                </span>
-                <span class="settings-row-label">Platform</span>
-                <span class="settings-row-value wrap-anywhere" data-testid="settings-client-platform">
-                  {{ client()?.platform ?? '—' }}
-                </span>
-                <span class="settings-row-label">App version</span>
-                <span class="settings-row-value wrap-anywhere" data-testid="settings-client-version">
-                  {{ client()?.appVersion ?? '—' }}
-                </span>
-              </div>
-              <div class="settings-divider" role="presentation"></div>
-              <div class="settings-toggle-row">
-                <div class="settings-toggle-copy">
-                  <div class="settings-row-value wrap-anywhere">Keep screen on</div>
-                  <p class="settings-help">{{ keepScreenHelp() }}</p>
-                </div>
-                @if (isAndroid()) {
-                  <div class="toggle-group" role="group" aria-label="Keep screen on">
-                    <button
-                      type="button"
-                      class="toggle-option"
-                      [class.toggle-option-active]="native.keepScreenOn()"
-                      [attr.aria-pressed]="native.keepScreenOn()"
-                      data-testid="keep-screen-on"
-                      (click)="native.setKeepScreenOn(true)"
-                    >
-                      On
-                    </button>
-                    <button
-                      type="button"
-                      class="toggle-option"
-                      [class.toggle-option-active]="!native.keepScreenOn()"
-                      [attr.aria-pressed]="!native.keepScreenOn()"
-                      data-testid="keep-screen-off"
-                      (click)="native.setKeepScreenOn(false)"
-                    >
-                      Off
-                    </button>
-                  </div>
-                } @else {
-                  <span class="chip">Android only</span>
-                }
-              </div>
-            </div>
-          </section>
-
-          <section class="settings-section" aria-labelledby="settings-sounds">
-            <h3 class="section-title" id="settings-sounds">
-              <app-icon name="volume-2" [size]="14" /> Key click sound
-            </h3>
-            <div class="settings-card">
-              <p class="settings-help">
-                Choose the sound played when you press a deck key. Preview any sound first,
-                then select it.
-              </p>
-              <div class="sound-list" role="radiogroup" aria-label="Key click sound">
-                @for (sound of clickSounds; track sound.id) {
-                  <div class="sound-row" [class.sound-selected]="selectedSoundId() === sound.id">
-                    <button
-                      type="button"
-                      class="sound-select"
-                      role="radio"
-                      [attr.aria-checked]="selectedSoundId() === sound.id"
-                      [attr.data-testid]="'sound-select-' + sound.id"
-                      (click)="selectSound(sound)"
-                    >
-                      <span class="sound-radio" aria-hidden="true"></span>
-                      <span class="sound-copy">
-                        <span class="sound-name">{{ sound.label }}</span>
-                        <span class="sound-author">{{ sound.author }} · Pixabay</span>
+                <span class="theme-option-copy">
+                  <span class="theme-option-name-row">
+                    <span class="theme-option-name">{{ theme.label }}</span>
+                    @if (selectedTheme() === theme.id) {
+                      <span class="theme-option-check" aria-hidden="true">
+                        <app-icon name="check" [size]="11" />
                       </span>
-                    </button>
-                    <button
-                      type="button"
-                      class="sound-preview"
-                      [attr.aria-label]="'Preview ' + sound.label"
-                      [attr.data-testid]="'sound-preview-' + sound.id"
-                      title="Preview sound"
-                      (click)="previewSound(sound)"
-                    >
-                      <app-icon name="play" [size]="12" /> Preview
-                    </button>
-                  </div>
-                }
-              </div>
-              <p class="settings-help">
-                Saved on this device only. Deck presses use this sound in normal ringer mode;
-                Android vibrate/silent modes still follow the system setting. Sounds are bundled
-                from Pixabay under the Pixabay Content License.
-              </p>
-            </div>
-          </section>
+                    }
+                  </span>
+                  <span class="theme-option-description">{{ theme.description }}</span>
+                </span>
+              </label>
+            }
+          </div>
         </div>
-      </div>
-    </app-page-frame>
+      </section>
+
+      <section class="settings-section" aria-labelledby="settings-connection">
+        <h3 class="section-title" id="settings-connection">
+          <app-icon name="monitor-smartphone" [size]="14" /> Connection
+        </h3>
+        <div class="settings-card">
+          <div class="settings-rows">
+            <span class="settings-row-label">PC</span>
+            <span class="settings-row-value wrap-anywhere" data-testid="settings-server-name">
+              {{ server()?.name ?? connection()?.serverName ?? '—' }}
+            </span>
+            <span class="settings-row-label">Status</span>
+            <span class="settings-row-value wrap-anywhere settings-status">
+              <app-status-dot [connected]="connected()" [phase]="phase()" />
+              {{ phaseLabel() }}
+              @if (rttMs() != null && connected()) {
+                <span class="chip chip-rtt">{{ rttMs() }} ms</span>
+              }
+            </span>
+            <span class="settings-row-label">Address</span>
+            <span class="settings-row-value wrap-anywhere">{{ address() }}</span>
+            <span class="settings-row-label">Server ID</span>
+            <span class="settings-row-value wrap-anywhere">
+              <span class="settings-mono" [title]="serverId() ?? ''">{{ serverId() ?? '—' }}</span>
+            </span>
+            <span class="settings-row-label">Protocol</span>
+            <span class="settings-row-value wrap-anywhere">{{ protocol() }}</span>
+          </div>
+
+          <p class="settings-help" data-testid="server-name-readonly-help">
+            The PC name is read-only here. Change it from the StreamDeck Server app on the PC
+            (Settings → Server name); every connected app updates automatically.
+          </p>
+          <div class="settings-actions">
+            <a class="ghost-button" routerLink="/connect">
+              <app-icon name="monitor-smartphone" [size]="15" /> Switch PC
+            </a>
+          </div>
+        </div>
+      </section>
+
+      <section class="settings-section" aria-labelledby="settings-page">
+        <h3 class="section-title" id="settings-page">
+          <app-icon name="layout-grid" [size]="14" /> Current page
+        </h3>
+        <div class="settings-card">
+          <div class="settings-rows">
+            <span class="settings-row-label">Active page</span>
+            <span class="settings-row-value wrap-anywhere">{{
+              activeProfile()?.name ?? 'No page selected'
+            }}</span>
+            <span class="settings-row-label">Grid</span>
+            <span class="settings-row-value wrap-anywhere">
+              @if (activeProfile(); as profile) {
+                {{ profile.layout.columns }} × {{ profile.layout.rows }} ·
+                {{ profile.keyCount }} key{{ profile.keyCount === 1 ? '' : 's' }}
+              } @else {
+                —
+              }
+            </span>
+          </div>
+          <p class="settings-help">
+            Switch pages, create or rename pages, change the grid, drag &amp; drop keys, and import
+            or export layouts from the Profiles page.
+          </p>
+          <div class="settings-actions">
+            <a class="primary-button" routerLink="/profiles">
+              <app-icon name="layout-grid" [size]="15" /> Profiles &amp; layout
+            </a>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div class="settings-column">
+      <section class="settings-section" aria-labelledby="settings-device">
+        <h3 class="section-title" id="settings-device">
+          <app-icon name="monitor" [size]="14" /> Device
+        </h3>
+        <div class="settings-card">
+          <div class="settings-rows">
+            <span class="settings-row-label">This device</span>
+            <span class="settings-row-value wrap-anywhere" data-testid="settings-client-name">
+              {{ client()?.name ?? '—' }}
+            </span>
+            <span class="settings-row-label">Platform</span>
+            <span class="settings-row-value wrap-anywhere" data-testid="settings-client-platform">
+              {{ client()?.platform ?? '—' }}
+            </span>
+            <span class="settings-row-label">App version</span>
+            <span class="settings-row-value wrap-anywhere" data-testid="settings-client-version">
+              {{ client()?.appVersion ?? '—' }}
+            </span>
+          </div>
+          <div class="settings-divider" role="presentation"></div>
+          <div class="settings-toggle-row">
+            <div class="settings-toggle-copy">
+              <div class="settings-row-value wrap-anywhere">Keep screen on</div>
+              <p class="settings-help">{{ keepScreenHelp() }}</p>
+            </div>
+            @if (isAndroid()) {
+              <div class="toggle-group" role="group" aria-label="Keep screen on">
+                <button
+                  type="button"
+                  class="toggle-option"
+                  [class.toggle-option-active]="native.keepScreenOn()"
+                  [attr.aria-pressed]="native.keepScreenOn()"
+                  data-testid="keep-screen-on"
+                  (click)="native.setKeepScreenOn(true)"
+                >
+                  On
+                </button>
+                <button
+                  type="button"
+                  class="toggle-option"
+                  [class.toggle-option-active]="!native.keepScreenOn()"
+                  [attr.aria-pressed]="!native.keepScreenOn()"
+                  data-testid="keep-screen-off"
+                  (click)="native.setKeepScreenOn(false)"
+                >
+                  Off
+                </button>
+              </div>
+            } @else {
+              <span class="chip">Android only</span>
+            }
+          </div>
+        </div>
+      </section>
+
+      <section class="settings-section" aria-labelledby="settings-sounds">
+        <h3 class="section-title" id="settings-sounds">
+          <app-icon name="volume-2" [size]="14" /> Key click sound
+        </h3>
+        <div class="settings-card">
+          <p class="settings-help">
+            Choose the sound played when you press a deck key. Preview any sound first, then select
+            it.
+          </p>
+          <div class="sound-list" role="radiogroup" aria-label="Key click sound">
+            @for (sound of clickSounds; track sound.id) {
+              <div class="sound-row" [class.sound-selected]="selectedSoundId() === sound.id">
+                <button
+                  type="button"
+                  class="sound-select"
+                  role="radio"
+                  [attr.aria-checked]="selectedSoundId() === sound.id"
+                  [attr.data-testid]="'sound-select-' + sound.id"
+                  (click)="selectSound(sound)"
+                >
+                  <span class="sound-radio" aria-hidden="true"></span>
+                  <span class="sound-copy">
+                    <span class="sound-name">{{ sound.label }}</span>
+                    <span class="sound-author">{{ sound.author }} · Pixabay</span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  class="sound-preview"
+                  [attr.aria-label]="'Preview ' + sound.label"
+                  [attr.data-testid]="'sound-preview-' + sound.id"
+                  title="Preview sound"
+                  (click)="previewSound(sound)"
+                >
+                  <app-icon name="play" [size]="12" /> Preview
+                </button>
+              </div>
+            }
+          </div>
+          <p class="settings-help">
+            Saved on this device only. Deck presses use this sound in normal ringer mode; Android
+            vibrate/silent modes still follow the system setting. Sounds are bundled from Pixabay
+            under the Pixabay Content License.
+          </p>
+        </div>
+      </section>
+    </div>
+  </div>
+</app-page-frame>

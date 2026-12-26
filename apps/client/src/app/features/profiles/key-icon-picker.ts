@@ -84,7 +84,7 @@ import { ICON_LABELS, ICON_NAMES, type ProtocolIconName } from '../../core/ui/ic
       padding: 8px 12px;
       border: 1px solid var(--border);
       border-radius: 11px;
-      background: rgba(4, 9, 18, 0.58);
+      background: color-mix(in srgb, var(--well) 58%, transparent);
       color: var(--text);
       font: inherit;
       font-size: 0.86rem;
@@ -96,7 +96,7 @@ import { ICON_LABELS, ICON_NAMES, type ProtocolIconName } from '../../core/ui/ic
 
     .icon-search:focus {
       border-color: var(--accent);
-      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.16);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
       outline: none;
     }
 
@@ -108,7 +108,7 @@ import { ICON_LABELS, ICON_NAMES, type ProtocolIconName } from '../../core/ui/ic
       padding: 0 11px;
       border: 1px solid var(--border);
       border-radius: 11px;
-      background: rgba(148, 163, 184, 0.07);
+      background: color-mix(in srgb, var(--muted) 7%, transparent);
       color: var(--muted);
       font: inherit;
       font-size: 0.78rem;
@@ -123,15 +123,15 @@ import { ICON_LABELS, ICON_NAMES, type ProtocolIconName } from '../../core/ui/ic
 
     .icon-default-choice:hover {
       border-color: var(--border-strong);
-      background: rgba(148, 163, 184, 0.14);
+      background: color-mix(in srgb, var(--muted) 14%, transparent);
       color: var(--text);
     }
 
     .icon-default-choice.selected {
-      border-color: rgba(56, 189, 248, 0.8);
-      background: rgba(56, 189, 248, 0.16);
-      color: #e0f2fe;
-      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.15);
+      border-color: color-mix(in srgb, var(--accent) 80%, transparent);
+      background: color-mix(in srgb, var(--accent) 16%, transparent);
+      color: var(--accent-text);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 15%, transparent);
     }
 
     .icon-picker-count {
@@ -154,7 +154,7 @@ import { ICON_LABELS, ICON_NAMES, type ProtocolIconName } from '../../core/ui/ic
       padding: 0;
       border: 1px solid var(--border);
       border-radius: 11px;
-      background: rgba(4, 9, 18, 0.42);
+      background: color-mix(in srgb, var(--well) 42%, transparent);
       color: var(--muted);
       cursor: pointer;
       transition:
@@ -167,15 +167,15 @@ import { ICON_LABELS, ICON_NAMES, type ProtocolIconName } from '../../core/ui/ic
     .icon-choice:hover {
       color: var(--text);
       border-color: var(--border-strong);
-      background: rgba(148, 163, 184, 0.12);
+      background: color-mix(in srgb, var(--muted) 12%, transparent);
       transform: translateY(-1px);
     }
 
     .icon-choice.selected {
-      color: #e0f2fe;
-      border-color: rgba(56, 189, 248, 0.8);
-      background: rgba(56, 189, 248, 0.16);
-      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.15);
+      color: var(--accent-text);
+      border-color: color-mix(in srgb, var(--accent) 80%, transparent);
+      background: color-mix(in srgb, var(--accent) 16%, transparent);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 15%, transparent);
     }
 
     .icon-picker-empty {

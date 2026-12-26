@@ -156,14 +156,14 @@ import { ToastService } from '../../core/ui/toast';
       padding: 9px 11px;
       border-radius: 11px;
       border: 1px solid var(--border);
-      background: rgba(8, 13, 25, 0.5);
+      background: color-mix(in srgb, var(--bg) 50%, transparent);
       font-size: 0.86rem;
       cursor: pointer;
     }
 
     .mode-option.selected {
-      border-color: rgba(56, 189, 248, 0.48);
-      background: rgba(56, 189, 248, 0.08);
+      border-color: color-mix(in srgb, var(--accent) 48%, transparent);
+      background: color-mix(in srgb, var(--accent) 8%, transparent);
     }
 
     .mode-option input {

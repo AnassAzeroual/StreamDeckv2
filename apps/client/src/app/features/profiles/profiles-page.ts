@@ -235,12 +235,12 @@ import {
       padding: 12px 14px;
       border-radius: 14px;
       border: 1px solid var(--border);
-      background: linear-gradient(180deg, rgba(15, 26, 46, 0.8), rgba(8, 15, 29, 0.68));
+      background: linear-gradient(180deg, color-mix(in srgb, var(--panel) 80%, transparent), color-mix(in srgb, var(--bg-elevated) 68%, transparent));
     }
 
     .profile-active {
-      border-color: rgba(56, 189, 248, 0.42);
-      background: rgba(56, 189, 248, 0.07);
+      border-color: color-mix(in srgb, var(--accent) 42%, transparent);
+      background: color-mix(in srgb, var(--accent) 7%, transparent);
     }
 
     .profile-info {
@@ -275,12 +275,12 @@ import {
     }
 
     .danger-text {
-      color: #fca5a5;
+      color: var(--danger-text);
     }
 
     .danger-text:hover {
-      border-color: rgba(239, 68, 68, 0.4);
-      background: rgba(239, 68, 68, 0.12);
+      border-color: color-mix(in srgb, var(--danger) 40%, transparent);
+      background: color-mix(in srgb, var(--danger) 12%, transparent);
     }
 
     .section-title {
@@ -302,7 +302,7 @@ import {
       padding: 15px;
       border-radius: 16px;
       border: 1px solid var(--border);
-      background: linear-gradient(180deg, rgba(15, 26, 46, 0.82), rgba(8, 15, 29, 0.72));
+      background: linear-gradient(180deg, color-mix(in srgb, var(--panel) 82%, transparent), color-mix(in srgb, var(--bg-elevated) 72%, transparent));
       box-shadow: 0 12px 32px rgba(2, 6, 23, 0.18);
     }
 
@@ -317,7 +317,7 @@ import {
       padding: 0 12px;
       border-radius: 10px;
       border: 1px solid var(--border);
-      background: rgba(148, 163, 184, 0.07);
+      background: color-mix(in srgb, var(--muted) 7%, transparent);
       color: var(--muted);
       font-size: 0.82rem;
       font-weight: 600;
@@ -329,9 +329,9 @@ import {
     }
 
     .preset-button.selected {
-      border-color: rgba(56, 189, 248, 0.55);
-      background: rgba(56, 189, 248, 0.14);
-      color: #e0f4ff;
+      border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+      background: color-mix(in srgb, var(--accent) 14%, transparent);
+      color: var(--accent-text);
     }
 
     .custom-grid-row {
@@ -353,7 +353,7 @@ import {
 
     .form-error {
       margin: 0;
-      color: #fca5a5;
+      color: var(--danger-text);
       font-size: 0.8rem;
     }
 

@@ -182,7 +182,7 @@ import {
       gap: 14px;
       margin-top: 14px;
       padding-top: 14px;
-      border-top: 1px solid rgba(148, 163, 184, 0.14);
+      border-top: 1px solid color-mix(in srgb, var(--muted) 14%, transparent);
     }
 
     .style-section {
@@ -191,9 +191,9 @@ import {
       gap: 13px;
       min-width: 0;
       padding: 13px;
-      border: 1px solid rgba(148, 163, 184, 0.14);
+      border: 1px solid color-mix(in srgb, var(--muted) 14%, transparent);
       border-radius: 14px;
-      background: rgba(7, 14, 27, 0.42);
+      background: color-mix(in srgb, var(--panel) 42%, transparent);
     }
 
     .style-section-head {
@@ -269,7 +269,7 @@ import {
       overflow: hidden;
       border: 2px solid transparent;
       border-radius: 12px;
-      background-color: rgba(15, 27, 48, 0.9);
+      background-color: color-mix(in srgb, var(--field) 90%, transparent);
       box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
       color: var(--muted);
       font: inherit;
@@ -284,26 +284,26 @@ import {
 
     .art-choice:hover {
       transform: translateY(-1px);
-      border-color: rgba(186, 230, 253, 0.6);
+      border-color: color-mix(in srgb, var(--accent-text-soft) 60%, transparent);
     }
 
     .art-choice.selected {
       border-color: #f8fafc;
       box-shadow:
-        0 0 0 2px rgba(56, 189, 248, 0.66),
+        0 0 0 2px color-mix(in srgb, var(--accent) 66%, transparent),
         inset 0 0 0 1px rgba(255, 255, 255, 0.24);
     }
 
     .art-default {
       border-style: dashed;
       border-color: var(--border-strong);
-      background: rgba(148, 163, 184, 0.08);
+      background: color-mix(in srgb, var(--muted) 8%, transparent);
     }
 
     .art-default.selected {
       border-style: solid;
       border-color: var(--accent);
-      background: rgba(56, 189, 248, 0.14);
+      background: color-mix(in srgb, var(--accent) 14%, transparent);
       color: var(--text);
     }
 
@@ -326,7 +326,7 @@ import {
       padding: 3px;
       border: 1px solid var(--border);
       border-radius: 12px;
-      background: rgba(4, 9, 18, 0.5);
+      background: color-mix(in srgb, var(--well) 50%, transparent);
     }
 
     .size-option {
@@ -345,14 +345,14 @@ import {
     }
 
     .size-option:hover {
-      background: rgba(148, 163, 184, 0.12);
+      background: color-mix(in srgb, var(--muted) 12%, transparent);
       color: var(--text);
     }
 
     .size-option.selected {
-      background: rgba(56, 189, 248, 0.18);
-      color: #e0f2fe;
-      box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.42);
+      background: color-mix(in srgb, var(--accent) 18%, transparent);
+      color: var(--accent-text);
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 42%, transparent);
     }
 
     .size-mark {
@@ -381,7 +381,7 @@ import {
       padding: 5px;
       border: 1px solid var(--border);
       border-radius: 13px;
-      background: rgba(4, 9, 18, 0.5);
+      background: color-mix(in srgb, var(--well) 50%, transparent);
     }
 
     .position-option {
@@ -405,15 +405,15 @@ import {
     }
 
     .position-option:hover {
-      background: rgba(148, 163, 184, 0.12);
+      background: color-mix(in srgb, var(--muted) 12%, transparent);
       color: var(--text);
     }
 
     .position-option.selected {
-      border-color: rgba(56, 189, 248, 0.55);
-      background: rgba(56, 189, 248, 0.18);
-      color: #e0f2fe;
-      box-shadow: 0 0 16px -8px rgba(56, 189, 248, 0.8);
+      border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+      background: color-mix(in srgb, var(--accent) 18%, transparent);
+      color: var(--accent-text);
+      box-shadow: 0 0 16px -8px color-mix(in srgb, var(--accent) 80%, transparent);
     }
   `,
 })

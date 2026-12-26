@@ -1,7 +1,19 @@
-/* StreamDeck v2 — design tokens (dark, touch-first). */
+/* StreamDeck v2 — design tokens.
+   App-wide themes are selected with <html data-theme="...">. Midnight is the
+   default; Ember and Daylight override the same semantic roles. Key tiles are
+   physical dark objects in every theme, so their ink/border tokens stay fixed. */
 
 :root {
   color-scheme: dark;
+
+  /* Fixed key-object colors (never swap with the page theme). */
+  --key-ink: #f1f5f9;
+  --key-muted: #a5b4cc;
+  --key-border: #2b3a5c;
+  --key-surface: #121c31;
+  --key-accent-default: #38bdf8;
+
+  /* Midnight — deep navy canvas, electric cyan, violet night glow. */
   --bg: #070b14;
   --bg-elevated: #0b1220;
   --panel: #0e1628;
@@ -10,13 +22,35 @@
   --border-strong: #2b3a5c;
   --text: #e8eefb;
   --muted: #93a1bd;
-  --faint: #64748b;
+  --faint: #7d8ca7;
   --accent: #38bdf8;
   --accent-strong: #0ea5e9;
+  --on-accent: #03131f;
+  --accent-gradient-start: #4cc9fb;
+  --accent-gradient-end: #0ea5e9;
+  --accent-gradient-hover-start: #67d4fc;
+  --accent-gradient-hover-end: #16b0f5;
+  --accent-text: #e0f4ff;
+  --accent-text-soft: #bae6fd;
+  --accent-text-strong: #7dd3fc;
   --success: #22c55e;
+  --success-text: #86efac;
+  --success-text-soft: #bbf7d0;
   --danger: #ef4444;
+  --danger-text: #fca5a5;
+  --danger-text-soft: #fecaca;
   --warning: #f59e0b;
+  --warning-text: #fde68a;
+  --warning-text-soft: #fde8b8;
+  --warning-text-strong: #fcd34d;
+  --warning-text-bright: #f7ca77;
   --violet: #a855f7;
+  --violet-text: #ddd6fe;
+  --text-soft: #cbd5e1;
+  --well: #040912;
+  --field: #0f172a;
+  --raised: #17243e;
+
   --radius: 16px;
   --radius-sm: 10px;
   /* Top padding of routed page bodies; sticky category headers offset by this
@@ -27,5 +61,100 @@
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
-  font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, 'Roboto', 'Helvetica Neue', sans-serif;
+  font-family:
+    'Inter',
+    'Segoe UI',
+    system-ui,
+    -apple-system,
+    'Roboto',
+    'Helvetica Neue',
+    sans-serif;
+}
+
+/* Ember — warm espresso, amber light, coral embers. */
+:root[data-theme='ember'] {
+  color-scheme: dark;
+
+  --bg: #0e0a08;
+  --bg-elevated: #17100c;
+  --panel: #1d1410;
+  --panel-2: #281a14;
+  --border: #3d2b22;
+  --border-strong: #5a3f30;
+  --text: #f8ece0;
+  --muted: #c7ad97;
+  --faint: #9c806b;
+  --accent: #fb923c;
+  --accent-strong: #f97316;
+  --on-accent: #271104;
+  --accent-gradient-start: #fbbf24;
+  --accent-gradient-end: #f97316;
+  --accent-gradient-hover-start: #fcd34d;
+  --accent-gradient-hover-end: #fb923c;
+  --accent-text: #ffe8d5;
+  --accent-text-soft: #fed7aa;
+  --accent-text-strong: #fdba74;
+  --success: #4ade80;
+  --success-text: #86efac;
+  --success-text-soft: #bbf7d0;
+  --danger: #fb7185;
+  --danger-text: #fecdd3;
+  --danger-text-soft: #ffe4e6;
+  --warning: #fbbf24;
+  --warning-text: #fde68a;
+  --warning-text-soft: #fef3c7;
+  --warning-text-strong: #fcd34d;
+  --warning-text-bright: #fde68a;
+  --violet: #f472b6;
+  --violet-text: #fbcfe8;
+  --text-soft: #e7d3c1;
+  --key-accent-default: #fdba74;
+  --well: #0a0705;
+  --field: #1b120d;
+  --raised: #2a1b13;
+  --shadow: 0 18px 50px -20px rgba(0, 0, 0, 0.72);
+}
+
+/* Daylight — warm linen, ink, deep teal, terracotta secondary. */
+:root[data-theme='daylight'] {
+  color-scheme: light;
+
+  --bg: #f2eee4;
+  --bg-elevated: #faf7f1;
+  --panel: #fffdf8;
+  --panel-2: #f2ecdf;
+  --border: #d8cfbf;
+  --border-strong: #b6aa94;
+  --text: #23272f;
+  --muted: #5d6470;
+  --faint: #6b6458;
+  --accent: #0b6b62;
+  --accent-strong: #0a5c55;
+  --on-accent: #f5fffd;
+  --accent-gradient-start: #0b6b62;
+  --accent-gradient-end: #0a5c55;
+  --accent-gradient-hover-start: #0d7b71;
+  --accent-gradient-hover-end: #0b6b62;
+  --accent-text: #0b5c55;
+  --accent-text-soft: #0d6e65;
+  --accent-text-strong: #0f766e;
+  --success: #15803d;
+  --success-text: #166534;
+  --success-text-soft: #14532d;
+  --danger: #b91c1c;
+  --danger-text: #991b1b;
+  --danger-text-soft: #7f1d1d;
+  --warning: #b45309;
+  --warning-text: #92400e;
+  --warning-text-soft: #78350f;
+  --warning-text-strong: #854d0e;
+  --warning-text-bright: #7c2d12;
+  --violet: #c2410c;
+  --violet-text: #7c2d12;
+  --text-soft: #3b4452;
+  --key-accent-default: #5eead4;
+  --well: #e6dfd1;
+  --field: #eae3d5;
+  --raised: #fffaf0;
+  --shadow: 0 18px 40px -24px rgba(61, 51, 33, 0.35);
 }

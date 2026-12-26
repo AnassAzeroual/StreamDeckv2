@@ -78,21 +78,21 @@ export type StatusTone = 'default' | 'accent' | 'error';
       border-radius: 24px;
       display: grid;
       place-items: center;
-      background: rgba(148, 163, 184, 0.08);
+      background: color-mix(in srgb, var(--muted) 8%, transparent);
       border: 1px solid var(--border);
       color: var(--accent);
       box-shadow: var(--shadow);
     }
 
     .status-icon-accent {
-      background: radial-gradient(circle at 30% 25%, rgba(56, 189, 248, 0.32), rgba(14, 165, 233, 0.08));
-      border-color: rgba(56, 189, 248, 0.4);
+      background: radial-gradient(circle at 30% 25%, color-mix(in srgb, var(--accent) 32%, transparent), color-mix(in srgb, var(--accent-strong) 8%, transparent));
+      border-color: color-mix(in srgb, var(--accent) 40%, transparent);
     }
 
     .status-icon-error {
-      color: #fca5a5;
-      background: rgba(239, 68, 68, 0.12);
-      border-color: rgba(239, 68, 68, 0.4);
+      color: var(--danger-text);
+      background: color-mix(in srgb, var(--danger) 12%, transparent);
+      border-color: color-mix(in srgb, var(--danger) 40%, transparent);
     }
 
   `,

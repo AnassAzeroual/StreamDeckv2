@@ -128,7 +128,7 @@ let nextSelectId = 0;
       padding: 9px 12px;
       border: 1px solid var(--border);
       border-radius: 11px;
-      background: rgba(4, 9, 18, 0.72);
+      background: color-mix(in srgb, var(--well) 72%, transparent);
       color: var(--text);
       font: inherit;
       font-size: 0.94rem;
@@ -141,14 +141,14 @@ let nextSelectId = 0;
     }
 
     .select-trigger:hover:not(:disabled) {
-      border-color: rgba(56, 189, 248, 0.45);
-      background: rgba(9, 17, 31, 0.86);
+      border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+      background: color-mix(in srgb, var(--bg-elevated) 86%, transparent);
     }
 
     .select-trigger:focus-visible,
     .select-trigger[aria-expanded='true'] {
       border-color: var(--accent);
-      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.16);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
       outline: none;
     }
 
@@ -204,7 +204,7 @@ let nextSelectId = 0;
       overflow-y: auto;
       border: 1px solid var(--border-strong);
       border-radius: 14px;
-      background: rgba(8, 14, 27, 0.985);
+      background: color-mix(in srgb, var(--bg) 98.5%, transparent);
       box-shadow:
         0 24px 56px -18px rgba(0, 0, 0, 0.9),
         0 0 0 1px rgba(255, 255, 255, 0.035) inset;
@@ -260,13 +260,13 @@ let nextSelectId = 0;
 
     .select-option.active:not(:disabled),
     .select-option:hover:not(:disabled) {
-      border-color: rgba(56, 189, 248, 0.24);
-      background: rgba(56, 189, 248, 0.1);
+      border-color: color-mix(in srgb, var(--accent) 24%, transparent);
+      background: color-mix(in srgb, var(--accent) 10%, transparent);
     }
 
     .select-option.selected {
-      border-color: rgba(56, 189, 248, 0.45);
-      background: rgba(56, 189, 248, 0.13);
+      border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+      background: color-mix(in srgb, var(--accent) 13%, transparent);
     }
 
     .select-option:disabled {
@@ -282,13 +282,13 @@ let nextSelectId = 0;
       width: 30px;
       height: 30px;
       border-radius: 8px;
-      background: rgba(148, 163, 184, 0.12);
+      background: color-mix(in srgb, var(--muted) 12%, transparent);
       color: var(--muted);
     }
 
     .select-option.selected .select-option-icon,
     .select-option.active:not(:disabled) .select-option-icon {
-      background: rgba(56, 189, 248, 0.14);
+      background: color-mix(in srgb, var(--accent) 14%, transparent);
       color: var(--accent);
     }
 

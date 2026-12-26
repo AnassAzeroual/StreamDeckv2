@@ -54,7 +54,7 @@
 }
 
 .danger-text {
-  color: #fca5a5;
+  color: var(--danger-text);
 }
 
 .editor-top {
@@ -118,7 +118,7 @@
   padding: 4px;
   border-radius: 11px;
   border: 1px solid var(--border);
-  background: rgba(10, 17, 32, 0.7);
+  background: color-mix(in srgb, var(--bg-elevated) 70%, transparent);
   color: var(--text);
   overflow: hidden;
   transition:
@@ -133,17 +133,17 @@
 
 .editor-cell.selected {
   border-color: var(--accent);
-  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.28);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 28%, transparent);
 }
 
 .editor-cell-bound {
-  background: linear-gradient(165deg, rgba(23, 36, 62, 0.96), rgba(9, 15, 29, 0.96));
+  background: linear-gradient(165deg, color-mix(in srgb, var(--raised) 96%, transparent), color-mix(in srgb, var(--bg-elevated) 96%, transparent));
 }
 
 .editor-cell-empty {
   border-style: dashed;
   color: var(--faint);
-  background: rgba(8, 13, 25, 0.35);
+  background: color-mix(in srgb, var(--bg) 35%, transparent);
 }
 
 .editor-cell-unavailable {
@@ -160,7 +160,7 @@
 }
 
 .editor-cell-icon {
-  color: var(--key-accent, var(--accent));
+  color: var(--key-accent, var(--key-accent-default));
   display: inline-flex;
 }
 
@@ -182,8 +182,8 @@
   font-size: 0.48rem;
   font-weight: 700;
   text-transform: uppercase;
-  color: #fde68a;
-  background: rgba(15, 23, 42, 0.85);
+  color: var(--warning-text);
+  background: color-mix(in srgb, var(--field) 85%, transparent);
   border-radius: 4px;
   text-align: center;
   padding: 0 2px;
@@ -221,10 +221,10 @@
 
 .editor-cell.editor-cell-back {
   cursor: default;
-  border-color: rgba(56, 189, 248, 0.35);
+  border-color: color-mix(in srgb, var(--accent) 35%, transparent);
   background:
-    linear-gradient(160deg, rgba(56, 189, 248, 0.14), rgba(15, 23, 42, 0.85) 60%),
-    rgba(9, 14, 26, 0.9);
+    linear-gradient(160deg, color-mix(in srgb, var(--accent) 14%, transparent), color-mix(in srgb, var(--field) 85%, transparent) 60%),
+    color-mix(in srgb, var(--bg-elevated) 90%, transparent);
   opacity: 1;
 }
 
@@ -235,16 +235,16 @@
 
 .editor-cell.editor-cell-home {
   cursor: default;
-  border-color: rgba(34, 197, 94, 0.38);
+  border-color: color-mix(in srgb, var(--success) 38%, transparent);
   background:
-    linear-gradient(160deg, rgba(34, 197, 94, 0.14), rgba(15, 23, 42, 0.85) 60%),
-    rgba(9, 14, 26, 0.9);
+    linear-gradient(160deg, color-mix(in srgb, var(--success) 14%, transparent), color-mix(in srgb, var(--field) 85%, transparent) 60%),
+    color-mix(in srgb, var(--bg-elevated) 90%, transparent);
   opacity: 1;
 }
 
 .editor-cell.editor-cell-home .editor-cell-icon,
 .editor-cell.editor-cell-home .editor-cell-warn {
-  color: #4ade80;
+  color: var(--success-text);
 }
 
 .editor-inspector {
@@ -254,7 +254,7 @@
   padding: 11px;
   border-radius: 14px;
   border: 1px solid var(--border);
-  background: rgba(8, 13, 25, 0.6);
+  background: color-mix(in srgb, var(--bg) 60%, transparent);
   position: sticky;
   top: 0;
 }
@@ -270,7 +270,7 @@
   padding: 0 12px;
   border-radius: 10px;
   border: 1px solid var(--border);
-  background: rgba(148, 163, 184, 0.07);
+  background: color-mix(in srgb, var(--muted) 7%, transparent);
   color: var(--muted);
   font-size: 0.82rem;
   font-weight: 600;
@@ -282,9 +282,9 @@
 }
 
 .preset-button.selected {
-  border-color: rgba(56, 189, 248, 0.55);
-  background: rgba(56, 189, 248, 0.14);
-  color: #e0f4ff;
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent-text);
 }
 
 .custom-grid-row {
@@ -367,8 +367,8 @@
   min-width: 22px;
   padding: 1px 7px;
   border-radius: 999px;
-  border: 1px solid rgba(148, 163, 184, 0.22);
-  background: rgba(148, 163, 184, 0.08);
+  border: 1px solid color-mix(in srgb, var(--muted) 22%, transparent);
+  background: color-mix(in srgb, var(--muted) 8%, transparent);
   color: var(--muted);
   font-size: 0.68rem;
   font-weight: 700;
@@ -424,8 +424,8 @@
 }
 
 .apps-search-row:focus-within {
-  border-color: rgba(56, 189, 248, 0.7);
-  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.12);
+  border-color: color-mix(in srgb, var(--accent) 70%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
 .apps-search-icon {
@@ -467,12 +467,12 @@
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: rgba(148, 163, 184, 0.16);
+  background: color-mix(in srgb, var(--muted) 16%, transparent);
   color: var(--muted);
 }
 
 .apps-search-clear:hover {
-  background: rgba(148, 163, 184, 0.26);
+  background: color-mix(in srgb, var(--muted) 26%, transparent);
   color: var(--text);
 }
 
@@ -510,9 +510,9 @@
   min-width: 0;
   min-height: 58px;
   padding: 8px 10px;
-  border: 1px solid rgba(148, 163, 184, 0.16);
+  border: 1px solid color-mix(in srgb, var(--muted) 16%, transparent);
   border-radius: 12px;
-  background: rgba(15, 23, 42, 0.55);
+  background: color-mix(in srgb, var(--field) 55%, transparent);
   color: var(--text);
   text-align: left;
   cursor: pointer;
@@ -523,8 +523,8 @@
 }
 
 .app-choice:hover:not(:disabled) {
-  border-color: rgba(56, 189, 248, 0.55);
-  background: rgba(30, 41, 59, 0.85);
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: color-mix(in srgb, var(--field) 85%, transparent);
   transform: translateY(-1px);
 }
 
@@ -550,8 +550,8 @@
 
 .app-choice-tile-icon {
   padding: 4px;
-  background: rgba(148, 163, 184, 0.1);
-  border-color: rgba(148, 163, 184, 0.16);
+  background: color-mix(in srgb, var(--muted) 10%, transparent);
+  border-color: color-mix(in srgb, var(--muted) 16%, transparent);
 }
 
 .app-choice-tile-icon img {
@@ -583,9 +583,9 @@
   min-width: 0;
   min-height: 86px;
   padding: 10px 6px;
-  border: 1px solid rgba(148, 163, 184, 0.16);
+  border: 1px solid color-mix(in srgb, var(--muted) 16%, transparent);
   border-radius: 12px;
-  background: rgba(15, 23, 42, 0.55);
+  background: color-mix(in srgb, var(--field) 55%, transparent);
   color: var(--text);
   cursor: pointer;
   transition:
@@ -595,8 +595,8 @@
 }
 
 .action-card:hover:not(:disabled) {
-  border-color: rgba(56, 189, 248, 0.55);
-  background: rgba(30, 41, 59, 0.85);
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: color-mix(in srgb, var(--field) 85%, transparent);
   transform: translateY(-1px);
 }
 
@@ -612,7 +612,7 @@
   width: 38px;
   height: 38px;
   border-radius: 11px;
-  background: rgba(56, 189, 248, 0.12);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
   color: var(--accent);
 }
 
@@ -652,9 +652,9 @@
   align-items: center;
   gap: 10px;
   padding: 10px;
-  border: 1px solid rgba(148, 163, 184, 0.16);
+  border: 1px solid color-mix(in srgb, var(--muted) 16%, transparent);
   border-radius: 12px;
-  background: rgba(15, 23, 42, 0.55);
+  background: color-mix(in srgb, var(--field) 55%, transparent);
 }
 
 .user-account-info {
@@ -676,12 +676,12 @@
 }
 
 .user-account-status-in {
-  color: #86efac;
+  color: var(--success-text);
 }
 
 .user-account-row-toggle {
-  border-color: rgba(56, 189, 248, 0.32);
-  background: rgba(14, 116, 144, 0.12);
+  border-color: color-mix(in srgb, var(--accent) 32%, transparent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
 .user-account-use {
@@ -702,7 +702,7 @@
 }
 
 .system-action-card .action-card-icon {
-  background: rgba(148, 163, 184, 0.12);
+  background: color-mix(in srgb, var(--muted) 12%, transparent);
 }
 
 /* ---------------------------------------------------------- key editor */
@@ -722,8 +722,8 @@
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background:
-    radial-gradient(460px 220px at 8% 20%, rgba(56, 189, 248, 0.12), transparent 65%),
-    linear-gradient(145deg, rgba(18, 28, 49, 0.9), rgba(11, 18, 32, 0.72));
+    radial-gradient(460px 220px at 8% 20%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 65%),
+    linear-gradient(145deg, color-mix(in srgb, var(--panel-2) 90%, transparent), color-mix(in srgb, var(--bg-elevated) 72%, transparent));
   box-shadow: 0 22px 40px -34px rgba(0, 0, 0, 0.9);
 }
 
@@ -733,7 +733,7 @@
 }
 
 .key-editor-preview {
-  --key-accent: var(--accent);
+  --key-accent: var(--key-accent-default);
   position: relative;
   display: flex;
   flex-direction: column;
@@ -743,14 +743,14 @@
   width: 104px;
   min-height: 132px;
   padding: 18px 10px 14px;
-  border: 1px solid color-mix(in srgb, var(--key-accent) 58%, var(--border));
+  border: 1px solid color-mix(in srgb, var(--key-accent) 58%, var(--key-border));
   border-radius: 20px;
   background: linear-gradient(
     160deg,
-    color-mix(in srgb, var(--key-accent) 21%, var(--panel-2)),
+    color-mix(in srgb, var(--key-accent) 21%, var(--key-surface)),
     rgba(7, 13, 25, 0.98)
   );
-  color: var(--text);
+  color: var(--key-ink);
   font: inherit;
   text-align: center;
   cursor: pointer;
@@ -839,7 +839,7 @@
   border: 1px solid rgba(148, 163, 184, 0.24);
   border-radius: 999px;
   background: rgba(4, 9, 18, 0.5);
-  color: var(--muted);
+  color: var(--key-muted);
   font-size: 0.52rem;
   font-weight: 800;
   letter-spacing: 0.08em;
@@ -862,7 +862,7 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
-  color: var(--text);
+  color: var(--key-ink);
   font-size: 0.74rem;
   font-weight: 700;
   line-height: 1.2;
@@ -874,7 +874,7 @@
   border-color: var(--key-accent);
   background: linear-gradient(
     155deg,
-    color-mix(in srgb, var(--key-accent) 36%, var(--panel-2)),
+    color-mix(in srgb, var(--key-accent) 36%, var(--key-surface)),
     color-mix(in srgb, var(--key-accent) 9%, #07101d)
   );
   box-shadow:
@@ -1140,7 +1140,7 @@
   padding: 16px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: linear-gradient(180deg, rgba(18, 28, 49, 0.64), rgba(11, 18, 32, 0.56));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--panel-2) 64%, transparent), color-mix(in srgb, var(--bg-elevated) 56%, transparent));
 }
 
 .key-editor-appearance {
@@ -1177,9 +1177,9 @@
   justify-content: space-between;
   gap: 14px;
   padding: 14px 16px;
-  border: 1px solid rgba(239, 68, 68, 0.22);
+  border: 1px solid color-mix(in srgb, var(--danger) 22%, transparent);
   border-radius: var(--radius);
-  background: rgba(127, 29, 29, 0.1);
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
 }
 
 .key-editor-danger-copy {
@@ -1193,13 +1193,13 @@
 }
 
 .key-editor-danger .ghost-button {
-  border-color: rgba(239, 68, 68, 0.24);
-  background: rgba(239, 68, 68, 0.08);
+  border-color: color-mix(in srgb, var(--danger) 24%, transparent);
+  background: color-mix(in srgb, var(--danger) 8%, transparent);
 }
 
 .key-editor-danger .ghost-button:hover:not(:disabled) {
-  border-color: rgba(239, 68, 68, 0.45);
-  background: rgba(239, 68, 68, 0.15);
+  border-color: color-mix(in srgb, var(--danger) 45%, transparent);
+  background: color-mix(in srgb, var(--danger) 15%, transparent);
 }
 
 .key-editor-pc-action {
@@ -1207,9 +1207,9 @@
   align-items: center;
   gap: 10px;
   padding: 10px;
-  border: 1px solid rgba(148, 163, 184, 0.16);
+  border: 1px solid color-mix(in srgb, var(--muted) 16%, transparent);
   border-radius: 12px;
-  background: rgba(15, 23, 42, 0.55);
+  background: color-mix(in srgb, var(--field) 55%, transparent);
   font-size: 0.86rem;
   font-weight: 600;
 }
@@ -1229,7 +1229,7 @@
   width: 32px;
   height: 32px;
   border-radius: 9px;
-  background: rgba(56, 189, 248, 0.12);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
   color: var(--accent);
 }
 
@@ -1240,7 +1240,7 @@
   padding: 2px 8px;
   border-radius: 999px;
   border: 1px solid var(--border);
-  background: rgba(148, 163, 184, 0.1);
+  background: color-mix(in srgb, var(--muted) 10%, transparent);
   color: var(--muted);
   font-size: 0.7rem;
   font-weight: 600;
@@ -1248,15 +1248,15 @@
 }
 
 .chip-active {
-  color: #bae6fd;
-  border-color: rgba(56, 189, 248, 0.4);
-  background: rgba(56, 189, 248, 0.08);
+  color: var(--accent-text-soft);
+  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
 }
 
 .chip-animation {
-  color: #ddd6fe;
-  border-color: rgba(167, 139, 250, 0.42);
-  background: rgba(139, 92, 246, 0.12);
+  color: var(--violet-text);
+  border-color: color-mix(in srgb, var(--violet) 42%, transparent);
+  background: color-mix(in srgb, var(--violet) 12%, transparent);
 }
 
 .chip-animation app-icon {
@@ -1282,14 +1282,14 @@
   place-items: center;
   font-size: 0.68rem;
   font-weight: 700;
-  color: #cbd5e1;
-  background: rgba(148, 163, 184, 0.14);
+  color: var(--text-soft);
+  background: color-mix(in srgb, var(--muted) 14%, transparent);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
 }
 
 .swatch.selected {
   border-color: #f8fafc;
-  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.55);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent);
 }
 
 .swatch-default {
@@ -1309,7 +1309,7 @@
   margin: 0 0 calc(-24px - var(--safe-bottom));
   padding: 14px 0 16px;
   border-top: 1px solid var(--border);
-  background: linear-gradient(180deg, rgba(7, 11, 20, 0.82), rgba(7, 11, 20, 0.97) 45%);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--bg) 82%, transparent), color-mix(in srgb, var(--bg) 97%, transparent) 45%);
   backdrop-filter: blur(14px);
 }
 

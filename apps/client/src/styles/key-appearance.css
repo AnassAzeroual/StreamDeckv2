@@ -13,12 +13,12 @@
     var(--key-art, none),
     radial-gradient(
       95% 95% at 18% 18%,
-      color-mix(in srgb, var(--key-accent, var(--accent)) 58%, transparent),
+      color-mix(in srgb, var(--key-accent, var(--key-accent-default)) 58%, transparent),
       transparent 72%
     ),
     radial-gradient(
       90% 90% at 82% 80%,
-      color-mix(in srgb, var(--key-accent, var(--accent)) 38%, transparent),
+      color-mix(in srgb, var(--key-accent, var(--key-accent-default)) 38%, transparent),
       transparent 72%
     );
   background-size:

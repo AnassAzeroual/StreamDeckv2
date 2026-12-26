@@ -51,10 +51,10 @@
       border-radius: 16px;
       display: grid;
       place-items: center;
-      background: linear-gradient(145deg, rgba(56, 189, 248, 0.3), rgba(168, 85, 247, 0.22));
-      border: 1px solid rgba(56, 189, 248, 0.4);
-      color: #e0f4ff;
-      box-shadow: 0 12px 32px -14px rgba(56, 189, 248, 0.8);
+      background: linear-gradient(145deg, color-mix(in srgb, var(--accent) 30%, transparent), color-mix(in srgb, var(--violet) 22%, transparent));
+      border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+      color: var(--accent-text);
+      box-shadow: 0 12px 32px -14px color-mix(in srgb, var(--accent) 80%, transparent);
       flex: 0 0 auto;
     }
 
@@ -80,7 +80,7 @@
       padding: 13px 14px;
       border-radius: var(--radius);
       border: 1px solid var(--border);
-      background: linear-gradient(160deg, rgba(18, 28, 49, 0.94), rgba(10, 17, 32, 0.94));
+      background: linear-gradient(160deg, color-mix(in srgb, var(--panel-2) 94%, transparent), color-mix(in srgb, var(--bg-elevated) 94%, transparent));
       box-shadow: var(--shadow);
       transition:
         border-color 0.16s ease,
@@ -90,8 +90,8 @@
     }
 
     .server-card:hover:not(:disabled) {
-      border-color: rgba(56, 189, 248, 0.5);
-      background: linear-gradient(160deg, rgba(22, 35, 62, 0.98), rgba(12, 20, 37, 0.98));
+      border-color: color-mix(in srgb, var(--accent) 50%, transparent);
+      background: linear-gradient(160deg, color-mix(in srgb, var(--panel-2) 98%, transparent), color-mix(in srgb, var(--panel) 98%, transparent));
     }
 
     .server-card:active:not(:disabled) {
@@ -113,13 +113,13 @@
       border-radius: 14px;
       display: grid;
       place-items: center;
-      background: rgba(56, 189, 248, 0.1);
-      border: 1px solid rgba(56, 189, 248, 0.22);
-      color: #bae6fd;
+      background: color-mix(in srgb, var(--accent) 10%, transparent);
+      border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
+      color: var(--accent-text-soft);
     }
 
     .server-offline .server-icon {
-      background: rgba(148, 163, 184, 0.08);
+      background: color-mix(in srgb, var(--muted) 8%, transparent);
       border-color: var(--border);
       color: var(--faint);
     }
@@ -154,7 +154,7 @@
       display: flex;
       align-items: flex-start;
       gap: 5px;
-      color: #fde8b8;
+      color: var(--warning-text-soft);
       font-size: 0.78rem;
       line-height: 1.35;
       margin-top: 3px;
@@ -175,9 +175,9 @@
       height: 34px;
       padding: 0 13px;
       border-radius: 10px;
-      background: rgba(56, 189, 248, 0.16);
-      border: 1px solid rgba(56, 189, 248, 0.42);
-      color: #e0f4ff;
+      background: color-mix(in srgb, var(--accent) 16%, transparent);
+      border: 1px solid color-mix(in srgb, var(--accent) 42%, transparent);
+      color: var(--accent-text);
       font-weight: 650;
       font-size: 0.82rem;
     }
@@ -210,7 +210,7 @@
       padding: 32px 20px;
       border-radius: var(--radius);
       border: 1px dashed var(--border-strong);
-      background: rgba(10, 17, 32, 0.55);
+      background: color-mix(in srgb, var(--bg-elevated) 55%, transparent);
       margin-top: 6px;
     }
 
@@ -231,8 +231,8 @@
       border-radius: 50%;
       display: grid;
       place-items: center;
-      background: rgba(56, 189, 248, 0.1);
-      border: 1px solid rgba(56, 189, 248, 0.32);
+      background: color-mix(in srgb, var(--accent) 10%, transparent);
+      border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent);
       color: var(--accent);
       animation: radar-breathe 2.4s ease-in-out infinite;
     }
@@ -240,10 +240,10 @@
     @keyframes radar-breathe {
       0%,
       100% {
-        box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.25);
+        box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 25%, transparent);
       }
       50% {
-        box-shadow: 0 0 0 14px rgba(56, 189, 248, 0);
+        box-shadow: 0 0 0 14px color-mix(in srgb, var(--accent) 0%, transparent);
       }
     }
 
@@ -251,8 +251,8 @@
       margin-top: 14px;
       padding: 12px 14px;
       border-radius: 12px;
-      border: 1px solid rgba(245, 158, 11, 0.28);
-      background: rgba(245, 158, 11, 0.06);
+      border: 1px solid color-mix(in srgb, var(--warning) 28%, transparent);
+      background: color-mix(in srgb, var(--warning) 6%, transparent);
     }
 
     .incompatible h2 {
@@ -260,7 +260,7 @@
       align-items: center;
       gap: 6px;
       font-size: 0.86rem;
-      color: #fde8b8;
+      color: var(--warning-text-soft);
       margin-bottom: 6px;
     }
 
@@ -276,8 +276,8 @@
       margin: 4px 0 8px;
       padding: 10px 12px;
       border-radius: 12px;
-      border: 1px solid rgba(56, 189, 248, 0.35);
-      background: rgba(8, 47, 63, 0.62);
+      border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+      background: color-mix(in srgb, var(--accent-strong) 62%, transparent);
     }
 
     .picker-update-icon {
@@ -287,9 +287,9 @@
       width: 38px;
       height: 38px;
       border-radius: 11px;
-      border: 1px solid rgba(56, 189, 248, 0.35);
-      background: rgba(56, 189, 248, 0.1);
-      color: #7dd3fc;
+      border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+      background: color-mix(in srgb, var(--accent) 10%, transparent);
+      color: var(--accent-text-strong);
     }
 
     .picker-update-copy {
@@ -325,14 +325,14 @@
     }
 
     .update-required-card {
-      border-color: rgba(245, 158, 11, 0.34);
-      background: linear-gradient(160deg, rgba(24, 27, 39, 0.96), rgba(13, 18, 30, 0.96));
+      border-color: color-mix(in srgb, var(--warning) 34%, transparent);
+      background: linear-gradient(160deg, color-mix(in srgb, var(--panel) 96%, transparent), color-mix(in srgb, var(--panel) 96%, transparent));
     }
 
     .chip-update {
-      color: #f7ca77;
-      border-color: rgba(245, 158, 11, 0.35);
-      background: rgba(245, 158, 11, 0.1);
+      color: var(--warning-text-bright);
+      border-color: color-mix(in srgb, var(--warning) 35%, transparent);
+      background: color-mix(in srgb, var(--warning) 10%, transparent);
     }
 
     .update-required-cta {
@@ -382,7 +382,7 @@
 
     .form-error {
       flex-basis: 100%;
-      color: #fca5a5;
+      color: var(--danger-text);
       font-size: 0.8rem;
     }
 
