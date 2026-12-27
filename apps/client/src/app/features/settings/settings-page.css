@@ -445,6 +445,19 @@ a.primary-button {
   --tp-glow-2: rgba(99, 102, 241, 0.24);
 }
 
+.theme-preview[data-theme-preview='foggy-day'] {
+  --tp-bg: #04070d;
+  --tp-panel: #0a0f1a;
+  --tp-surface: #0b111e;
+  --tp-border: #3d4a5e;
+  --tp-text: #f8fafc;
+  --tp-muted: #9aa9c2;
+  --tp-accent: #93b4d8;
+  --tp-accent-2: #6d7b96;
+  --tp-glow: rgba(147, 180, 216, 0.3);
+  --tp-glow-2: rgba(109, 123, 150, 0.22);
+}
+
 .theme-preview-head {
   position: absolute;
   top: 7px;

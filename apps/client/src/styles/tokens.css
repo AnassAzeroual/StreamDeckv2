@@ -267,3 +267,52 @@
   --raised: #111b2e;
   --shadow: 0 18px 50px -20px rgba(0, 0, 0, 0.8);
 }
+
+/* Foggy day — cold silver-blue mist, frosted glass keys. */
+:root[data-theme='foggy-day'] {
+  color-scheme: dark;
+
+  --bg: #04070d;
+  --bg-elevated: #0a0f1a;
+  --panel: #0a0f1a;
+  --panel-2: #0d1420;
+  --border: #2a3546;
+  --border-strong: #3d4a5e;
+  --text: #f8fafc;
+  --muted: #9aa9c2;
+  --faint: #64748b;
+  --accent: #93b4d8;
+  --accent-strong: #6d7b96;
+  --on-accent: #0a0f1a;
+  --accent-gradient-start: #cbd5e8;
+  --accent-gradient-end: #93b4d8;
+  --accent-gradient-hover-start: #dbe4f2;
+  --accent-gradient-hover-end: #a9c2de;
+  --accent-text: #cbd5e8;
+  --accent-text-soft: #a9c2de;
+  --accent-text-strong: #93b4d8;
+  --success: #4ade80;
+  --success-text: #86efac;
+  --success-text-soft: #bbf7d0;
+  --danger: #fb7185;
+  --danger-text: #fecdd3;
+  --danger-text-soft: #ffe4e6;
+  --warning: #fbbf24;
+  --warning-text: #fde68a;
+  --warning-text-soft: #fef3c7;
+  --warning-text-strong: #fcd34d;
+  --warning-text-bright: #fde68a;
+  --violet: #6d7b96;
+  --violet-text: #cbd5e8;
+  --text-soft: #dbe4f2;
+  --key-ink: #f8fafc;
+  --key-muted: #9fb0c8;
+  --key-border: #2a3546;
+  --key-surface: #0b111e;
+  --key-surface-2: #0a0f1a;
+  --key-accent-default: #cbd5e8;
+  --well: #060b13;
+  --field: #0a111d;
+  --raised: #0e1624;
+  --shadow: 0 20px 56px -20px rgba(0, 0, 0, 0.78);
+}

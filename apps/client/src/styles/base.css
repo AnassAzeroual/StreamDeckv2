@@ -17,8 +17,16 @@ app-root {
 
 body {
   background:
-    radial-gradient(1100px 700px at 85% -10%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 60%),
-    radial-gradient(900px 600px at -10% 110%, color-mix(in srgb, var(--violet) 12%, transparent), transparent 60%),
+    radial-gradient(
+      1100px 700px at 85% -10%,
+      color-mix(in srgb, var(--accent) 14%, transparent),
+      transparent 60%
+    ),
+    radial-gradient(
+      900px 600px at -10% 110%,
+      color-mix(in srgb, var(--violet) 12%, transparent),
+      transparent 60%
+    ),
     var(--bg);
   color: var(--text);
   font-size: 15px;
@@ -150,7 +158,11 @@ app-root {
 }
 
 .primary-button:hover:not(:disabled) {
-  background: linear-gradient(180deg, var(--accent-gradient-hover-start), var(--accent-gradient-hover-end));
+  background: linear-gradient(
+    180deg,
+    var(--accent-gradient-hover-start),
+    var(--accent-gradient-hover-end)
+  );
 }
 
 .primary-button:active:not(:disabled) {
@@ -346,6 +358,38 @@ app-root {
 
 .dot-offline {
   background: var(--faint);
+}
+
+/* Foggy day key interactions. */
+html[data-theme='foggy-day'] .fog-key-ripple {
+  position: absolute;
+  z-index: 4;
+  border-radius: 9999px;
+  transform: scale(0);
+  pointer-events: none;
+  background: radial-gradient(
+    circle,
+    rgba(255, 255, 255, 0.44),
+    rgba(203, 213, 232, 0.24) 45%,
+    transparent 78%
+  );
+  filter: blur(2px);
+  animation: fog-key-ripple 0.72s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes fog-key-ripple {
+  to {
+    transform: scale(3.5);
+    opacity: 0;
+  }
+}
+
+html[data-theme='foggy-day'] button.key-tile:not(.key-empty):not([aria-disabled='true']):hover {
+  border-color: color-mix(in srgb, var(--accent-text) 70%, white);
+  box-shadow:
+    0 12px 28px rgba(0, 0, 0, 0.56),
+    0 0 26px color-mix(in srgb, var(--accent) 28%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
 }
 
 @keyframes dot-blink {

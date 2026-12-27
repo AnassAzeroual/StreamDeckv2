@@ -1,7 +1,8 @@
 # StreamDeck v0.4.34
 
-Adds explicit **None** feedback/animation choices, five app-wide themes including a
-**Rainy day** rain engine, a silent key-click option, and a sticky key preview.
+Adds explicit **None** feedback/animation choices, six app-wide themes including a
+**Rainy day** rain engine and a **Foggy day** volumetric fog engine, a silent
+key-click option, and a sticky key preview.
 
 ## What's new
 

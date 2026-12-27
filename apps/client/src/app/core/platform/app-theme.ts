@@ -4,7 +4,7 @@
 
 import { Injectable, signal } from '@angular/core';
 
-export type AppThemeId = 'midnight' | 'aurora' | 'daylight' | 'blush' | 'rainy-day';
+export type AppThemeId = 'midnight' | 'aurora' | 'daylight' | 'blush' | 'rainy-day' | 'foggy-day';
 
 export interface AppThemeOption {
   readonly id: AppThemeId;
@@ -48,6 +48,13 @@ export const APP_THEMES: readonly AppThemeOption[] = [
     label: 'Rainy day',
     description: 'Dark storm window with falling rain and glass keys.',
     themeColor: '#04070d',
+    scheme: 'dark',
+  },
+  {
+    id: 'foggy-day',
+    label: 'Foggy day',
+    description: 'Cold silver-blue volumetric mist with frosted glass keys.',
+    themeColor: '#0a0f1a',
     scheme: 'dark',
   },
 ];
