@@ -39,6 +39,10 @@ export class KeyFeedback {
   /** Play a specific bundled sound in Settings without changing the selection. */
   preview(sound: ClickSoundOption): void {
     if (this.native.keyFeedbackMode() !== 'sound') return;
+    if (!sound.file) {
+      this.stopPreview();
+      return;
+    }
     try {
       this.stopPreview();
       const audio = new Audio(new URL(sound.file, document.baseURI).href);
@@ -65,6 +69,18 @@ export class KeyFeedback {
 
   private ensureAudio(): HTMLAudioElement | null {
     const sound = this.soundStore.selectedSound();
+    if (!sound.file) {
+      if (this.audio) {
+        try {
+          this.audio.pause();
+        } catch {
+          // Ignore pause failures.
+        }
+        this.audio = null;
+        this.audioId = null;
+      }
+      return null;
+    }
     if (this.audio && this.audioId === sound.id) return this.audio;
     if (this.audio) {
       try {

@@ -208,19 +208,23 @@
                   <span class="sound-radio" aria-hidden="true"></span>
                   <span class="sound-copy">
                     <span class="sound-name">{{ sound.label }}</span>
-                    <span class="sound-author">{{ sound.author }} · Pixabay</span>
+                    <span class="sound-author">
+                      {{ sound.author }}{{ sound.sourceUrl ? ' · Pixabay' : '' }}
+                    </span>
                   </span>
                 </button>
-                <button
-                  type="button"
-                  class="sound-preview"
-                  [attr.aria-label]="'Preview ' + sound.label"
-                  [attr.data-testid]="'sound-preview-' + sound.id"
-                  title="Preview sound"
-                  (click)="previewSound(sound)"
-                >
-                  <app-icon name="play" [size]="12" /> Preview
-                </button>
+                @if (sound.file) {
+                  <button
+                    type="button"
+                    class="sound-preview"
+                    [attr.aria-label]="'Preview ' + sound.label"
+                    [attr.data-testid]="'sound-preview-' + sound.id"
+                    title="Preview sound"
+                    (click)="previewSound(sound)"
+                  >
+                    <app-icon name="play" [size]="12" /> Preview
+                  </button>
+                }
               </div>
             }
           </div>

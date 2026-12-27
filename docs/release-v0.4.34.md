@@ -24,5 +24,6 @@ Adds explicit **None** choices to Feedback and Animation, plus three app-wide th
 - The theme picker uses native radio inputs, keyboard focus rings, selected-state
   checks, and a palette preview per theme; Daylight keeps text contrast above
   WCAG AA on primary surfaces.
-- 187 Angular tests; Rust protocol, engine, client-core, server and loopback tests
+- **Key click sound → None (silent)** — the Settings key-sound list now leads with a silent option; selecting it stops the deck click (and hides the preview button).
+- 190 Angular tests; Rust protocol, engine, client-core, server and loopback tests
   cover the new compatibility window.

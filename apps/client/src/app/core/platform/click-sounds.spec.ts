@@ -14,12 +14,15 @@ describe('click sounds', () => {
     TestBed.resetTestingModule();
   });
 
-  it('contains exactly the five curated sounds with unique ids and bundled files', () => {
-    expect(CLICK_SOUNDS).toHaveLength(5);
-    expect(new Set(CLICK_SOUNDS.map((sound) => sound.id)).size).toBe(5);
-    expect(CLICK_SOUNDS.every((sound) => sound.file.startsWith('sounds/'))).toBe(
-      true,
-    );
+  it('contains the silent option plus the five curated sounds with unique ids', () => {
+    expect(CLICK_SOUNDS).toHaveLength(6);
+    expect(new Set(CLICK_SOUNDS.map((sound) => sound.id)).size).toBe(6);
+    expect(CLICK_SOUNDS.some((sound) => sound.id === 'none' && sound.file === null)).toBe(true);
+    expect(
+      CLICK_SOUNDS.filter((sound) => sound.file !== null).every((sound) =>
+        sound.file!.startsWith('sounds/'),
+      ),
+    ).toBe(true);
     expect(clickSoundById('not-a-sound').id).toBe(DEFAULT_CLICK_SOUND_ID);
     expect(clickSoundById(null).id).toBe(DEFAULT_CLICK_SOUND_ID);
   });
@@ -34,6 +37,17 @@ describe('click sounds', () => {
     TestBed.resetTestingModule();
     const restored = TestBed.inject(ClickSoundStore);
     expect(restored.selectedSound().id).toBe('ui-button-click');
+  });
+
+  it('selects and restores the silent None option', () => {
+    const store = TestBed.inject(ClickSoundStore);
+    store.select('none');
+    expect(store.selectedSound().id).toBe('none');
+    expect(store.selectedSound().file).toBeNull();
+    expect(localStorage.getItem(CLICK_SOUND_STORAGE_KEY)).toBe('none');
+
+    TestBed.resetTestingModule();
+    expect(TestBed.inject(ClickSoundStore).selectedSound().id).toBe('none');
   });
 
   it('restores the default for an unknown stored value', () => {

@@ -98,6 +98,16 @@ describe('KeyFeedback', () => {
     expect(FakeAudio.instances[1]!.plays).toBe(1);
   });
 
+  it('plays no audio when None is selected', () => {
+    const store = TestBed.inject(ClickSoundStore);
+    const feedback = TestBed.inject(KeyFeedback);
+    store.select('none');
+    feedback.play();
+
+    expect(FakeAudio.instances[0]!.plays).toBe(0);
+    expect(FakeAudio.instances[0]!.pauses).toBeGreaterThan(0);
+  });
+
   it('can preview a sound without selecting it', () => {
     const store = TestBed.inject(ClickSoundStore);
     const feedback = TestBed.inject(KeyFeedback);
@@ -109,5 +119,13 @@ describe('KeyFeedback', () => {
     expect(preview).toBeDefined();
     expect(preview!.plays).toBe(1);
     expect(store.selectedSound().id).toBe('mouse-click');
+  });
+
+  it('does not preview the silent option', () => {
+    const feedback = TestBed.inject(KeyFeedback);
+    const before = FakeAudio.instances.length;
+    feedback.preview(clickSoundById('none'));
+
+    expect(FakeAudio.instances.length).toBe(before);
   });
 });
