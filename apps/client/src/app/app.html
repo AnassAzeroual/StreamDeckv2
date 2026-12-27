@@ -44,16 +44,7 @@
   <app-toast />
 
   @if (rainyDay()) {
-    <div class="rain-overlay" aria-hidden="true">
-      <span class="rain-layer rain-layer-1"></span>
-      <span class="rain-layer rain-layer-2"></span>
-      <span class="rain-drop rain-drop-1"></span>
-      <span class="rain-drop rain-drop-2"></span>
-      <span class="rain-drop rain-drop-3"></span>
-      <span class="rain-drop rain-drop-4"></span>
-      <span class="rain-drop rain-drop-5"></span>
-      <span class="lightning-flash"></span>
-    </div>
+    <app-rain-overlay />
   }
 
   @if (store.importOffer(); as offer) {

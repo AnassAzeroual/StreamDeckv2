@@ -21,11 +21,12 @@ import { isRootRoute, syncTargetFor } from './core/state/navigation';
 import { StartupAutoConnect } from './core/state/startup-auto-connect';
 import { ClientUpdate } from './core/platform/client-update';
 import { AppThemeStore } from './core/platform/app-theme';
+import { RainOverlay } from './core/ui/rain-overlay';
 
 @Component({
   selector: 'app-root',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterOutlet, ToastMessageView, StatusScreen, Banner, Icon],
+  imports: [RouterOutlet, ToastMessageView, StatusScreen, Banner, Icon, RainOverlay],
   templateUrl: './app.html',
   styleUrl: './app.css',
 })
