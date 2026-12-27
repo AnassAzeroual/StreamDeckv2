@@ -17,7 +17,7 @@ Adds explicit **None** choices to Feedback and Animation, plus three app-wide th
   v8 peers automatically see `none` as `momentary`/`classic`; server-owned None
   values are preserved when they save or import.
 - **App-wide themes** — Settings → Appearance lets the user choose **Midnight**,
-  **Aurora**, or **Daylight**. Every screen, card, form, dialog, menu, chip, deck
+  **Aurora**, **Daylight**, or **Blush**. Every screen, card, form, dialog, menu, chip, deck
   surface and native titlebar changes palette immediately. The selection persists
   locally and is applied before Angular boots (no flash). Key tiles stay dark
   objects in every theme, preserving key artwork and text legibility.

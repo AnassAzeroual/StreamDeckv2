@@ -4,7 +4,7 @@
 
 import { Injectable, signal } from '@angular/core';
 
-export type AppThemeId = 'midnight' | 'aurora' | 'daylight';
+export type AppThemeId = 'midnight' | 'aurora' | 'daylight' | 'blush';
 
 export interface AppThemeOption {
   readonly id: AppThemeId;
@@ -34,6 +34,13 @@ export const APP_THEMES: readonly AppThemeOption[] = [
     label: 'Daylight',
     description: 'Warm linen paper with deep teal and terracotta accents.',
     themeColor: '#f2eee4',
+    scheme: 'light',
+  },
+  {
+    id: 'blush',
+    label: 'Blush',
+    description: 'Soft rose-petal white with pink and berry accents.',
+    themeColor: '#fff5f7',
     scheme: 'light',
   },
 ];

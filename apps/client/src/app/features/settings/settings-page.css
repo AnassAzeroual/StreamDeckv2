@@ -419,6 +419,19 @@ a.primary-button {
   --tp-glow-2: rgba(194, 65, 12, 0.14);
 }
 
+.theme-preview[data-theme-preview='blush'] {
+  --tp-bg: #fff5f7;
+  --tp-panel: #fff0f4;
+  --tp-surface: #fbe4ec;
+  --tp-border: #dfa4b5;
+  --tp-text: #3a2530;
+  --tp-muted: #7a5a68;
+  --tp-accent: #be185d;
+  --tp-accent-2: #a855f7;
+  --tp-glow: rgba(249, 168, 212, 0.55);
+  --tp-glow-2: rgba(168, 85, 247, 0.16);
+}
+
 .theme-preview-head {
   position: absolute;
   top: 7px;

@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light" />
+    <title>Blush — StreamDeck theme preview</title>
+    <style>
+      :root {
+        --bg: #fff5f7;
+        --bg-elevated: #fffafb;
+        --panel: #fff0f4;
+        --panel-2: #fbe4ec;
+        --border: #f2cdd8;
+        --border-strong: #dfa4b5;
+        --text: #3a2530;
+        --muted: #7a5a68;
+        --faint: #6f5460;
+        --accent: #be185d;
+        --accent-strong: #9d174d;
+        --on-accent: #500724;
+        --accent-gradient-start: #f9a8d4;
+        --accent-gradient-end: #f472b6;
+        --accent-hover-start: #fbcfe8;
+        --accent-hover-end: #f9a8d4;
+        --accent-text: #9d174d;
+        --success: #15803d;
+        --danger: #b91c1c;
+        --warning: #b45309;
+        --violet: #a855f7;
+        --well: #f7dce6;
+        --field: #fbe7ef;
+        --key-surface: #3a2530;
+        --key-accent: #f472b6;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+        color: var(--text);
+        background:
+          radial-gradient(900px 600px at 85% -10%, rgba(249, 168, 212, 0.55), transparent 60%),
+          radial-gradient(700px 520px at -10% 110%, rgba(168, 85, 247, 0.18), transparent 60%),
+          var(--bg);
+        padding: 32px 18px;
+      }
+
+      .sheet {
+        width: min(920px, 100%);
+        margin: 0 auto;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+
+      .hero {
+        padding: 22px 24px;
+        border: 1px solid var(--border);
+        border-radius: 20px;
+        background: linear-gradient(180deg, var(--panel), var(--bg-elevated));
+        box-shadow: 0 22px 48px -34px rgba(80, 7, 36, 0.55);
+      }
+
+      .overline {
+        margin: 0 0 6px;
+        color: var(--accent);
+        font-size: 0.72rem;
+        font-weight: 800;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+      }
+
+      h1 {
+        margin: 0;
+        font-size: clamp(1.6rem, 4vw, 2.2rem);
+        letter-spacing: -0.02em;
+      }
+
+      .lede {
+        margin: 8px 0 0;
+        max-width: 58ch;
+        color: var(--muted);
+        line-height: 1.5;
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+        gap: 16px;
+      }
+
+      .card {
+        padding: 16px;
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        background: linear-gradient(180deg, var(--panel), var(--bg-elevated));
+      }
+
+      .card h2 {
+        margin: 0 0 12px;
+        font-size: 0.82rem;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+
+      .swatches {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+
+      .swatch {
+        width: 44px;
+        height: 44px;
+        border: 1px solid var(--border-strong);
+        border-radius: 12px;
+        box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35);
+      }
+
+      .buttons {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+      }
+
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        min-height: 40px;
+        padding: 0 14px;
+        border-radius: 11px;
+        border: 1px solid transparent;
+        font: inherit;
+        font-weight: 650;
+        cursor: default;
+      }
+
+      .primary {
+        background: linear-gradient(180deg, var(--accent-gradient-start), var(--accent-gradient-end));
+        color: var(--on-accent);
+        box-shadow: 0 10px 24px -14px rgba(190, 24, 93, 0.9);
+      }
+
+      .ghost {
+        background: rgba(122, 90, 104, 0.08);
+        border-color: var(--border);
+        color: var(--text);
+      }
+
+      .danger {
+        background: rgba(185, 28, 28, 0.1);
+        border-color: rgba(185, 28, 28, 0.35);
+        color: #7f1d1d;
+      }
+
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+
+      .chip {
+        padding: 3px 9px;
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        background: rgba(122, 90, 104, 0.08);
+        color: var(--muted);
+        font-size: 0.72rem;
+        font-weight: 650;
+      }
+
+      .chip.active {
+        border-color: var(--accent);
+        background: rgba(190, 24, 93, 0.09);
+        color: var(--accent-text);
+      }
+
+      .keys {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 10px;
+      }
+
+      .key {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 84px;
+        padding: 10px;
+        border: 1px solid #5d3647;
+        border-radius: 14px;
+        background: linear-gradient(160deg, var(--key-surface), #2a1a22);
+        color: #fff5f7;
+        font-weight: 700;
+        text-align: center;
+        box-shadow:
+          0 5px 0 -1px rgba(40, 10, 24, 0.7),
+          0 14px 24px -16px rgba(80, 7, 36, 0.7),
+          inset 0 1px 0 rgba(255, 255, 255, 0.12);
+      }
+
+      .key.accent {
+        border-color: var(--key-accent);
+        box-shadow:
+          0 5px 0 -1px rgba(40, 10, 24, 0.7),
+          0 0 26px -6px rgba(244, 114, 182, 0.85),
+          inset 0 0 20px rgba(244, 114, 182, 0.24),
+          inset 0 1px 0 rgba(255, 255, 255, 0.16);
+        color: #fff1f7;
+      }
+
+      .note {
+        color: var(--faint);
+        font-size: 0.82rem;
+        line-height: 1.5;
+      }
+
+      @media (max-width: 560px) {
+        .keys {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="sheet">
+      <section class="hero">
+        <p class="overline">Theme preview</p>
+        <h1>Blush — StreamDeck</h1>
+        <p class="lede">
+          A soft rose-petal light theme with pink and berry accents. Every surface, card, button,
+          menu, chip and deck key follows this palette while keeping key labels readable.
+        </p>
+      </section>
+
+      <section class="grid">
+        <div class="card">
+          <h2>Palette</h2>
+          <div class="swatches" aria-hidden="true">
+            <span class="swatch" style="background: #fff5f7"></span>
+            <span class="swatch" style="background: #fff0f4"></span>
+            <span class="swatch" style="background: #fbe4ec"></span>
+            <span class="swatch" style="background: #f2cdd8"></span>
+            <span class="swatch" style="background: #be185d"></span>
+            <span class="swatch" style="background: #9d174d"></span>
+            <span class="swatch" style="background: #f472b6"></span>
+            <span class="swatch" style="background: #a855f7"></span>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Controls</h2>
+          <div class="buttons">
+            <span class="btn primary">Save key</span>
+            <span class="btn ghost">Cancel</span>
+            <span class="btn danger">Remove</span>
+          </div>
+          <div class="chips" style="margin-top: 12px">
+            <span class="chip">Custom action</span>
+            <span class="chip active">Toggle feedback</span>
+            <span class="chip">Bounce animation</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Deck keys</h2>
+        <div class="keys">
+          <span class="key">Mic</span>
+          <span class="key accent">Mute</span>
+          <span class="key">Record</span>
+          <span class="key">Play</span>
+          <span class="key">Stop</span>
+        </div>
+      </section>
+
+      <p class="note">
+        This is a standalone preview. The same palette is applied through CSS tokens in the app as
+        the Blush theme, with Midnight, Aurora and Daylight remaining available.
+      </p>
+    </main>
+  </body>
+</html>
