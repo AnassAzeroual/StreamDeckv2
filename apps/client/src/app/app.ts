@@ -23,11 +23,21 @@ import { ClientUpdate } from './core/platform/client-update';
 import { AppThemeStore } from './core/platform/app-theme';
 import { FogOverlay } from './core/ui/fog-overlay';
 import { RainOverlay } from './core/ui/rain-overlay';
+import { SunnyOverlay } from './core/ui/sunny-overlay';
 
 @Component({
   selector: 'app-root',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterOutlet, ToastMessageView, StatusScreen, Banner, Icon, RainOverlay, FogOverlay],
+  imports: [
+    RouterOutlet,
+    ToastMessageView,
+    StatusScreen,
+    Banner,
+    Icon,
+    RainOverlay,
+    FogOverlay,
+    SunnyOverlay,
+  ],
   templateUrl: './app.html',
   styleUrl: './app.css',
 })
@@ -42,6 +52,7 @@ export class App {
 
   protected readonly rainyDay = computed(() => this.themeStore.theme().id === 'rainy-day');
   protected readonly foggyDay = computed(() => this.themeStore.theme().id === 'foggy-day');
+  protected readonly sunnyDay = computed(() => this.themeStore.theme().id === 'sunny-day');
 
   constructor() {
     // Update availability must not depend on a successful deck connection:

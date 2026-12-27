@@ -49,6 +49,9 @@
   @if (foggyDay()) {
     <app-fog-overlay />
   }
+  @if (sunnyDay()) {
+    <app-sunny-overlay />
+  }
 
   @if (store.importOffer(); as offer) {
     <div class="app-banners import-offer-banner">

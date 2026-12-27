@@ -458,6 +458,19 @@ a.primary-button {
   --tp-glow-2: rgba(109, 123, 150, 0.22);
 }
 
+.theme-preview[data-theme-preview='sunny-day'] {
+  --tp-bg: #d2e7f9;
+  --tp-panel: #f7fbff;
+  --tp-surface: #ffffff;
+  --tp-border: #8fb3cf;
+  --tp-text: #0f172a;
+  --tp-muted: #475569;
+  --tp-accent: #b45309;
+  --tp-accent-2: #0ea5e9;
+  --tp-glow: rgba(254, 240, 138, 0.85);
+  --tp-glow-2: rgba(186, 230, 253, 0.6);
+}
+
 .theme-preview-head {
   position: absolute;
   top: 7px;

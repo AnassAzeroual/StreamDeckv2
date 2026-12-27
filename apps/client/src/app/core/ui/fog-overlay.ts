@@ -1,6 +1,7 @@
-// Full-window volumetric fog, ported from the Foggy day reference. Two WebGL
-// layers render domain-warped fBM mist; the cursor parts the fog and key presses
-// send a swirl impulse through it and drop a pearlescent ripple inside the key.
+// Full-window volumetric fog, ported from the Foggy day reference. A single
+// WebGL canvas combines the back mist + front wisps in one pass (no CSS
+// mix-blend/opacity layers, avoiding Android compositor seams). Clicking a key
+// sends a swirl impulse through the fog and drops a pearlescent ripple inside it.
 
 import {
   AfterViewInit,
@@ -23,12 +24,9 @@ const FRAGMENT_SHADER_SRC = `
 
   uniform vec2 u_res;
   uniform float u_time;
-  uniform float u_layer;
   uniform float u_density;
   uniform float u_wind;
   uniform float u_detail;
-  uniform vec2 u_mouse;
-  uniform float u_mouseActive;
   uniform vec2 u_click;
   uniform float u_clickStrength;
   uniform float u_gustPos;
@@ -59,7 +57,7 @@ const FRAGMENT_SHADER_SRC = `
     float val = 0.0;
     float amp = 0.5;
     mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);
-    for (int i = 0; i < 5; i++) {
+    for (int i = 0; i < __FBM_OCTAVES__; i++) {
       val += amp * noise(p);
       p = rot * p * 2.04 + vec2(1.7, 9.2);
       amp *= 0.5;
@@ -71,7 +69,7 @@ const FRAGMENT_SHADER_SRC = `
     float val = 0.0;
     float amp = 0.52;
     mat2 rot = mat2(0.76, 0.65, -0.65, 0.76);
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < __RIDGE_OCTAVES__; i++) {
       float n = noise(p);
       float r = 1.0 - abs(n * 2.0 - 1.0);
       val += amp * (r * r);
@@ -86,12 +84,6 @@ const FRAGMENT_SHADER_SRC = `
     float aspect = u_res.x / max(u_res.y, 1.0);
     vec2 p = vec2((uv.x - 0.5) * aspect, uv.y - 0.5);
 
-    vec2 mp = vec2((u_mouse.x - 0.5) * aspect, u_mouse.y - 0.5);
-    vec2 md = p - mp;
-    float mDist = length(md);
-    float mPush = exp(-mDist * mDist * 16.0) * 0.16 * u_mouseActive;
-    p -= normalize(md + 0.0001) * mPush;
-
     vec2 cp = vec2((u_click.x - 0.5) * aspect, u_click.y - 0.5);
     vec2 cd = p - cp;
     float cDist = length(cd);
@@ -99,8 +91,8 @@ const FRAGMENT_SHADER_SRC = `
     float waveRing = exp(-pow((cDist - waveRadius) * 8.5, 2.0)) * u_clickStrength;
     p += normalize(cd + 0.0001) * waveRing * 0.14;
 
-    vec2 sp = vec2(p.x * 1.15, p.y * 3.15) * (0.95 + u_detail * 0.28);
-    float t = u_time * (u_layer > 0.5 ? 0.16 : 0.11);
+    vec2 sp = vec2(p.x * 1.15, p.y * 3.15) * (0.95 + u_detail * 0.20);
+    float t = u_time * 0.14;
     float driftX = t * (u_wind >= 0.0 ? 0.65 + u_wind * 1.4 : -0.65 + u_wind * 1.4);
 
     vec2 q = vec2(
@@ -118,7 +110,7 @@ const FRAGMENT_SHADER_SRC = `
     densityField = smoothstep(0.18, 0.88, densityField);
 
     float lowerPool = smoothstep(0.95, 0.02, uv.y);
-    float rowMask = mix(0.28, 1.25, pow(lowerPool, 1.15));
+    float rowMask = mix(0.22, 1.05, pow(lowerPool, 1.15));
 
     float gx = abs(fract(uv.x * 5.0) - 0.5) * 2.0;
     float gy = abs(fract((uv.y - 0.04) * 6.4) - 0.5) * 2.0;
@@ -132,17 +124,18 @@ const FRAGMENT_SHADER_SRC = `
 
     float highlight = smoothstep(0.45, 0.92, ribbons * (0.65 + 0.35 * baseMist)) * (0.55 + u_frostPulse * 0.75 + gustBand * 0.65);
 
-    vec3 col = mix(u_colorDeep, u_colorMid, clamp(fogAmt * 1.15, 0.0, 1.0));
-    col = mix(col, u_colorHigh, clamp(highlight * (0.65 + 0.45 * lowerPool) + gustBand * 0.22, 0.0, 1.0));
+    vec3 backCol = mix(u_colorDeep, u_colorMid, clamp(fogAmt * 1.15, 0.0, 1.0));
+    backCol = mix(backCol, u_colorHigh, clamp(highlight * (0.65 + 0.45 * lowerPool) + gustBand * 0.22, 0.0, 1.0));
+    float backA = clamp(fogAmt * 0.88 + 0.14, 0.0, 1.0) * 0.55;
 
-    if (u_layer < 0.5) {
-      float alpha = clamp(fogAmt * 0.88 + 0.14, 0.0, 1.0);
-      gl_FragColor = vec4(col, alpha);
-    } else {
-      float fgWisps = smoothstep(0.50, 0.96, ribbons * baseMist * 1.85);
-      float fgAlpha = fgWisps * rowMask * (0.16 + u_density * 0.22) + (gustBand * 0.16) + (waveRing * 0.22);
-      gl_FragColor = vec4(u_colorHigh * (0.85 + 0.35 * u_frostPulse), clamp(fgAlpha, 0.0, 0.42));
-    }
+    float fgWisps = smoothstep(0.50, 0.96, ribbons * baseMist * 1.85);
+    float fgA = fgWisps * rowMask * (0.16 + u_density * 0.22) + (gustBand * 0.16) + (waveRing * 0.22);
+    fgA = clamp(fgA * 0.75, 0.0, 0.4);
+    vec3 frontCol = u_colorHigh * (0.85 + 0.35 * u_frostPulse);
+
+    float a = fgA + backA * (1.0 - fgA);
+    vec3 rgb = (frontCol * fgA + backCol * backA * (1.0 - fgA)) / max(a, 0.0001);
+    gl_FragColor = vec4(rgb, a);
   }
 `;
 
@@ -164,8 +157,7 @@ const FOG_COLORS = {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="fog-overlay" aria-hidden="true">
-      <canvas #fogBack class="fog-back"></canvas>
-      <canvas #fogFront class="fog-front"></canvas>
+      <canvas #fogCanvas class="fog-canvas"></canvas>
     </div>
   `,
   styles: `
@@ -176,52 +168,39 @@ const FOG_COLORS = {
       pointer-events: none;
     }
 
-    .fog-overlay {
-      position: absolute;
-      inset: 0;
-    }
-
-    .fog-back,
-    .fog-front {
+    .fog-overlay,
+    .fog-canvas {
       position: absolute;
       inset: 0;
       width: 100%;
       height: 100%;
       pointer-events: none;
-      mix-blend-mode: screen;
     }
 
-    .fog-back {
-      z-index: 1;
-      opacity: 0.85;
-    }
-
-    .fog-front {
-      z-index: 2;
+    .fog-canvas {
+      display: block;
     }
   `,
 })
 export class FogOverlay implements AfterViewInit, OnDestroy {
-  @ViewChild('fogBack', { static: true })
-  private readonly fogBackRef!: ElementRef<HTMLCanvasElement>;
+  @ViewChild('fogCanvas', { static: true })
+  private readonly fogCanvasRef!: ElementRef<HTMLCanvasElement>;
 
-  @ViewChild('fogFront', { static: true })
-  private readonly fogFrontRef!: ElementRef<HTMLCanvasElement>;
-
-  private backLayer: FogLayer | null = null;
-  private frontLayer: FogLayer | null = null;
+  private layer: FogLayer | null = null;
   private fallbackCtx: CanvasRenderingContext2D | null = null;
   private raf = 0;
   private lastTime = 0;
+  private lastFrame = 0;
+  private resizeRaf = 0;
+  private resizeObserver: ResizeObserver | null = null;
+  private readonly resizeTimers: number[] = [];
+  private readonly mobile = /Android/i.test(navigator.userAgent) || window.innerWidth < 720;
 
   private readonly state = {
-    density: 0.65,
+    density: 0.34,
     speed: 0.9,
     windDeg: 12,
     detail: 1.1,
-    mouseX: -1,
-    mouseY: -1,
-    mouseActive: 0,
     clickX: 0.5,
     clickY: 0.5,
     clickStrength: 0,
@@ -229,16 +208,6 @@ export class FogOverlay implements AfterViewInit, OnDestroy {
     gustActive: 0,
     frostPulse: 0,
     simTime: 0,
-  };
-
-  private readonly onPointerMove = (event: PointerEvent) => {
-    this.state.mouseX = event.clientX / window.innerWidth;
-    this.state.mouseY = 1 - event.clientY / window.innerHeight;
-    this.state.mouseActive = Math.min(1, this.state.mouseActive + 0.18);
-  };
-
-  private readonly onPointerLeave = () => {
-    this.state.mouseActive = 0;
   };
 
   private readonly onPointerDown = (event: PointerEvent) => {
@@ -260,7 +229,29 @@ export class FogOverlay implements AfterViewInit, OnDestroy {
     this.state.clickStrength = 1;
   };
 
-  private readonly onResize = () => this.resize();
+  private readonly onResize = () => {
+    cancelAnimationFrame(this.resizeRaf);
+    this.resizeRaf = requestAnimationFrame(() => this.resize());
+  };
+
+  private readonly onOrientation = () => {
+    for (const timer of this.resizeTimers) clearTimeout(timer);
+    this.resizeTimers.length = 0;
+    this.resize();
+    this.resizeTimers.push(window.setTimeout(() => this.resize(), 120));
+    this.resizeTimers.push(window.setTimeout(() => this.resize(), 420));
+  };
+
+  private readonly onContextLost = (event: Event) => {
+    event.preventDefault();
+    cancelAnimationFrame(this.raf);
+  };
+
+  private readonly onContextRestored = () => {
+    this.layer = this.createLayer(this.fogCanvasRef.nativeElement);
+    this.resize();
+    this.start();
+  };
 
   private readonly onVisibility = () => {
     if (document.hidden) cancelAnimationFrame(this.raf);
@@ -268,9 +259,11 @@ export class FogOverlay implements AfterViewInit, OnDestroy {
   };
 
   private readonly loop = (now: number) => {
-    if (this.lastTime === 0) this.lastTime = now;
-    const dt = Math.min(0.05, (now - this.lastTime) * 0.001);
+    this.raf = requestAnimationFrame(this.loop);
+    if (now - this.lastFrame < 15) return;
+    const dt = this.lastTime === 0 ? 0 : Math.min(0.05, (now - this.lastTime) * 0.001);
     this.lastTime = now;
+    this.lastFrame = now;
     const s = this.state;
     s.simTime += dt * s.speed;
     s.clickStrength = s.clickStrength > 0.002 ? s.clickStrength * 0.96 : 0;
@@ -281,49 +274,61 @@ export class FogOverlay implements AfterViewInit, OnDestroy {
       if (s.gustPos > 1.45) s.gustActive = 0;
     }
     this.render();
-    this.raf = requestAnimationFrame(this.loop);
   };
 
   ngAfterViewInit(): void {
-    this.backLayer = this.createLayer(this.fogBackRef.nativeElement);
-    this.frontLayer = this.createLayer(this.fogFrontRef.nativeElement);
-    if (!this.backLayer || !this.frontLayer) {
-      this.fallbackCtx = this.fogBackRef.nativeElement.getContext('2d');
-    }
+    const canvas = this.fogCanvasRef.nativeElement;
+    this.layer = this.createLayer(canvas);
+    if (!this.layer) this.fallbackCtx = canvas.getContext('2d');
     this.resize();
-    window.addEventListener('pointermove', this.onPointerMove);
+    canvas.addEventListener('webglcontextlost', this.onContextLost);
+    canvas.addEventListener('webglcontextrestored', this.onContextRestored);
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver = new ResizeObserver(() => this.onResize());
+      this.resizeObserver.observe(document.documentElement);
+    }
     window.addEventListener('pointerdown', this.onPointerDown, true);
-    window.addEventListener('blur', this.onPointerLeave);
     window.addEventListener('resize', this.onResize);
+    window.addEventListener('orientationchange', this.onOrientation);
+    window.visualViewport?.addEventListener('resize', this.onResize);
     document.addEventListener('visibilitychange', this.onVisibility);
     this.start();
   }
 
   ngOnDestroy(): void {
     cancelAnimationFrame(this.raf);
-    window.removeEventListener('pointermove', this.onPointerMove);
+    cancelAnimationFrame(this.resizeRaf);
+    for (const timer of this.resizeTimers) clearTimeout(timer);
+    this.resizeObserver?.disconnect();
+    const canvas = this.fogCanvasRef.nativeElement;
+    canvas.removeEventListener('webglcontextlost', this.onContextLost);
+    canvas.removeEventListener('webglcontextrestored', this.onContextRestored);
     window.removeEventListener('pointerdown', this.onPointerDown, true);
-    window.removeEventListener('blur', this.onPointerLeave);
     window.removeEventListener('resize', this.onResize);
+    window.removeEventListener('orientationchange', this.onOrientation);
+    window.visualViewport?.removeEventListener('resize', this.onResize);
     document.removeEventListener('visibilitychange', this.onVisibility);
   }
 
   private start(): void {
     cancelAnimationFrame(this.raf);
     this.lastTime = 0;
+    this.lastFrame = 0;
     this.raf = requestAnimationFrame(this.loop);
   }
 
   private resize(): void {
-    const scale = Math.min(window.devicePixelRatio || 1, 1.25);
+    const canvas = this.fogCanvasRef.nativeElement;
+    const scale = this.mobile
+      ? Math.min(window.devicePixelRatio || 1, 0.9)
+      : Math.min(window.devicePixelRatio || 1, 1.25);
     const w = Math.max(1, Math.floor(window.innerWidth * scale));
     const h = Math.max(1, Math.floor(window.innerHeight * scale));
-    for (const canvas of [this.fogBackRef.nativeElement, this.fogFrontRef.nativeElement]) {
+    if (canvas.width !== w || canvas.height !== h) {
       canvas.width = w;
       canvas.height = h;
     }
-    this.backLayer?.gl.viewport(0, 0, w, h);
-    this.frontLayer?.gl.viewport(0, 0, w, h);
+    this.layer?.gl.viewport(0, 0, w, h);
   }
 
   private createLayer(canvas: HTMLCanvasElement): FogLayer | null {
@@ -347,7 +352,11 @@ export class FogOverlay implements AfterViewInit, OnDestroy {
     };
 
     const vs = compile(gl.VERTEX_SHADER, VERTEX_SHADER_SRC);
-    const fs = compile(gl.FRAGMENT_SHADER, FRAGMENT_SHADER_SRC);
+    const fragment = FRAGMENT_SHADER_SRC.replace(
+      '__FBM_OCTAVES__',
+      this.mobile ? '4' : '5',
+    ).replace('__RIDGE_OCTAVES__', this.mobile ? '3' : '4');
+    const fs = compile(gl.FRAGMENT_SHADER, fragment);
     if (!vs || !fs) return null;
 
     const program = gl.createProgram();
@@ -371,12 +380,9 @@ export class FogOverlay implements AfterViewInit, OnDestroy {
       uniforms: {
         res: gl.getUniformLocation(program, 'u_res'),
         time: gl.getUniformLocation(program, 'u_time'),
-        layer: gl.getUniformLocation(program, 'u_layer'),
         density: gl.getUniformLocation(program, 'u_density'),
         wind: gl.getUniformLocation(program, 'u_wind'),
         detail: gl.getUniformLocation(program, 'u_detail'),
-        mouse: gl.getUniformLocation(program, 'u_mouse'),
-        mouseActive: gl.getUniformLocation(program, 'u_mouseActive'),
         click: gl.getUniformLocation(program, 'u_click'),
         clickStrength: gl.getUniformLocation(program, 'u_clickStrength'),
         gustPos: gl.getUniformLocation(program, 'u_gustPos'),
@@ -390,26 +396,24 @@ export class FogOverlay implements AfterViewInit, OnDestroy {
   }
 
   private render(): void {
-    if (this.backLayer && this.frontLayer) {
-      this.renderLayer(this.backLayer, 0);
-      this.renderLayer(this.frontLayer, 1);
+    if (this.layer) {
+      this.renderLayer(this.layer);
       return;
     }
     this.renderFallback();
   }
 
-  private renderLayer(layer: FogLayer, layerIndex: number): void {
+  private renderLayer(layer: FogLayer): void {
     const { gl, program, uniforms, canvas } = layer;
     const s = this.state;
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.disable(gl.BLEND);
     gl.useProgram(program);
     gl.uniform2f(uniforms['res'] ?? null, canvas.width, canvas.height);
     gl.uniform1f(uniforms['time'] ?? null, s.simTime);
-    gl.uniform1f(uniforms['layer'] ?? null, layerIndex);
     gl.uniform1f(uniforms['density'] ?? null, s.density);
     gl.uniform1f(uniforms['wind'] ?? null, s.windDeg / 25);
     gl.uniform1f(uniforms['detail'] ?? null, s.detail);
-    gl.uniform2f(uniforms['mouse'] ?? null, s.mouseX, s.mouseY);
-    gl.uniform1f(uniforms['mouseActive'] ?? null, s.mouseActive);
     gl.uniform2f(uniforms['click'] ?? null, s.clickX, s.clickY);
     gl.uniform1f(uniforms['clickStrength'] ?? null, s.clickStrength);
     gl.uniform1f(uniforms['gustPos'] ?? null, s.gustPos);
@@ -425,7 +429,7 @@ export class FogOverlay implements AfterViewInit, OnDestroy {
 
   private renderFallback(): void {
     const ctx = this.fallbackCtx;
-    const canvas = this.fogBackRef.nativeElement;
+    const canvas = this.fogCanvasRef.nativeElement;
     if (!ctx) return;
     const w = canvas.width;
     const h = canvas.height;

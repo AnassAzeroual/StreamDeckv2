@@ -13,6 +13,9 @@
   --key-surface: #121c31;
   --key-surface-2: #0a1120;
   --key-accent-default: #38bdf8;
+  --key-edge: rgba(4, 8, 16, 0.72);
+  --key-drop: rgba(0, 0, 0, 0.9);
+  --key-highlight: rgba(255, 255, 255, 0.07);
 
   /* Midnight — deep navy canvas, electric cyan, violet night glow. */
   --bg: #070b14;
@@ -164,6 +167,9 @@
   --key-surface: #fffdf8;
   --key-surface-2: #f2ecdf;
   --key-accent-default: #5eead4;
+  --key-edge: #d8cfbf;
+  --key-drop: rgba(61, 51, 33, 0.22);
+  --key-highlight: rgba(255, 255, 255, 0.85);
   --well: #e6dfd1;
   --field: #eae3d5;
   --raised: #fffaf0;
@@ -213,6 +219,9 @@
   --key-surface: #fff0f4;
   --key-surface-2: #fbe4ec;
   --key-accent-default: #f472b6;
+  --key-edge: #f2cdd8;
+  --key-drop: rgba(80, 7, 36, 0.18);
+  --key-highlight: rgba(255, 255, 255, 0.9);
   --well: #f7dce6;
   --field: #fbe7ef;
   --raised: #fff6f9;
@@ -315,4 +324,56 @@
   --field: #0a111d;
   --raised: #0e1624;
   --shadow: 0 20px 56px -20px rgba(0, 0, 0, 0.78);
+}
+
+/* Sunny day — One UI weather-lock-screen daylight, amber sun, sky-blue glass. */
+:root[data-theme='sunny-day'] {
+  color-scheme: light;
+
+  --bg: #d2e7f9;
+  --bg-elevated: #f4faff;
+  --panel: #f7fbff;
+  --panel-2: #dcecf9;
+  --border: #b9d4e8;
+  --border-strong: #8fb3cf;
+  --text: #0f172a;
+  --muted: #475569;
+  --faint: #5f6f82;
+  --accent: #b45309;
+  --accent-strong: #92400e;
+  --on-accent: #0f172a;
+  --accent-gradient-start: #fde68a;
+  --accent-gradient-end: #fbbf24;
+  --accent-gradient-hover-start: #fef08a;
+  --accent-gradient-hover-end: #fcd34d;
+  --accent-text: #78350f;
+  --accent-text-soft: #92400e;
+  --accent-text-strong: #b45309;
+  --success: #15803d;
+  --success-text: #166534;
+  --success-text-soft: #14532d;
+  --danger: #b91c1c;
+  --danger-text: #991b1b;
+  --danger-text-soft: #7f1d1d;
+  --warning: #b45309;
+  --warning-text: #92400e;
+  --warning-text-soft: #78350f;
+  --warning-text-strong: #854d0e;
+  --warning-text-bright: #7c2d12;
+  --violet: #0ea5e9;
+  --violet-text: #075985;
+  --text-soft: #334155;
+  --key-ink: #0f172a;
+  --key-muted: #475569;
+  --key-border: #b9d4e8;
+  --key-surface: #ffffff;
+  --key-surface-2: #e6f2fc;
+  --key-accent-default: #d97706;
+  --key-edge: #cfe2f2;
+  --key-drop: rgba(15, 23, 42, 0.16);
+  --key-highlight: rgba(255, 255, 255, 0.95);
+  --well: #e5f1fa;
+  --field: #eef7fd;
+  --raised: #ffffff;
+  --shadow: 0 22px 50px -26px rgba(15, 23, 42, 0.3);
 }

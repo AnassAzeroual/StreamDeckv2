@@ -544,12 +544,13 @@ flowchart LR
   motion with an immediate 3D press, an accent-colored 3D success flash, and a
   persistent lit/breathing glow for active toggles. Script
   source is stored in the app; no external file or `server.toml` edit needed.
-- **App-wide themes:** **Settings → Appearance** offers six complete looks —
+- **App-wide themes:** **Settings → Appearance** offers seven complete looks —
   **Midnight** (deep navy + electric cyan + violet glow), **Aurora** (deep emerald night
   + teal light + violet aurora), **Daylight** (warm linen + deep teal + terracotta), and
   **Blush** (soft rose-petal white + pink/berry accents),
   **Rainy day** (dark storm window with falling rain and glass keys), and
-  **Foggy day** (cold silver-blue volumetric mist with frosted glass keys).
+  **Foggy day** (cold silver-blue volumetric mist with frosted glass keys), and
+  **Sunny day** (One UI weather-lock-screen daylight with sunbeams, lens flare and golden bokeh).
   Choosing a theme recolors every screen, card, form, dialog, menu, chip, button,
   deck chrome and native window titlebar immediately; the choice is saved on this
   device (localStorage) and applied before Angular boots so there is no flash.

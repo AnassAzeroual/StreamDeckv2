@@ -219,9 +219,9 @@
   text-align: center;
   overflow: hidden;
   box-shadow:
-    0 4px 0 -1px rgba(4, 8, 16, 0.72),
-    0 12px 24px -16px rgba(0, 0, 0, 0.9),
-    inset 0 1px 0 rgba(255, 255, 255, 0.07);
+    0 4px 0 -1px var(--key-edge),
+    0 12px 24px -16px var(--key-drop),
+    inset 0 1px 0 var(--key-highlight);
   transition:
     transform 0.09s ease,
     border-color 0.14s ease,

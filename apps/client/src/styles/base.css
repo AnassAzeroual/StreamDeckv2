@@ -361,6 +361,21 @@ app-root {
 }
 
 /* Foggy day key interactions. */
+html[data-theme='foggy-day'] body {
+  background:
+    radial-gradient(
+      circle at 18% 0%,
+      color-mix(in srgb, var(--violet) 22%, transparent),
+      transparent 48%
+    ),
+    radial-gradient(
+      circle at 82% 100%,
+      color-mix(in srgb, var(--accent) 14%, transparent),
+      transparent 52%
+    ),
+    var(--bg);
+}
+
 html[data-theme='foggy-day'] .fog-key-ripple {
   position: absolute;
   z-index: 4;
@@ -384,12 +399,42 @@ html[data-theme='foggy-day'] .fog-key-ripple {
   }
 }
 
-html[data-theme='foggy-day'] button.key-tile:not(.key-empty):not([aria-disabled='true']):hover {
-  border-color: color-mix(in srgb, var(--accent-text) 70%, white);
+/* Sunny day — warm glass, caustic glint sweeps and sunlit click ripples. */
+html[data-theme='sunny-day'] body {
+  background:
+    radial-gradient(circle at 10% 8%, rgba(186, 230, 253, 0.68), transparent 45%),
+    radial-gradient(circle at 90% 10%, rgba(254, 240, 138, 0.28), transparent 48%),
+    radial-gradient(circle at 80% 94%, rgba(253, 230, 138, 0.24), transparent 52%), var(--bg);
+}
+
+html[data-theme='sunny-day'] .sunny-key-ripple {
+  position: absolute;
+  z-index: 4;
+  border-radius: 9999px;
+  transform: scale(0);
+  pointer-events: none;
+  background: radial-gradient(
+    circle,
+    rgba(255, 255, 255, 0.95),
+    rgba(251, 191, 36, 0.48) 48%,
+    transparent 78%
+  );
+  animation: sunny-key-ripple 0.65s ease-out forwards;
+}
+
+@keyframes sunny-key-ripple {
+  to {
+    transform: scale(3.5);
+    opacity: 0;
+  }
+}
+
+html[data-theme='sunny-day'] button.key-tile:not(.key-empty):not([aria-disabled='true']):hover {
+  border-color: rgba(255, 255, 255, 0.95);
   box-shadow:
-    0 12px 28px rgba(0, 0, 0, 0.56),
-    0 0 26px color-mix(in srgb, var(--accent) 28%, transparent),
-    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+    0 14px 30px rgba(15, 23, 42, 0.12),
+    0 0 26px rgba(251, 191, 36, 0.38),
+    inset 0 1px 0 #ffffff;
 }
 
 @keyframes dot-blink {
