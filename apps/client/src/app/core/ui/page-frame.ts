@@ -11,24 +11,45 @@ import { Icon } from './icon';
   imports: [Icon],
   template: `
     <div class="page-screen">
-      <header class="page-header">
-        <div class="page-heading">
-          <h1 class="wrap-anywhere">{{ title() }}</h1>
-          @if (subtitle()) {
-            <p class="page-subtitle">{{ subtitle() }}</p>
-          }
-        </div>
-        <button
-          type="button"
-          class="icon-button page-close"
-          data-recorder-control
-          (click)="close.emit()"
-          aria-label="Close page"
-        >
-          <app-icon name="x" [size]="20" />
-        </button>
-      </header>
-      <div class="page-body">
+      @if (!headerInline()) {
+        <header class="page-header">
+          <div class="page-heading">
+            <h1 class="wrap-anywhere">{{ title() }}</h1>
+            @if (subtitle()) {
+              <p class="page-subtitle">{{ subtitle() }}</p>
+            }
+          </div>
+          <button
+            type="button"
+            class="icon-button page-close"
+            data-recorder-control
+            (click)="close.emit()"
+            aria-label="Close page"
+          >
+            <app-icon name="x" [size]="20" />
+          </button>
+        </header>
+      }
+      <div class="page-body" [class.page-body-inline]="headerInline()">
+        @if (headerInline()) {
+          <header class="page-header page-header-inline">
+            <div class="page-heading">
+              <h1 class="wrap-anywhere">{{ title() }}</h1>
+              @if (subtitle()) {
+                <p class="page-subtitle">{{ subtitle() }}</p>
+              }
+            </div>
+            <button
+              type="button"
+              class="icon-button page-close"
+              data-recorder-control
+              (click)="close.emit()"
+              aria-label="Close page"
+            >
+              <app-icon name="x" [size]="20" />
+            </button>
+          </header>
+        }
         <ng-content />
       </div>
     </div>
@@ -90,6 +111,17 @@ import { Icon } from './icon';
       -webkit-overflow-scrolling: touch;
     }
 
+    .page-body-inline {
+      padding-top: 0;
+    }
+
+    .page-header-inline {
+      padding-top: calc(14px + var(--safe-top));
+      padding-bottom: 14px;
+      background: transparent;
+      border-bottom: 0;
+    }
+
     @media (max-width: 560px) {
       .page-header {
         padding-top: calc(14px + var(--safe-top));
@@ -107,5 +139,6 @@ import { Icon } from './icon';
 export class PageFrame {
   readonly title = input.required<string>();
   readonly subtitle = input<string | null>(null);
+  readonly headerInline = input(false);
   readonly close = output<void>();
 }

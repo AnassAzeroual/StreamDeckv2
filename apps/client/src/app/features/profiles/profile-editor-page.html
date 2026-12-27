@@ -23,6 +23,7 @@
   <app-page-frame
     [title]="effectiveKeyMode() === 'chooser' ? 'New key' : 'Edit key'"
     [subtitle]="keyEditorSubtitle()"
+    [headerInline]="true"
     (close)="requestCloseKeyEditor()"
   >
     <div
@@ -488,7 +489,7 @@
         </div>
       } @else {
         <div class="key-editor" data-testid="key-editor-edit">
-          <section class="key-editor-hero" aria-label="Key preview">
+          <div class="key-preview-column" aria-label="Key preview">
             <div class="key-preview-stage">
               <button
                 #previewKey
@@ -525,153 +526,159 @@
                 <span class="key-editor-preview-label">{{ keyPreview().label }}</span>
               </button>
             </div>
-            <div class="key-editor-hero-copy">
-              <span class="key-editor-overline">Live key preview</span>
-              <p class="key-editor-hero-text">{{ previewHint() }}</p>
-              @if (focusAction()) {
-                <div class="key-editor-chips">
-                  <span class="chip">{{
-                    focusCustomAction() ? 'Custom action' : 'PC action'
-                  }}</span>
-                  <span class="chip chip-active">
-                    {{
-                      previewFeedback() === 'toggle'
-                        ? 'Toggle feedback'
-                        : previewFeedback() === 'none'
-                          ? 'No feedback'
-                          : 'Momentary feedback'
-                    }}
-                  </span>
-                  <span class="chip chip-animation" [title]="previewAnimationMeta().description">
-                    <app-icon [name]="previewAnimationMeta().icon" [size]="12" />
-                    {{ previewAnimationMeta().label }} animation
-                  </span>
-                </div>
-              }
-            </div>
-            <button
-              type="button"
-              class="ghost-button key-editor-change"
-              data-testid="change-action"
-              (click)="setKeyEditorMode('chooser')"
-            >
-              <app-icon name="pencil" [size]="14" /> Change action
-            </button>
-          </section>
+          </div>
 
-          <section class="key-editor-section" aria-label="Action settings">
-            <div class="key-editor-section-head">
-              <div>
-                <h2>Action</h2>
-                <p>Choose what this key does and adjust its configuration.</p>
-              </div>
-            </div>
-
-            @if (focusCustomAction(); as custom) {
-              <app-action-builder
-                [action]="custom"
-                [profiles]="profiles()"
-                [applications]="applications()"
-                [platform]="serverPlatform()"
-                [availableLanguages]="serverScriptLanguages()"
-                (changed)="updateDraftAction($event)"
-                (applicationPicked)="applyPickedApplication($event)"
-              />
-            } @else if (focusAction(); as action) {
-              <div class="key-editor-pc-action">
-                <span class="app-picker-icon" aria-hidden="true">
-                  <app-icon [name]="action.icon" [size]="18" />
-                </span>
-                <span>{{ action.name }}</span>
-              </div>
-            }
-          </section>
-
-          @if (focusKey(); as key) {
-            <section class="key-editor-section key-editor-panel" aria-label="Key appearance">
-              <div class="key-editor-section-head">
-                <div>
-                  <h2>Key appearance</h2>
-                  <p>Override the action’s default icon, color, background and typography.</p>
-                </div>
-                @if (focusKeyHasAppearance()) {
-                  <button
-                    type="button"
-                    class="ghost-button small"
-                    data-testid="reset-key-appearance"
-                    [disabled]="busy()"
-                    (click)="resetKeyAppearance(effectiveFocusSlot())"
-                  >
-                    Reset appearance
-                  </button>
+          <div class="key-editor-column">
+            <section class="key-editor-hero" aria-label="Key summary">
+              <div class="key-editor-hero-copy">
+                <span class="key-editor-overline">Live key preview</span>
+                <p class="key-editor-hero-text">{{ previewHint() }}</p>
+                @if (focusAction()) {
+                  <div class="key-editor-chips">
+                    <span class="chip">{{
+                      focusCustomAction() ? 'Custom action' : 'PC action'
+                    }}</span>
+                    <span class="chip chip-active">
+                      {{
+                        previewFeedback() === 'toggle'
+                          ? 'Toggle feedback'
+                          : previewFeedback() === 'none'
+                            ? 'No feedback'
+                            : 'Momentary feedback'
+                      }}
+                    </span>
+                    <span class="chip chip-animation" [title]="previewAnimationMeta().description">
+                      <app-icon [name]="previewAnimationMeta().icon" [size]="12" />
+                      {{ previewAnimationMeta().label }} animation
+                    </span>
+                  </div>
                 }
               </div>
-
-              <div class="key-editor-appearance">
-                <div class="key-appearance-field">
-                  <div class="key-appearance-label">
-                    <span class="field-label">Icon</span>
-                    <span class="key-appearance-hint">Choose the symbol shown on the key.</span>
-                  </div>
-                  <app-key-icon-picker
-                    [selected]="key.icon"
-                    [defaultIcon]="focusAction()?.icon ?? null"
-                    (iconChange)="setKeyIcon(effectiveFocusSlot(), $event)"
-                  />
-                </div>
-
-                <div class="key-appearance-field">
-                  <div class="key-appearance-label">
-                    <span class="field-label">Color</span>
-                    <span class="key-appearance-hint"
-                      >Pick a preset or choose any custom color.</span
-                    >
-                  </div>
-                  <app-key-color-picker
-                    [selected]="key.color"
-                    (colorChange)="setKeyColor(effectiveFocusSlot(), $event)"
-                  />
-                </div>
-              </div>
-              <app-key-style-editor
-                [appearance]="focusAppearance()"
-                (appearanceChange)="setKeyAppearance(effectiveFocusSlot(), $event)"
-              />
+              <button
+                type="button"
+                class="ghost-button key-editor-change"
+                data-testid="change-action"
+                (click)="setKeyEditorMode('chooser')"
+              >
+                <app-icon name="pencil" [size]="14" /> Change action
+              </button>
             </section>
 
-            <section class="key-editor-danger" aria-label="Remove or delete">
-              <div class="key-editor-danger-copy">
-                <h2>Remove or delete</h2>
-                <p>
-                  <strong>Remove key</strong> clears this slot only. <strong>Delete action</strong>
-                  removes the custom action from the deck and its other keys.
-                </p>
+            <section class="key-editor-section" aria-label="Action settings">
+              <div class="key-editor-section-head">
+                <div>
+                  <h2>Action</h2>
+                  <p>Choose what this key does and adjust its configuration.</p>
+                </div>
               </div>
 
-              <div class="key-editor-actions">
-                <button
-                  type="button"
-                  class="ghost-button danger-text"
-                  data-testid="remove-key"
-                  [disabled]="busy()"
-                  (click)="removeKeyAndClose()"
-                >
-                  <app-icon name="trash-2" [size]="14" /> Remove key
-                </button>
-                @if (focusCustomAction(); as custom) {
+              @if (focusCustomAction(); as custom) {
+                <app-action-builder
+                  [action]="custom"
+                  [profiles]="profiles()"
+                  [applications]="applications()"
+                  [platform]="serverPlatform()"
+                  [availableLanguages]="serverScriptLanguages()"
+                  (changed)="updateDraftAction($event)"
+                  (applicationPicked)="applyPickedApplication($event)"
+                />
+              } @else if (focusAction(); as action) {
+                <div class="key-editor-pc-action">
+                  <span class="app-picker-icon" aria-hidden="true">
+                    <app-icon [name]="action.icon" [size]="18" />
+                  </span>
+                  <span>{{ action.name }}</span>
+                </div>
+              }
+            </section>
+
+            @if (focusKey(); as key) {
+              <section class="key-editor-section key-editor-panel" aria-label="Key appearance">
+                <div class="key-editor-section-head">
+                  <div>
+                    <h2>Key appearance</h2>
+                    <p>Override the action’s default icon, color, background and typography.</p>
+                  </div>
+                  @if (focusKeyHasAppearance()) {
+                    <button
+                      type="button"
+                      class="ghost-button small"
+                      data-testid="reset-key-appearance"
+                      [disabled]="busy()"
+                      (click)="resetKeyAppearance(effectiveFocusSlot())"
+                    >
+                      Reset appearance
+                    </button>
+                  }
+                </div>
+
+                <div class="key-editor-appearance">
+                  <div class="key-appearance-field">
+                    <div class="key-appearance-label">
+                      <span class="field-label">Icon</span>
+                      <span class="key-appearance-hint">Choose the symbol shown on the key.</span>
+                    </div>
+                    <app-key-icon-picker
+                      [selected]="key.icon"
+                      [defaultIcon]="focusAction()?.icon ?? null"
+                      (iconChange)="setKeyIcon(effectiveFocusSlot(), $event)"
+                    />
+                  </div>
+
+                  <div class="key-appearance-field">
+                    <div class="key-appearance-label">
+                      <span class="field-label">Color</span>
+                      <span class="key-appearance-hint"
+                        >Pick a preset or choose any custom color.</span
+                      >
+                    </div>
+                    <app-key-color-picker
+                      [selected]="key.color"
+                      (colorChange)="setKeyColor(effectiveFocusSlot(), $event)"
+                    />
+                  </div>
+                </div>
+                <app-key-style-editor
+                  [appearance]="focusAppearance()"
+                  (appearanceChange)="setKeyAppearance(effectiveFocusSlot(), $event)"
+                />
+              </section>
+
+              <section class="key-editor-danger" aria-label="Remove or delete">
+                <div class="key-editor-danger-copy">
+                  <h2>Remove or delete</h2>
+                  <p>
+                    <strong>Remove key</strong> clears this slot only.
+                    <strong>Delete action</strong>
+                    removes the custom action from the deck and its other keys.
+                  </p>
+                </div>
+
+                <div class="key-editor-actions">
                   <button
                     type="button"
                     class="ghost-button danger-text"
-                    data-testid="delete-action"
+                    data-testid="remove-key"
                     [disabled]="busy()"
-                    (click)="askDeleteAction(custom)"
+                    (click)="removeKeyAndClose()"
                   >
-                    <app-icon name="trash-2" [size]="14" /> Delete action
+                    <app-icon name="trash-2" [size]="14" /> Remove key
                   </button>
-                }
-              </div>
-            </section>
-          }
+                  @if (focusCustomAction(); as custom) {
+                    <button
+                      type="button"
+                      class="ghost-button danger-text"
+                      data-testid="delete-action"
+                      [disabled]="busy()"
+                      (click)="askDeleteAction(custom)"
+                    >
+                      <app-icon name="trash-2" [size]="14" /> Delete action
+                    </button>
+                  }
+                </div>
+              </section>
+            }
+          </div>
         </div>
       }
 

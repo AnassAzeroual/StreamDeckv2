@@ -137,7 +137,11 @@
 }
 
 .editor-cell-bound {
-  background: linear-gradient(165deg, color-mix(in srgb, var(--raised) 96%, transparent), color-mix(in srgb, var(--bg-elevated) 96%, transparent));
+  background: linear-gradient(
+    165deg,
+    color-mix(in srgb, var(--raised) 96%, transparent),
+    color-mix(in srgb, var(--bg-elevated) 96%, transparent)
+  );
 }
 
 .editor-cell-empty {
@@ -223,7 +227,11 @@
   cursor: default;
   border-color: color-mix(in srgb, var(--accent) 35%, transparent);
   background:
-    linear-gradient(160deg, color-mix(in srgb, var(--accent) 14%, transparent), color-mix(in srgb, var(--field) 85%, transparent) 60%),
+    linear-gradient(
+      160deg,
+      color-mix(in srgb, var(--accent) 14%, transparent),
+      color-mix(in srgb, var(--field) 85%, transparent) 60%
+    ),
     color-mix(in srgb, var(--bg-elevated) 90%, transparent);
   opacity: 1;
 }
@@ -237,7 +245,11 @@
   cursor: default;
   border-color: color-mix(in srgb, var(--success) 38%, transparent);
   background:
-    linear-gradient(160deg, color-mix(in srgb, var(--success) 14%, transparent), color-mix(in srgb, var(--field) 85%, transparent) 60%),
+    linear-gradient(
+      160deg,
+      color-mix(in srgb, var(--success) 14%, transparent),
+      color-mix(in srgb, var(--field) 85%, transparent) 60%
+    ),
     color-mix(in srgb, var(--bg-elevated) 90%, transparent);
   opacity: 1;
 }
@@ -708,9 +720,10 @@
 /* ---------------------------------------------------------- key editor */
 
 .key-editor {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: minmax(128px, 148px) minmax(0, 1fr);
   gap: 16px;
+  align-items: start;
 }
 
 .key-editor-hero {
@@ -722,9 +735,43 @@
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background:
-    radial-gradient(460px 220px at 8% 20%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 65%),
-    linear-gradient(145deg, color-mix(in srgb, var(--panel-2) 90%, transparent), color-mix(in srgb, var(--bg-elevated) 72%, transparent));
+    radial-gradient(
+      460px 220px at 8% 20%,
+      color-mix(in srgb, var(--accent) 12%, transparent),
+      transparent 65%
+    ),
+    linear-gradient(
+      145deg,
+      color-mix(in srgb, var(--panel-2) 90%, transparent),
+      color-mix(in srgb, var(--bg-elevated) 72%, transparent)
+    );
   box-shadow: 0 22px 40px -34px rgba(0, 0, 0, 0.9);
+}
+
+.key-preview-column {
+  position: sticky;
+  top: calc(10px + var(--safe-top));
+  z-index: 30;
+  justify-self: center;
+  display: flex;
+  justify-content: center;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--panel) 94%, transparent),
+    color-mix(in srgb, var(--bg) 94%, transparent)
+  );
+  box-shadow: 0 16px 34px -24px rgba(0, 0, 0, 0.9);
+  backdrop-filter: blur(12px);
+}
+
+.key-editor-column {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
 }
 
 .key-preview-stage {
@@ -1140,7 +1187,11 @@
   padding: 16px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--panel-2) 64%, transparent), color-mix(in srgb, var(--bg-elevated) 56%, transparent));
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--panel-2) 64%, transparent),
+    color-mix(in srgb, var(--bg-elevated) 56%, transparent)
+  );
 }
 
 .key-editor-appearance {
@@ -1309,11 +1360,19 @@
   margin: 0 0 calc(-24px - var(--safe-bottom));
   padding: 14px 0 16px;
   border-top: 1px solid var(--border);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--bg) 82%, transparent), color-mix(in srgb, var(--bg) 97%, transparent) 45%);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--bg) 82%, transparent),
+    color-mix(in srgb, var(--bg) 97%, transparent) 45%
+  );
   backdrop-filter: blur(14px);
 }
 
 @media (max-width: 760px) {
+  .key-editor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .editor-layout-grid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1324,6 +1383,12 @@
 }
 
 @media (max-width: 560px) {
+  .key-preview-column {
+    top: calc(6px + var(--safe-top));
+    padding: 8px;
+    justify-self: stretch;
+  }
+
   .key-editor-hero {
     gap: 12px;
     padding: 14px;
