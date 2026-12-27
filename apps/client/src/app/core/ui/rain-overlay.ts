@@ -58,7 +58,6 @@ interface Particle {
 
 const DROP_RGB = '186, 230, 253';
 const RAIN_RGB = '147, 197, 253';
-const LIGHTNING_RGB = '219, 234, 254';
 
 @Component({
   selector: 'app-rain-overlay',
@@ -66,7 +65,6 @@ const LIGHTNING_RGB = '219, 234, 254';
   template: `
     <div class="rain-overlay" aria-hidden="true">
       <canvas #rainCanvas class="rain-canvas"></canvas>
-      <span #lightning class="lightning-flash"></span>
     </div>
   `,
   styles: `
@@ -90,29 +88,11 @@ const LIGHTNING_RGB = '219, 234, 254';
     .rain-canvas {
       display: block;
     }
-
-    .lightning-flash {
-      position: absolute;
-      inset: 0;
-      opacity: 0;
-      pointer-events: none;
-      background: radial-gradient(
-        circle at 50% 10%,
-        rgba(${LIGHTNING_RGB}, 0.9),
-        rgba(${LIGHTNING_RGB}, 0.25) 55%,
-        transparent 90%
-      );
-      mix-blend-mode: screen;
-      transition: opacity 0.08s ease-out;
-    }
   `,
 })
 export class RainOverlay implements AfterViewInit, OnDestroy {
   @ViewChild('rainCanvas', { static: true })
   private readonly canvasRef!: ElementRef<HTMLCanvasElement>;
-
-  @ViewChild('lightning', { static: true })
-  private readonly lightningRef!: ElementRef<HTMLElement>;
 
   private ctx: CanvasRenderingContext2D | null = null;
   private raf = 0;
@@ -143,7 +123,6 @@ export class RainOverlay implements AfterViewInit, OnDestroy {
   private windDeg = 12;
   private targetWindDeg = 12;
   private nextWindChange = performance.now() + 2800;
-  private lastThunder = 0;
 
   private readonly fx = {
     intensity: 0.18,
@@ -362,15 +341,6 @@ export class RainOverlay implements AfterViewInit, OnDestroy {
     }
   }
 
-  private triggerThunder(): void {
-    const el = this.lightningRef?.nativeElement;
-    if (!el) return;
-    el.style.opacity = '0.92';
-    window.setTimeout(() => (el.style.opacity = '0.2'), 75);
-    window.setTimeout(() => (el.style.opacity = '0.78'), 135);
-    window.setTimeout(() => (el.style.opacity = '0'), 340);
-  }
-
   private updateNaturalWind(now: number): void {
     if (now >= this.nextWindChange) {
       this.targetWindDeg = Math.round(Math.random() * 48 - 24);
@@ -379,11 +349,6 @@ export class RainOverlay implements AfterViewInit, OnDestroy {
     this.windDeg += (this.targetWindDeg - this.windDeg) * 0.012;
     const gust = Math.sin(now * 0.0012) * 1.8;
     this.fx.windDeg = this.windDeg + gust;
-
-    if (now - this.lastThunder > 9000 + Math.random() * 8000) {
-      this.lastThunder = now;
-      this.triggerThunder();
-    }
   }
 
   private roundedRectPath(
