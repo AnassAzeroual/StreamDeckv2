@@ -22,7 +22,7 @@ describe('AppThemeStore', () => {
   });
 
   it('defines three distinct app themes', () => {
-    expect(APP_THEMES.map((theme) => theme.id)).toEqual(['midnight', 'ember', 'daylight']);
+    expect(APP_THEMES.map((theme) => theme.id)).toEqual(['midnight', 'aurora', 'daylight']);
     expect(new Set(APP_THEMES.map((theme) => theme.themeColor)).size).toBe(3);
   });
 
@@ -35,11 +35,11 @@ describe('AppThemeStore', () => {
 
   it('switches themes, updates browser chrome and persists the choice', () => {
     const store = TestBed.inject(AppThemeStore);
-    store.select('ember');
-    expect(store.theme().id).toBe('ember');
-    expect(document.documentElement.dataset['theme']).toBe('ember');
-    expect(meta?.content).toBe('#0e0a08');
-    expect(localStorage.getItem(APP_THEME_STORAGE_KEY)).toBe('ember');
+    store.select('aurora');
+    expect(store.theme().id).toBe('aurora');
+    expect(document.documentElement.dataset['theme']).toBe('aurora');
+    expect(meta?.content).toBe('#08110f');
+    expect(localStorage.getItem(APP_THEME_STORAGE_KEY)).toBe('aurora');
 
     store.select('daylight');
     expect(store.theme().id).toBe('daylight');

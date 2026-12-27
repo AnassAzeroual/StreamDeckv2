@@ -1,6 +1,6 @@
 /* StreamDeck v2 — design tokens.
    App-wide themes are selected with <html data-theme="...">. Midnight is the
-   default; Ember and Daylight override the same semantic roles. Key tiles are
+   default; Aurora and Daylight override the same semantic roles. Key tiles are
    physical dark objects in every theme, so their ink/border tokens stay fixed. */
 
 :root {
@@ -71,32 +71,32 @@
     sans-serif;
 }
 
-/* Ember — warm espresso, amber light, coral embers. */
-:root[data-theme='ember'] {
+/* Aurora — deep emerald night, teal light, violet aurora. */
+:root[data-theme='aurora'] {
   color-scheme: dark;
 
-  --bg: #0e0a08;
-  --bg-elevated: #17100c;
-  --panel: #1d1410;
-  --panel-2: #281a14;
-  --border: #3d2b22;
-  --border-strong: #5a3f30;
-  --text: #f8ece0;
-  --muted: #c7ad97;
-  --faint: #9c806b;
-  --accent: #fb923c;
-  --accent-strong: #f97316;
-  --on-accent: #271104;
-  --accent-gradient-start: #fbbf24;
-  --accent-gradient-end: #f97316;
-  --accent-gradient-hover-start: #fcd34d;
-  --accent-gradient-hover-end: #fb923c;
-  --accent-text: #ffe8d5;
-  --accent-text-soft: #fed7aa;
-  --accent-text-strong: #fdba74;
-  --success: #4ade80;
-  --success-text: #86efac;
-  --success-text-soft: #bbf7d0;
+  --bg: #08110f;
+  --bg-elevated: #0c1715;
+  --panel: #10201d;
+  --panel-2: #162923;
+  --border: #23463f;
+  --border-strong: #31675b;
+  --text: #e8f7f2;
+  --muted: #9fc6bc;
+  --faint: #7aa69b;
+  --accent: #2dd4bf;
+  --accent-strong: #14b8a6;
+  --on-accent: #03211b;
+  --accent-gradient-start: #5eead4;
+  --accent-gradient-end: #14b8a6;
+  --accent-gradient-hover-start: #99f6e4;
+  --accent-gradient-hover-end: #2dd4bf;
+  --accent-text: #ccfbf1;
+  --accent-text-soft: #99f6e4;
+  --accent-text-strong: #5eead4;
+  --success: #34d399;
+  --success-text: #6ee7b7;
+  --success-text-soft: #a7f3d0;
   --danger: #fb7185;
   --danger-text: #fecdd3;
   --danger-text-soft: #ffe4e6;
@@ -105,14 +105,14 @@
   --warning-text-soft: #fef3c7;
   --warning-text-strong: #fcd34d;
   --warning-text-bright: #fde68a;
-  --violet: #f472b6;
-  --violet-text: #fbcfe8;
-  --text-soft: #e7d3c1;
-  --key-accent-default: #fdba74;
-  --well: #0a0705;
-  --field: #1b120d;
-  --raised: #2a1b13;
-  --shadow: 0 18px 50px -20px rgba(0, 0, 0, 0.72);
+  --violet: #d946ef;
+  --violet-text: #f5d0fe;
+  --text-soft: #d7ebe5;
+  --key-accent-default: #5eead4;
+  --well: #050d0b;
+  --field: #0c1916;
+  --raised: #14261f;
+  --shadow: 0 18px 50px -20px rgba(0, 0, 0, 0.68);
 }
 
 /* Daylight — warm linen, ink, deep teal, terracotta secondary. */

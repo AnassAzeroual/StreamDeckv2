@@ -545,8 +545,8 @@ flowchart LR
   persistent lit/breathing glow for active toggles. Script
   source is stored in the app; no external file or `server.toml` edit needed.
 - **App-wide themes:** **Settings → Appearance** offers three complete looks —
-  **Midnight** (deep navy + electric cyan + violet glow), **Ember** (warm espresso
-  + amber + coral embers), and **Daylight** (warm linen + deep teal + terracotta).
+  **Midnight** (deep navy + electric cyan + violet glow), **Aurora** (deep emerald night
+  + teal light + violet aurora), and **Daylight** (warm linen + deep teal + terracotta).
   Choosing a theme recolors every screen, card, form, dialog, menu, chip, button,
   deck chrome and native window titlebar immediately; the choice is saved on this
   device (localStorage) and applied before Angular boots so there is no flash.

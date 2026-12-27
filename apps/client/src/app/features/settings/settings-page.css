@@ -393,17 +393,17 @@ a.primary-button {
   --tp-glow-2: rgba(168, 85, 247, 0.22);
 }
 
-.theme-preview[data-theme-preview='ember'] {
-  --tp-bg: #0e0a08;
-  --tp-panel: #1d1410;
-  --tp-surface: #281a14;
-  --tp-border: #5a3f30;
-  --tp-text: #f8ece0;
-  --tp-muted: #9c806b;
-  --tp-accent: #fb923c;
-  --tp-accent-2: #f472b6;
-  --tp-glow: rgba(251, 146, 60, 0.4);
-  --tp-glow-2: rgba(244, 114, 182, 0.2);
+.theme-preview[data-theme-preview='aurora'] {
+  --tp-bg: #08110f;
+  --tp-panel: #10201d;
+  --tp-surface: #162923;
+  --tp-border: #31675b;
+  --tp-text: #e8f7f2;
+  --tp-muted: #7aa69b;
+  --tp-accent: #2dd4bf;
+  --tp-accent-2: #d946ef;
+  --tp-glow: rgba(45, 212, 191, 0.4);
+  --tp-glow-2: rgba(217, 70, 239, 0.22);
 }
 
 .theme-preview[data-theme-preview='daylight'] {
