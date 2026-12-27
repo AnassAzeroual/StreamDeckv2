@@ -5,6 +5,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   HostListener,
+  computed,
   effect,
   inject,
 } from '@angular/core';
@@ -19,6 +20,7 @@ import { ClientStore } from './core/state/client-store';
 import { isRootRoute, syncTargetFor } from './core/state/navigation';
 import { StartupAutoConnect } from './core/state/startup-auto-connect';
 import { ClientUpdate } from './core/platform/client-update';
+import { AppThemeStore } from './core/platform/app-theme';
 
 @Component({
   selector: 'app-root',
@@ -34,6 +36,9 @@ export class App {
   private readonly location = inject(Location);
   private readonly startupAutoConnect = inject(StartupAutoConnect);
   private readonly update = inject(ClientUpdate);
+  private readonly themeStore = inject(AppThemeStore);
+
+  protected readonly rainyDay = computed(() => this.themeStore.theme().id === 'rainy-day');
 
   constructor() {
     // Update availability must not depend on a successful deck connection:
