@@ -97,6 +97,7 @@ export class RainOverlay implements AfterViewInit, OnDestroy {
   private ctx: CanvasRenderingContext2D | null = null;
   private raf = 0;
   private frame = 0;
+  private lastTime = 0;
   private cw = 0;
   private ch = 0;
   private dpr = 1;
@@ -157,8 +158,12 @@ export class RainOverlay implements AfterViewInit, OnDestroy {
   private readonly loop = (time: number) => {
     this.frame += 1;
     if (this.frame % 24 === 0) this.cacheKeyRects();
-    this.updateNaturalWind(time);
-    this.updateAndDrawRain();
+    if (this.lastTime === 0) this.lastTime = time;
+    const dt = Math.min((time - this.lastTime) / 1000, 0.05);
+    this.lastTime = time;
+    const frameScale = dt * 60;
+    this.updateNaturalWind(time, frameScale);
+    this.updateAndDrawRain(frameScale);
     this.raf = requestAnimationFrame(this.loop);
   };
 
@@ -189,6 +194,7 @@ export class RainOverlay implements AfterViewInit, OnDestroy {
 
   private start(): void {
     cancelAnimationFrame(this.raf);
+    this.lastTime = 0;
     this.raf = requestAnimationFrame(this.loop);
   }
 
@@ -341,12 +347,12 @@ export class RainOverlay implements AfterViewInit, OnDestroy {
     }
   }
 
-  private updateNaturalWind(now: number): void {
+  private updateNaturalWind(now: number, frameScale: number): void {
     if (now >= this.nextWindChange) {
       this.targetWindDeg = Math.round(Math.random() * 48 - 24);
       this.nextWindChange = now + 3000 + Math.random() * 4000;
     }
-    this.windDeg += (this.targetWindDeg - this.windDeg) * 0.012;
+    this.windDeg += (this.targetWindDeg - this.windDeg) * (0.012 * frameScale);
     const gust = Math.sin(now * 0.0012) * 1.8;
     this.fx.windDeg = this.windDeg + gust;
   }
@@ -403,9 +409,10 @@ export class RainOverlay implements AfterViewInit, OnDestroy {
     ctx.restore();
   }
 
-  private updateAndDrawRain(): void {
+  private updateAndDrawRain(frameScale: number): void {
     const ctx = this.ctx;
     if (!ctx) return;
+    const fs = Math.max(0, Math.min(frameScale, 2.5));
     ctx.clearRect(0, 0, this.cw, this.ch);
 
     const windRad = (this.fx.windDeg * Math.PI) / 180;
@@ -423,14 +430,14 @@ export class RainOverlay implements AfterViewInit, OnDestroy {
     for (let i = 0; i < this.fallingRain.length; i += 1) {
       const s = this.fallingRain[i];
       if (!s) continue;
-      let dx = windX * s.speed * 0.85;
-      const dy = s.speed;
+      let dx = windX * s.speed * 0.85 * fs;
+      const dy = s.speed * fs;
 
       const distX = s.x - this.mouseX;
       const distY = s.y - this.mouseY;
       const dist = Math.hypot(distX, distY);
       if (dist < 85 && dist > 1) {
-        const push = (1 - dist / 85) * 3.5;
+        const push = (1 - dist / 85) * 3.5 * fs;
         dx += (distX / dist) * push;
       }
 
@@ -456,7 +463,10 @@ export class RainOverlay implements AfterViewInit, OnDestroy {
       }
     }
 
-    if (this.keyRects.length > 0 && Math.random() < 0.14 + this.fx.intensity * 0.45) {
+    if (
+      this.keyRects.length > 0 &&
+      Math.random() < Math.min(1, (0.14 + this.fx.intensity * 0.45) * fs)
+    ) {
       const chosen = this.keyRects[Math.floor(Math.random() * this.keyRects.length)];
       if (chosen && (chosen.isKey || Math.random() < 0.35)) this.spawnGlassDrop(chosen);
     }
@@ -466,7 +476,7 @@ export class RainOverlay implements AfterViewInit, OnDestroy {
         this.fx.splashMode === 'storm'
           ? 0.025 + this.fx.intensity * 0.055
           : 0.01 + this.fx.intensity * 0.02;
-      if (Math.random() < impactChance) {
+      if (Math.random() < Math.min(1, impactChance * fs)) {
         const active = this.keyRects.filter((k) => k.isKey);
         const pickActive = active.length > 0 && Math.random() < 0.72;
         const pool = pickActive ? active : this.keyRects;
@@ -479,7 +489,7 @@ export class RainOverlay implements AfterViewInit, OnDestroy {
     for (let i = this.bezelFlashes.length - 1; i >= 0; i -= 1) {
       const f = this.bezelFlashes[i];
       if (!f) continue;
-      f.alpha -= 0.045;
+      f.alpha -= 0.045 * fs;
       if (f.alpha <= 0) {
         this.bezelFlashes.splice(i, 1);
         continue;
@@ -500,9 +510,9 @@ export class RainOverlay implements AfterViewInit, OnDestroy {
     for (let i = this.impactRings.length - 1; i >= 0; i -= 1) {
       const ring = this.impactRings[i];
       if (!ring) continue;
-      ring.r += (ring.maxR - ring.r) * 0.18 + 0.65;
-      ring.alpha -= 0.042;
-      ring.lineWidth = Math.max(0.5, ring.lineWidth * 0.94);
+      ring.r += ((ring.maxR - ring.r) * 0.18 + 0.65) * fs;
+      ring.alpha -= 0.042 * fs;
+      ring.lineWidth = Math.max(0.5, ring.lineWidth * Math.pow(0.94, fs));
       if (ring.alpha <= 0 || ring.r >= ring.maxR) {
         this.impactRings.splice(i, 1);
         continue;
@@ -538,7 +548,7 @@ export class RainOverlay implements AfterViewInit, OnDestroy {
     for (let i = this.trails.length - 1; i >= 0; i -= 1) {
       const tr = this.trails[i];
       if (!tr) continue;
-      tr.alpha -= 0.014;
+      tr.alpha -= 0.014 * fs;
       if (tr.alpha <= 0) {
         this.trails.splice(i, 1);
         continue;
@@ -555,10 +565,10 @@ export class RainOverlay implements AfterViewInit, OnDestroy {
       if (!d) continue;
 
       if (d.fling) {
-        d.x += d.vx;
-        d.y += d.vy;
-        d.vy += 0.38;
-        d.r *= 0.97;
+        d.x += d.vx * fs;
+        d.y += d.vy * fs;
+        d.vy += 0.38 * fs;
+        d.r *= Math.pow(0.97, fs);
         if (d.r < 0.4 || d.y > this.ch + 20) {
           this.glassDrops.splice(i, 1);
           continue;
@@ -587,19 +597,20 @@ export class RainOverlay implements AfterViewInit, OnDestroy {
       if (!drop) continue;
       if (
         !drop.sliding &&
-        (drop.r > 4.0 * this.fx.dropScale || Math.random() < 0.0028 * this.fx.intensity)
+        (drop.r > 4.0 * this.fx.dropScale ||
+          Math.random() < Math.min(1, 0.0028 * this.fx.intensity * fs))
       ) {
         drop.sliding = true;
         drop.vy = 0.25 + Math.random() * 0.45;
       }
 
       if (drop.sliding) {
-        drop.wobble += 0.14;
-        drop.vy = Math.min(2.4 + drop.r * 0.28, drop.vy + 0.032);
-        drop.x += Math.sin(drop.wobble) * 0.28;
-        drop.y += drop.vy;
+        drop.wobble += 0.14 * fs;
+        drop.vy = Math.min(2.4 + drop.r * 0.28, drop.vy + 0.032 * fs);
+        drop.x += Math.sin(drop.wobble) * 0.28 * fs;
+        drop.y += drop.vy * fs;
 
-        if (Math.random() < 0.45) {
+        if (Math.random() < Math.min(1, 0.45 * fs)) {
           this.trails.push({
             x: drop.x,
             y: drop.y - drop.r * 0.6,
@@ -632,11 +643,11 @@ export class RainOverlay implements AfterViewInit, OnDestroy {
     for (let i = this.splatter.length - 1; i >= 0; i -= 1) {
       const p = this.splatter[i];
       if (!p) continue;
-      p.vx *= 0.985;
-      p.x += p.vx;
-      p.y += p.vy;
-      p.vy += 0.26;
-      p.alpha -= p.glossy ? 0.024 : 0.03;
+      p.vx *= Math.pow(0.985, fs);
+      p.x += p.vx * fs;
+      p.y += p.vy * fs;
+      p.vy += 0.26 * fs;
+      p.alpha -= (p.glossy ? 0.024 : 0.03) * fs;
 
       if (
         p.canStick &&
