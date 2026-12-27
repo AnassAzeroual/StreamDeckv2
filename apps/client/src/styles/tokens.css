@@ -6,11 +6,12 @@
 :root {
   color-scheme: dark;
 
-  /* Fixed key-object colors (never swap with the page theme). */
+  /* Default key-object colors (overridden by each theme so keys follow it). */
   --key-ink: #f1f5f9;
   --key-muted: #a5b4cc;
   --key-border: #2b3a5c;
   --key-surface: #121c31;
+  --key-surface-2: #0a1120;
   --key-accent-default: #38bdf8;
 
   /* Midnight — deep navy canvas, electric cyan, violet night glow. */
@@ -108,6 +109,11 @@
   --violet: #d946ef;
   --violet-text: #f5d0fe;
   --text-soft: #d7ebe5;
+  --key-ink: #e8f7f2;
+  --key-muted: #9fc6bc;
+  --key-border: #31675b;
+  --key-surface: #14261f;
+  --key-surface-2: #0a1412;
   --key-accent-default: #5eead4;
   --well: #050d0b;
   --field: #0c1916;
@@ -152,6 +158,11 @@
   --violet: #c2410c;
   --violet-text: #7c2d12;
   --text-soft: #3b4452;
+  --key-ink: #23272f;
+  --key-muted: #5d6470;
+  --key-border: #b6aa94;
+  --key-surface: #fffdf8;
+  --key-surface-2: #f2ecdf;
   --key-accent-default: #5eead4;
   --well: #e6dfd1;
   --field: #eae3d5;
@@ -196,6 +207,11 @@
   --violet: #a855f7;
   --violet-text: #6b21a8;
   --text-soft: #4a3340;
+  --key-ink: #3a2530;
+  --key-muted: #7a5a68;
+  --key-border: #dfa4b5;
+  --key-surface: #fff0f4;
+  --key-surface-2: #fbe4ec;
   --key-accent-default: #f472b6;
   --well: #f7dce6;
   --field: #fbe7ef;

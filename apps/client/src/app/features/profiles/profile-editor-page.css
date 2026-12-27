@@ -795,7 +795,7 @@
   background: linear-gradient(
     160deg,
     color-mix(in srgb, var(--key-accent) 21%, var(--key-surface)),
-    rgba(7, 13, 25, 0.98)
+    var(--key-surface-2)
   );
   color: var(--key-ink);
   font: inherit;
@@ -810,7 +810,7 @@
     box-shadow 0.24s ease,
     background 0.24s ease;
   box-shadow:
-    0 10px 0 -2px color-mix(in srgb, var(--key-accent) 30%, #06101e),
+    0 10px 0 -2px color-mix(in srgb, var(--key-accent) 30%, var(--key-surface-2)),
     0 24px 30px -15px rgba(0, 0, 0, 0.92),
     0 0 38px -18px var(--key-accent),
     inset 0 1px 0 rgba(255, 255, 255, 0.18),
@@ -883,9 +883,9 @@
   top: 8px;
   right: 8px;
   padding: 2px 5px;
-  border: 1px solid rgba(148, 163, 184, 0.24);
+  border: 1px solid color-mix(in srgb, var(--key-border) 72%, transparent);
   border-radius: 999px;
-  background: rgba(4, 9, 18, 0.5);
+  background: color-mix(in srgb, var(--key-surface-2) 72%, transparent);
   color: var(--key-muted);
   font-size: 0.52rem;
   font-weight: 800;
@@ -922,10 +922,10 @@
   background: linear-gradient(
     155deg,
     color-mix(in srgb, var(--key-accent) 36%, var(--key-surface)),
-    color-mix(in srgb, var(--key-accent) 9%, #07101d)
+    color-mix(in srgb, var(--key-accent) 9%, var(--key-surface-2))
   );
   box-shadow:
-    0 10px 0 -2px color-mix(in srgb, var(--key-accent) 48%, #06101e),
+    0 10px 0 -2px color-mix(in srgb, var(--key-accent) 48%, var(--key-surface-2)),
     0 0 0 1px color-mix(in srgb, var(--key-accent) 76%, white),
     0 0 46px 0 color-mix(in srgb, var(--key-accent) 72%, transparent),
     0 26px 34px -18px rgba(0, 0, 0, 0.95),
@@ -937,8 +937,8 @@
 .key-editor-preview.key-has-bg {
   background: linear-gradient(
     160deg,
-    color-mix(in srgb, var(--key-bg) 60%, #0b1425),
-    color-mix(in srgb, var(--key-bg) 22%, #050b17)
+    color-mix(in srgb, var(--key-bg) 60%, var(--key-surface)),
+    color-mix(in srgb, var(--key-bg) 22%, var(--key-surface-2))
   );
 }
 
@@ -957,15 +957,15 @@
 }
 
 .key-editor-preview.is-lit .key-preview-state {
-  border-color: rgba(186, 230, 253, 0.62);
-  background: rgba(56, 189, 248, 0.22);
-  color: #e0f2fe;
+  border-color: color-mix(in srgb, var(--accent-text-soft) 62%, transparent);
+  background: color-mix(in srgb, var(--key-accent) 22%, transparent);
+  color: var(--accent-text);
 }
 
 .key-editor-preview.is-flashing {
   border-color: color-mix(in srgb, var(--key-accent) 80%, white);
   box-shadow:
-    0 10px 0 -2px color-mix(in srgb, var(--key-accent) 50%, #06101e),
+    0 10px 0 -2px color-mix(in srgb, var(--key-accent) 50%, var(--key-surface-2)),
     0 0 0 2px color-mix(in srgb, var(--key-accent) 72%, white),
     0 0 62px 10px color-mix(in srgb, var(--key-accent) 78%, transparent),
     0 26px 36px -16px rgba(0, 0, 0, 0.95),

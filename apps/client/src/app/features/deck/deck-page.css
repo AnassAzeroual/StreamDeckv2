@@ -29,7 +29,11 @@
   flex: 0 0 auto;
   display: grid;
   place-items: center;
-  background: linear-gradient(145deg, color-mix(in srgb, var(--accent) 28%, transparent), color-mix(in srgb, var(--violet) 24%, transparent));
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--accent) 28%, transparent),
+    color-mix(in srgb, var(--violet) 24%, transparent)
+  );
   border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
   color: var(--accent-text);
 }
@@ -210,7 +214,7 @@
   padding: 6px 5px;
   border-radius: clamp(10px, 2.6vw, 18px);
   border: 1px solid var(--key-border);
-  background: linear-gradient(165deg, rgba(23, 36, 62, 0.96), rgba(9, 15, 29, 0.96));
+  background: linear-gradient(165deg, var(--key-surface), var(--key-surface-2));
   color: var(--key-ink);
   text-align: center;
   overflow: hidden;
@@ -326,7 +330,8 @@ button.key-tile[aria-disabled='true']:active {
   height: 100%;
   border-radius: 0 999px 999px 0;
   background: var(--key-accent, var(--key-accent-default));
-  box-shadow: 0 0 10px color-mix(in srgb, var(--key-accent, var(--key-accent-default)) 75%, transparent);
+  box-shadow: 0 0 10px
+    color-mix(in srgb, var(--key-accent, var(--key-accent-default)) 75%, transparent);
   transition: width 0.95s linear;
 }
 
@@ -356,7 +361,8 @@ button.key-tile[aria-disabled='true']:active {
   letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
   color: var(--key-accent, var(--key-accent-default));
-  text-shadow: 0 0 18px color-mix(in srgb, var(--key-accent, var(--key-accent-default)) 55%, transparent);
+  text-shadow: 0 0 18px
+    color-mix(in srgb, var(--key-accent, var(--key-accent-default)) 55%, transparent);
   animation: countdown-pulse 1s ease-in-out infinite;
 }
 
@@ -443,7 +449,7 @@ button.key-tile[aria-disabled='true']:active {
 
 .key-unavailable .key-icon,
 .key-offline .key-icon {
-  color: #94a3b8;
+  color: var(--key-muted);
   filter: none;
 }
 
@@ -459,14 +465,19 @@ button.key-tile[aria-disabled='true']:active {
       color-mix(in srgb, var(--key-accent, var(--key-accent-default)) 24%, transparent),
       transparent 66%
     ),
-    linear-gradient(165deg, rgba(26, 44, 74, 0.98), rgba(11, 19, 35, 0.98));
+    linear-gradient(
+      165deg,
+      color-mix(in srgb, var(--key-accent, var(--key-accent-default)) 16%, var(--key-surface)),
+      var(--key-surface-2)
+    );
   transform: perspective(900px) translateY(-2px) rotateX(1.5deg) rotateY(-1.2deg) scale(1.012);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.22),
     inset 0 0 28px color-mix(in srgb, var(--key-accent, var(--key-accent-default)) 16%, transparent),
     0 0 0 1px var(--key-accent, var(--key-accent-default)),
     0 0 34px -4px color-mix(in srgb, var(--key-accent, var(--key-accent-default)) 78%, transparent),
-    0 5px 0 -1px color-mix(in srgb, var(--key-accent, var(--key-accent-default)) 38%, #06101e),
+    0 5px 0 -1px
+      color-mix(in srgb, var(--key-accent, var(--key-accent-default)) 38%, var(--key-surface-2)),
     0 15px 28px -14px rgba(0, 0, 0, 0.9);
   animation: deck-lit-breathe 2.8s ease-in-out infinite;
   z-index: 1;
@@ -631,8 +642,8 @@ button.key-tile[aria-disabled='true']:active {
 .key-tile.key-has-bg {
   background: linear-gradient(
     160deg,
-    color-mix(in srgb, var(--key-bg) 60%, #0b1425),
-    color-mix(in srgb, var(--key-bg) 22%, #050b17)
+    color-mix(in srgb, var(--key-bg) 60%, var(--key-surface)),
+    color-mix(in srgb, var(--key-bg) 22%, var(--key-surface-2))
   );
 }
 
@@ -970,7 +981,8 @@ button.key-tile[aria-disabled='true']:active {
 
 .key-tile[data-animation='ripple'] .key-anim-fx {
   border: 2px solid color-mix(in srgb, var(--key-accent, var(--key-accent-default)) 78%, white);
-  box-shadow: 0 0 22px color-mix(in srgb, var(--key-accent, var(--key-accent-default)) 55%, transparent);
+  box-shadow: 0 0 22px
+    color-mix(in srgb, var(--key-accent, var(--key-accent-default)) 55%, transparent);
 }
 
 .key-tile[data-animation='ripple'].key-active .key-anim-fx,
