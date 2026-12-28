@@ -310,7 +310,7 @@ class MainActivity : TauriActivity() {
             Log.w(TAG_UPDATE, "server hint rejected: $normalized is not newer than installed")
             return false
         }
-        val assetName = "StreamDeck-$normalized-android.apk"
+        val assetName = "streamDeckv2-android-$normalized.apk"
         val assetUrl =
             "https://github.com/AnassAzeroual/StreamDeckv2/releases/download/v$normalized/$assetName"
         if (!isAllowedUpdateAssetUrl(assetUrl)) {
@@ -380,7 +380,7 @@ class MainActivity : TauriActivity() {
 
     private fun findAndroidAsset(assets: JSONArray?, version: String): JSONObject? {
         if (assets == null) return null
-        val exactName = "StreamDeck-$version-android.apk"
+        val exactName = "streamDeckv2-android-$version.apk"
         var fallback: JSONObject? = null
         for (index in 0 until assets.length()) {
             val asset = assets.optJSONObject(index) ?: continue
@@ -388,7 +388,7 @@ class MainActivity : TauriActivity() {
             if (name == exactName) return asset
             if (
                 fallback == null &&
-                Regex("^StreamDeck-\\d+(?:\\.\\d+)*-android\\.apk$").matches(name)
+                Regex("^streamDeckv2-android-\\d+(?:\\.\\d+)*\\.apk$").matches(name)
             ) {
                 fallback = asset
             }

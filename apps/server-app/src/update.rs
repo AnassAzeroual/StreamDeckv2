@@ -263,8 +263,8 @@ fn fetch_latest_release() -> Result<LatestRelease, String> {
 
 #[cfg(target_os = "windows")]
 fn update_package(version: &str, tag: &str) -> Result<UpdatePackage, String> {
-    let installer_name = format!("StreamDeck-Server-{version}-windows-x64.exe");
-    let app_name = format!("StreamDeck-Server-App-{version}-windows-x64.exe");
+    let installer_name = format!("streamDeckv2-server-windows-64-{version}.exe");
+    let app_name = format!("streamDeckv2-server-app-windows-64-{version}.exe");
     let asset_base = format!("{}/{}", streamdeck_update::RELEASES_DOWNLOAD_BASE, tag);
     let installer_url = format!("{asset_base}/{installer_name}");
     let app_url = format!("{asset_base}/{app_name}");
@@ -283,7 +283,7 @@ fn update_package(version: &str, tag: &str) -> Result<UpdatePackage, String> {
 
 #[cfg(target_os = "macos")]
 fn update_package(version: &str, tag: &str) -> Result<UpdatePackage, String> {
-    let dmg_name = format!("StreamDeck-Server-App-{version}-macos-universal.dmg");
+    let dmg_name = format!("streamDeckv2-server-macos-64-{version}.dmg");
     let asset_base = format!("{}/{}", streamdeck_update::RELEASES_DOWNLOAD_BASE, tag);
     let dmg_url = format!("{asset_base}/{dmg_name}");
     let checksum_url = format!("{asset_base}/{dmg_name}.sha256");
@@ -369,10 +369,10 @@ mod tests {
         else {
             panic!("expected macOS update package");
         };
-        assert_eq!(dmg_name, "StreamDeck-Server-App-0.4.99-macos-universal.dmg");
+        assert_eq!(dmg_name, "streamDeckv2-server-macos-64-0.4.99.dmg");
         assert_eq!(
             dmg_url,
-            "https://github.com/AnassAzeroual/StreamDeckv2/releases/download/v0.4.99/StreamDeck-Server-App-0.4.99-macos-universal.dmg"
+            "https://github.com/AnassAzeroual/StreamDeckv2/releases/download/v0.4.99/streamDeckv2-server-macos-64-0.4.99.dmg"
         );
         assert_eq!(checksum_url, format!("{dmg_url}.sha256"));
     }

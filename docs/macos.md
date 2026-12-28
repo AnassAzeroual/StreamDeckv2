@@ -18,7 +18,7 @@ Minimum macOS: **11.0 Big Sur**.
 
 ## Client
 
-Download `StreamDeck-<version>-macos-universal.dmg`, open it, and drag
+Download `streamDeckv2-client-macos-64-<version>.dmg`, open it, and drag
 **StreamDeck** to Applications.
 
 The build is self-signed and not notarized, so the first launch needs
@@ -28,7 +28,7 @@ for mDNS discovery.
 
 ## Server app
 
-Download `StreamDeck-Server-App-<version>-macos-universal.dmg`, open it, and
+Download `streamDeckv2-server-macos-64-<version>.dmg`, open it, and
 drag **StreamDeck Server** to Applications. The same volume includes
 **StreamDeck Server CLI** for Terminal/headless use.
 

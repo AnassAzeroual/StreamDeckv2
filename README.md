@@ -25,12 +25,12 @@ Prebuilt downloads are attached to the latest GitHub Release:
 
 | Platform | Asset | Notes |
 |---|---|---|
-| **Windows client** | `StreamDeck-<version>-windows-x64-client.exe` or `StreamDeck-Client-Setup-<version>-windows-x64.exe` | Unsigned: SmartScreen may ask **More info → Run anyway**. **Double-click the client exe** (v0.4.8+): it installs itself to `%LOCALAPPDATA%\StreamDeck\Client`, creates Desktop + Start Menu shortcuts and starts. The NSIS Setup exe is the equivalent traditional installer (shortcuts + uninstaller). |
-| **Windows server** | `StreamDeck-Server-App-<version>-windows-x64.exe` | **Double-click it** (v0.4.7+): it installs itself to `%LOCALAPPDATA%\StreamDeck\Server`, keeps config/data, creates Start Menu/Desktop/Startup shortcuts and starts. No CMD/PowerShell command or separate CLI is needed. |
-| **Windows headless CLI (optional)** | `StreamDeck-Server-<version>-windows-x64.exe` | Advanced/CLI use only; also kept while v0.4.5–0.4.7 server updaters still resolve that asset name. |
-| **Android** | `StreamDeck-<version>-android.apk` | arm64-v8a release-optimized APK (~12 MB), signed with the Android debug key for sideloading; allow install from unknown sources. On Android 17+ allow **Nearby devices** for discovery. v0.4.10+ supports **Scan QR code instead** on the pairing page (camera permission is requested on first use). Keeps the screen on while the deck is in the foreground; rotating the phone reflows only the keys while the header stays unchanged. |
-| **macOS client** | `StreamDeck-<version>-macos-universal.dmg` | Universal **Apple Silicon (M1–M6) + Intel** DMG, built by `release-macos.yml` and checksummed by a matching `.dmg.sha256`. Self-signed after v0.4.30 (not notarized): right-click → **Open** on first launch. See [docs/macos.md](docs/macos.md). |
-| **macOS server app** | `StreamDeck-Server-App-<version>-macos-universal.dmg` | Universal **Apple Silicon (M1–M6) + Intel** server control center + CLI in the DMG. Self-signed after v0.4.30 (not notarized): right-click → **Open**, then grant **Accessibility** for input actions and **Local Network**. See [docs/macos.md](docs/macos.md). |
+| **Windows client** | `streamDeckv2-client-windows-64-<version>.exe` or `streamDeckv2-client-setup-windows-64-<version>.exe` | Unsigned: SmartScreen may ask **More info → Run anyway**. **Double-click the client exe** (v0.4.8+): it installs itself to `%LOCALAPPDATA%\StreamDeck\Client`, creates Desktop + Start Menu shortcuts and starts. The NSIS Setup exe is the equivalent traditional installer (shortcuts + uninstaller). |
+| **Windows server** | `streamDeckv2-server-app-windows-64-<version>.exe` | **Double-click it** (v0.4.7+): it installs itself to `%LOCALAPPDATA%\StreamDeck\Server`, keeps config/data, creates Start Menu/Desktop/Startup shortcuts and starts. No CMD/PowerShell command or separate CLI is needed. |
+| **Windows headless CLI (optional)** | `streamDeckv2-server-windows-64-<version>.exe` | Advanced/CLI use only; optional headless server and installer. |
+| **Android** | `streamDeckv2-android-<version>.apk` | arm64-v8a release-optimized APK (~12 MB), signed with the Android debug key for sideloading; allow install from unknown sources. On Android 17+ allow **Nearby devices** for discovery. v0.4.10+ supports **Scan QR code instead** on the pairing page (camera permission is requested on first use). Keeps the screen on while the deck is in the foreground; rotating the phone reflows only the keys while the header stays unchanged. |
+| **macOS client** | `streamDeckv2-client-macos-64-<version>.dmg` | Universal **Apple Silicon (M1–M6) + Intel** DMG, built by `release-macos.yml` and checksummed by a matching `.dmg.sha256`. Self-signed after v0.4.30 (not notarized): right-click → **Open** on first launch. See [docs/macos.md](docs/macos.md). |
+| **macOS server app** | `streamDeckv2-server-macos-64-<version>.dmg` | Universal **Apple Silicon (M1–M6) + Intel** server control center + CLI in the DMG. Self-signed after v0.4.30 (not notarized): right-click → **Open**, then grant **Accessibility** for input actions and **Local Network**. See [docs/macos.md](docs/macos.md). |
 | **Linux** | build from source | See [docs/configuration.md](docs/configuration.md) and the quickstart below. |
 
 Each release also includes `SHA256SUMS.txt` and a macOS `.dmg.sha256`. This
@@ -544,13 +544,14 @@ flowchart LR
   motion with an immediate 3D press, an accent-colored 3D success flash, and a
   persistent lit/breathing glow for active toggles. Script
   source is stored in the app; no external file or `server.toml` edit needed.
-- **App-wide themes:** **Settings → Appearance** offers seven complete looks —
+- **App-wide themes:** **Settings → Appearance** offers eight complete looks —
   **Midnight** (deep navy + electric cyan + violet glow), **Aurora** (deep emerald night
   + teal light + violet aurora), **Daylight** (warm linen + deep teal + terracotta), and
   **Blush** (soft rose-petal white + pink/berry accents),
   **Rainy day** (dark storm window with falling rain and glass keys), and
   **Foggy day** (cold silver-blue volumetric mist with frosted glass keys), and
-  **Sunny day** (One UI weather-lock-screen daylight with sunbeams, lens flare and golden bokeh).
+  **Sunny day** (One UI weather-lock-screen daylight with sunbeams, lens flare and golden bokeh), and
+  **Moon night** (clear indigo sky with twinkling stars, shooting stars and a full moon).
   Choosing a theme recolors every screen, card, form, dialog, menu, chip, button,
   deck chrome and native window titlebar immediately; the choice is saved on this
   device (localStorage) and applied before Angular boots so there is no flash.

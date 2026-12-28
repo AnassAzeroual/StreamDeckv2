@@ -377,3 +377,52 @@
   --raised: #ffffff;
   --shadow: 0 22px 50px -26px rgba(15, 23, 42, 0.3);
 }
+
+/* Moon night — clear indigo sky, silver moonlight, full moon and shooting stars. */
+:root[data-theme='moon-night'] {
+  color-scheme: dark;
+
+  --bg: #040817;
+  --bg-elevated: #0a1226;
+  --panel: #0b142b;
+  --panel-2: #111c38;
+  --border: #243356;
+  --border-strong: #3a4f78;
+  --text: #eef2ff;
+  --muted: #a5b4d4;
+  --faint: #6b7da3;
+  --accent: #c7d2fe;
+  --accent-strong: #a5b4fc;
+  --on-accent: #0a1226;
+  --accent-gradient-start: #e0e7ff;
+  --accent-gradient-end: #a5b4fc;
+  --accent-gradient-hover-start: #eef2ff;
+  --accent-gradient-hover-end: #b4bcfc;
+  --accent-text: #dbe4ff;
+  --accent-text-soft: #c7d2fe;
+  --accent-text-strong: #a5b4fc;
+  --success: #4ade80;
+  --success-text: #86efac;
+  --success-text-soft: #bbf7d0;
+  --danger: #fb7185;
+  --danger-text: #fecdd3;
+  --danger-text-soft: #ffe4e6;
+  --warning: #fbbf24;
+  --warning-text: #fde68a;
+  --warning-text-soft: #fef3c7;
+  --warning-text-strong: #fcd34d;
+  --warning-text-bright: #fde68a;
+  --violet: #818cf8;
+  --violet-text: #c7d2fe;
+  --text-soft: #cbd5e1;
+  --key-ink: #f4f6ff;
+  --key-muted: #a5b4d4;
+  --key-border: #2c3d62;
+  --key-surface: #101a33;
+  --key-surface-2: #0a1226;
+  --key-accent-default: #cbd5e1;
+  --well: #060d1e;
+  --field: #0b142b;
+  --raised: #111c38;
+  --shadow: 0 20px 56px -20px rgba(0, 0, 0, 0.78);
+}

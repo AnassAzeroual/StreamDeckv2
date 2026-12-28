@@ -10,14 +10,14 @@ name: Build macOS apps
 #
 # Trigger it manually (Actions -> Build macOS apps -> Run workflow) with the
 # tag of an existing release, or from the API/CLI:
-#   gh workflow run release-macos.yml -f tag=v0.4.35
+#   gh workflow run release-macos.yml -f tag=v0.4.36
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing release tag to attach the macOS artifacts to (e.g. v0.4.35)
+        description: Existing release tag to attach the macOS artifacts to (e.g. v0.4.36)
         required: true
-        default: v0.4.35
+        default: v0.4.36
 
 permissions:
   contents: write
@@ -43,12 +43,12 @@ jobs:
           set -euo pipefail
           VERSION="${TAG#v}"
           names=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
-          if printf '%s\n' "$names" | grep -Fxq "StreamDeck-${VERSION}-macos-universal.dmg"; then
+          if printf '%s\n' "$names" | grep -Fxq "streamDeckv2-client-macos-64-${VERSION}.dmg"; then
             echo "client_exists=true" >> "$GITHUB_OUTPUT"
           else
             echo "client_exists=false" >> "$GITHUB_OUTPUT"
           fi
-          if printf '%s\n' "$names" | grep -Fxq "StreamDeck-Server-App-${VERSION}-macos-universal.dmg"; then
+          if printf '%s\n' "$names" | grep -Fxq "streamDeckv2-server-macos-64-${VERSION}.dmg"; then
             echo "server_exists=true" >> "$GITHUB_OUTPUT"
           else
             echo "server_exists=false" >> "$GITHUB_OUTPUT"
@@ -147,7 +147,7 @@ jobs:
           mkdir -p "$DMG_ROOT"
           cp -R "$CLIENT_APP" "$DMG_ROOT/"
           ln -s /Applications "$DMG_ROOT/Applications"
-          OUT="release-artifacts/StreamDeck-${VERSION}-macos-universal.dmg"
+          OUT="release-artifacts/streamDeckv2-client-macos-64-${VERSION}.dmg"
           mkdir -p release-artifacts
           rm -f "$OUT" "$OUT.sha256"
           hdiutil create -volname "StreamDeck" -srcfolder "$DMG_ROOT" -ov -format UDZO "$OUT"
@@ -159,7 +159,7 @@ jobs:
       - name: Upload client workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: streamdeck-macos-client-${{ inputs.tag }}
+          name: streamDeckv2-client-macos-64-${{ inputs.tag }}
           path: release-artifacts/*
           if-no-files-found: error
 
@@ -295,7 +295,7 @@ jobs:
           empty scripts folder in Contents/scripts. Runtime data (identity, pairings,
           profiles, logs) goes to ~/Library/Application Support/StreamDeck.
           EOF
-          OUT="release-artifacts/StreamDeck-Server-App-${VERSION}-macos-universal.dmg"
+          OUT="release-artifacts/streamDeckv2-server-macos-64-${VERSION}.dmg"
           mkdir -p release-artifacts
           rm -f "$OUT" "$OUT.sha256"
           hdiutil create -volname "StreamDeck Server" -srcfolder "$DMG_ROOT" -ov -format UDZO "$OUT"
@@ -307,7 +307,7 @@ jobs:
       - name: Verify universal server DMG contents
         run: |
           set -euo pipefail
-          DMG=$(find release-artifacts -maxdepth 1 -name 'StreamDeck-Server-App-*-macos-universal.dmg' | head -n 1)
+          DMG=$(find release-artifacts -maxdepth 1 -name 'streamDeckv2-server-macos-64-*.dmg' | head -n 1)
           MOUNT="$RUNNER_TEMP/streamdeck-server-mount"
           mkdir -p "$MOUNT"
           hdiutil attach -nobrowse -readonly -mountpoint "$MOUNT" "$DMG" >/dev/null
@@ -330,7 +330,7 @@ jobs:
       - name: Upload server workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: streamdeck-macos-server-${{ inputs.tag }}
+          name: streamDeckv2-server-macos-64-${{ inputs.tag }}
           path: release-artifacts/*
           if-no-files-found: error
 

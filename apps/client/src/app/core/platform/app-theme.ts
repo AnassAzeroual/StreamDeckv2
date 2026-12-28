@@ -5,7 +5,14 @@
 import { Injectable, signal } from '@angular/core';
 
 export type AppThemeId =
-  'midnight' | 'aurora' | 'daylight' | 'blush' | 'rainy-day' | 'foggy-day' | 'sunny-day';
+  | 'midnight'
+  | 'aurora'
+  | 'daylight'
+  | 'blush'
+  | 'rainy-day'
+  | 'foggy-day'
+  | 'sunny-day'
+  | 'moon-night';
 
 export interface AppThemeOption {
   readonly id: AppThemeId;
@@ -64,6 +71,13 @@ export const APP_THEMES: readonly AppThemeOption[] = [
     description: 'One UI daylight with golden sunbeams, lens flare and frosted glass keys.',
     themeColor: '#d2e7f9',
     scheme: 'light',
+  },
+  {
+    id: 'moon-night',
+    label: 'Moon night',
+    description: 'Clear indigo night with twinkling stars, falling stars and a full moon.',
+    themeColor: '#040817',
+    scheme: 'dark',
   },
 ];
 

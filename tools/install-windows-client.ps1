@@ -18,10 +18,10 @@ param(
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 if (-not $Source) {
-  # Release download: a StreamDeck-*-windows-x64-client.exe (or
+  # Release download: a streamDeckv2-client-windows-64-*.exe (or
   # streamdeck-client.exe) sitting next to this script.
   $Source = Get-ChildItem -LiteralPath $PSScriptRoot -File -ErrorAction SilentlyContinue |
-    Where-Object { $_.Name -like 'StreamDeck-*-windows-x64-client.exe' -or $_.Name -ieq 'streamdeck-client.exe' } |
+    Where-Object { $_.Name -like 'streamDeckv2-client-windows-64-*.exe' -or $_.Name -ieq 'streamdeck-client.exe' } |
     Sort-Object Name -Descending |
     Select-Object -First 1 -ExpandProperty FullName
   if (-not $Source) {
@@ -30,7 +30,7 @@ if (-not $Source) {
   }
 }
 if (-not (Test-Path -LiteralPath $Source -PathType Leaf)) {
-  throw "Client executable not found: $Source. Put StreamDeck-<version>-windows-x64-client.exe in this folder, or pass -Source <path>."
+  throw "Client executable not found: $Source. Put streamDeckv2-client-windows-64-<version>.exe in this folder, or pass -Source <path>."
 }
 
 $clientDir = Join-Path $env:LOCALAPPDATA 'StreamDeck\Client'

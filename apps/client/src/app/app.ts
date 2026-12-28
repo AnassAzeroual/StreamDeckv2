@@ -22,6 +22,7 @@ import { StartupAutoConnect } from './core/state/startup-auto-connect';
 import { ClientUpdate } from './core/platform/client-update';
 import { AppThemeStore } from './core/platform/app-theme';
 import { FogOverlay } from './core/ui/fog-overlay';
+import { MoonOverlay } from './core/ui/moon-overlay';
 import { RainOverlay } from './core/ui/rain-overlay';
 import { SunnyOverlay } from './core/ui/sunny-overlay';
 
@@ -37,6 +38,7 @@ import { SunnyOverlay } from './core/ui/sunny-overlay';
     RainOverlay,
     FogOverlay,
     SunnyOverlay,
+    MoonOverlay,
   ],
   templateUrl: './app.html',
   styleUrl: './app.css',
@@ -53,6 +55,7 @@ export class App {
   protected readonly rainyDay = computed(() => this.themeStore.theme().id === 'rainy-day');
   protected readonly foggyDay = computed(() => this.themeStore.theme().id === 'foggy-day');
   protected readonly sunnyDay = computed(() => this.themeStore.theme().id === 'sunny-day');
+  protected readonly moonNight = computed(() => this.themeStore.theme().id === 'moon-night');
 
   constructor() {
     // Update availability must not depend on a successful deck connection:

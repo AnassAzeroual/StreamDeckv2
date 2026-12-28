@@ -68,7 +68,7 @@ pub fn run() {
         .expect("failed to run StreamDeck client");
 }
 
-/// A downloaded release asset (`StreamDeck-<version>-windows-x64-client.exe`)
+/// A downloaded release asset (`streamDeckv2-client-windows-64-<version>.exe`)
 /// double-clicked from Downloads/Desktop should install the UI instead of
 /// running an uninstalled copy from Downloads. Copies itself to
 /// `%LOCALAPPDATA%\StreamDeck\Client`, recreates the Desktop/Start Menu
@@ -86,7 +86,7 @@ fn maybe_self_install_windows() {
         return;
     };
     let lower = name.to_ascii_lowercase();
-    if !(lower.starts_with("streamdeck-") && lower.ends_with("-windows-x64-client.exe")) {
+    if !(lower.starts_with("streamdeckv2-client-windows-64-") && lower.ends_with(".exe")) {
         return;
     }
     let Some(local_app_data) = std::env::var_os("LOCALAPPDATA") else {

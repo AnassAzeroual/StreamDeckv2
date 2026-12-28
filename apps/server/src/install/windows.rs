@@ -749,8 +749,8 @@ fn find_sibling_exe(current: &Path, kind: SiblingKind) -> Option<PathBuf> {
         SiblingKind::Cli => dir.join("streamdeck-server.exe"),
     };
     let versioned = match kind {
-        SiblingKind::App => dir.join(format!("StreamDeck-Server-App-{version}-windows-x64.exe")),
-        SiblingKind::Cli => dir.join(format!("StreamDeck-Server-{version}-windows-x64.exe")),
+        SiblingKind::App => dir.join(format!("streamDeckv2-server-app-windows-64-{version}.exe")),
+        SiblingKind::Cli => dir.join(format!("streamDeckv2-server-windows-64-{version}.exe")),
     };
     for candidate in [simple, versioned] {
         if candidate.is_file() && !same_path(&candidate, current) {
@@ -770,10 +770,10 @@ fn find_sibling_exe(current: &Path, kind: SiblingKind) -> Option<PathBuf> {
             .extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case("exe"));
         let matches = match kind {
-            SiblingKind::App => lower.starts_with("streamdeck-server-app") && is_exe,
+            SiblingKind::App => lower.starts_with("streamdeckv2-server-app-") && is_exe,
             SiblingKind::Cli => {
-                lower.starts_with("streamdeck-server-")
-                    && !lower.starts_with("streamdeck-server-app")
+                lower.starts_with("streamdeckv2-server-")
+                    && !lower.starts_with("streamdeckv2-server-app-")
                     && !lower.contains("setup")
                     && !lower.contains("installer")
                     && is_exe

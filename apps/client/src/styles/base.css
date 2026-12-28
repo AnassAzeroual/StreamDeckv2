@@ -437,6 +437,72 @@ html[data-theme='sunny-day'] button.key-tile:not(.key-empty):not([aria-disabled=
     inset 0 1px 0 #ffffff;
 }
 
+html[data-theme='moon-night'] .moon-key-ripple {
+  position: absolute;
+  z-index: 4;
+  border-radius: 9999px;
+  transform: scale(0);
+  pointer-events: none;
+  background: radial-gradient(
+    circle,
+    rgba(255, 255, 255, 0.85),
+    rgba(199, 210, 254, 0.35) 48%,
+    transparent 78%
+  );
+  animation: moon-key-ripple 0.65s ease-out forwards;
+}
+
+@keyframes moon-key-ripple {
+  to {
+    transform: scale(3.5);
+    opacity: 0;
+  }
+}
+
+/* Moon night — clear indigo sky and a full moon behind the frosted deck. */
+html[data-theme='moon-night'] body {
+  position: relative;
+  isolation: isolate;
+  background:
+    radial-gradient(ellipse 75% 60% at 82% 88%, rgba(148, 163, 184, 0.16), transparent 65%),
+    radial-gradient(ellipse 70% 50% at 15% 0%, rgba(49, 46, 129, 0.34), transparent 70%), var(--bg);
+}
+
+html[data-theme='moon-night'] body::before {
+  content: '';
+  position: fixed;
+  right: clamp(24px, 7vw, 96px);
+  bottom: clamp(54px, 12vh, 130px);
+  width: clamp(112px, 12vw, 184px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: -1;
+  background:
+    radial-gradient(circle at 31% 28%, rgba(148, 163, 184, 0.55) 0 7%, transparent 8%),
+    radial-gradient(circle at 60% 24%, rgba(148, 163, 184, 0.35) 0 5%, transparent 6%),
+    radial-gradient(circle at 68% 57%, rgba(148, 163, 184, 0.42) 0 12%, transparent 13%),
+    radial-gradient(circle at 38% 66%, rgba(148, 163, 184, 0.38) 0 10%, transparent 11%),
+    radial-gradient(circle at 52% 42%, rgba(148, 163, 184, 0.25) 0 6%, transparent 7%),
+    radial-gradient(circle at 34% 32%, #f8fafc 0%, #e2e8f0 42%, #cbd5e1 70%, #94a3b8 100%);
+  box-shadow:
+    inset -10px -12px 25px rgba(15, 23, 42, 0.25),
+    0 0 34px 8px rgba(226, 232, 240, 0.22),
+    0 0 120px 42px rgba(148, 163, 184, 0.16);
+  opacity: 0.94;
+  animation: moon-breath 9s ease-in-out infinite;
+}
+
+@keyframes moon-breath {
+  0%,
+  100% {
+    opacity: 0.9;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
 @keyframes dot-blink {
   50% {
     opacity: 0.35;

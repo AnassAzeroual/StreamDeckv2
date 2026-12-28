@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing release tag to attach the Windows artifacts to (e.g. v0.4.35)
+        description: Existing release tag to attach the Windows artifacts to (e.g. v0.4.36)
         required: true
-        default: v0.4.35
+        default: v0.4.36
 
 permissions:
   contents: write
@@ -80,10 +80,10 @@ jobs:
             Select-Object -First 1
           if (-not $nsis) { throw 'NSIS client installer was not produced' }
 
-          Copy-Item -LiteralPath $client -Destination "$stage/StreamDeck-$version-windows-x64-client.exe"
-          Copy-Item -LiteralPath $nsis.FullName -Destination "$stage/StreamDeck-Client-Setup-$version-windows-x64.exe"
-          Copy-Item -LiteralPath $server -Destination "$stage/StreamDeck-Server-$version-windows-x64.exe"
-          Copy-Item -LiteralPath $serverApp -Destination "$stage/StreamDeck-Server-App-$version-windows-x64.exe"
+          Copy-Item -LiteralPath $client -Destination "$stage/streamDeckv2-client-windows-64-$version.exe"
+          Copy-Item -LiteralPath $nsis.FullName -Destination "$stage/streamDeckv2-client-setup-windows-64-$version.exe"
+          Copy-Item -LiteralPath $server -Destination "$stage/streamDeckv2-server-windows-64-$version.exe"
+          Copy-Item -LiteralPath $serverApp -Destination "$stage/streamDeckv2-server-app-windows-64-$version.exe"
 
           $files = Get-ChildItem -LiteralPath $stage -File |
             Where-Object { $_.Name -ne 'SHA256SUMS.txt' } |

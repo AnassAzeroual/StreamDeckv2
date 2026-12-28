@@ -98,7 +98,7 @@ fn default_config_path() -> PathBuf {
     cwd
 }
 
-/// A downloaded release asset (`StreamDeck-Server-App-<version>-windows-x64.exe`)
+/// A downloaded release asset (`streamDeckv2-server-app-windows-64-<version>.exe`)
 /// double-clicked from Downloads/Desktop should install itself, not run as an
 /// unconfigured portable app that fails looking for `config/server.toml`.
 ///
@@ -125,7 +125,7 @@ fn should_auto_install(args: &Args, config_path: &Path) -> bool {
         return false;
     };
     let lower = name.to_ascii_lowercase();
-    lower.starts_with("streamdeck-server-app-") && lower.ends_with(".exe")
+    lower.starts_with("streamdeckv2-server-app-") && lower.ends_with(".exe")
 }
 
 /// Run the native server app (CLI entry point).

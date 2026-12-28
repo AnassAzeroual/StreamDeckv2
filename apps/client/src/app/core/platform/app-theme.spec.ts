@@ -21,7 +21,7 @@ describe('AppThemeStore', () => {
     delete document.documentElement.dataset['theme'];
   });
 
-  it('defines seven distinct app themes', () => {
+  it('defines eight distinct app themes', () => {
     expect(APP_THEMES.map((theme) => theme.id)).toEqual([
       'midnight',
       'aurora',
@@ -30,8 +30,9 @@ describe('AppThemeStore', () => {
       'rainy-day',
       'foggy-day',
       'sunny-day',
+      'moon-night',
     ]);
-    expect(new Set(APP_THEMES.map((theme) => theme.themeColor)).size).toBe(7);
+    expect(new Set(APP_THEMES.map((theme) => theme.themeColor)).size).toBe(8);
   });
 
   it('defaults to Midnight and marks the document', () => {
@@ -78,6 +79,12 @@ describe('AppThemeStore', () => {
     expect(document.documentElement.dataset['theme']).toBe('sunny-day');
     expect(meta?.content).toBe('#d2e7f9');
     expect(localStorage.getItem(APP_THEME_STORAGE_KEY)).toBe('sunny-day');
+
+    store.select('moon-night');
+    expect(store.theme().id).toBe('moon-night');
+    expect(document.documentElement.dataset['theme']).toBe('moon-night');
+    expect(meta?.content).toBe('#040817');
+    expect(localStorage.getItem(APP_THEME_STORAGE_KEY)).toBe('moon-night');
   });
 
   it('restores a stored theme and falls back from an unknown value', () => {

@@ -471,6 +471,19 @@ a.primary-button {
   --tp-glow-2: rgba(186, 230, 253, 0.6);
 }
 
+.theme-preview[data-theme-preview='moon-night'] {
+  --tp-bg: #040817;
+  --tp-panel: #0b142b;
+  --tp-surface: #101a33;
+  --tp-border: #3a4f78;
+  --tp-text: #eef2ff;
+  --tp-muted: #a5b4d4;
+  --tp-accent: #c7d2fe;
+  --tp-accent-2: #818cf8;
+  --tp-glow: rgba(199, 210, 254, 0.35);
+  --tp-glow-2: rgba(129, 140, 248, 0.24);
+}
+
 .theme-preview-head {
   position: absolute;
   top: 7px;

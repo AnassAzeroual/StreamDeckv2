@@ -167,7 +167,7 @@ fn start_platform_install(_latest: &LatestClient) -> Result<(), String> {
 fn fetch_latest_client() -> Result<LatestClient, String> {
     let release = streamdeck_update::fetch_latest_release("StreamDeck-Windows-Client")?;
     let version = release.version.clone();
-    let asset_name = format!("StreamDeck-{version}-windows-x64-client.exe");
+    let asset_name = format!("streamDeckv2-client-windows-64-{version}.exe");
     let asset_url = release.asset_url(&asset_name)?;
     Ok(LatestClient {
         newer: streamdeck_update::is_newer(&version, env!("CARGO_PKG_VERSION")),
@@ -182,7 +182,7 @@ fn fetch_latest_client() -> Result<LatestClient, String> {
 #[cfg(target_os = "macos")]
 fn fetch_latest_client() -> Result<LatestClient, String> {
     let latest = streamdeck_update::fetch_latest_version_public("StreamDeck-Client")?;
-    let asset_name = format!("StreamDeck-{}-macos-universal.dmg", latest.version);
+    let asset_name = format!("streamDeckv2-client-macos-64-{}.dmg", latest.version);
     let asset_url = format!(
         "{}/v{}/{asset_name}",
         streamdeck_update::RELEASES_DOWNLOAD_BASE,
@@ -210,11 +210,11 @@ fn fetch_latest_client() -> Result<LatestClient, String> {
 /// GitHub API call. Release asset names are deterministic for a version tag.
 fn latest_client_from_version(version: String) -> Result<LatestClient, String> {
     #[cfg(target_os = "macos")]
-    let asset_name = format!("StreamDeck-{version}-macos-universal.dmg");
+    let asset_name = format!("streamDeckv2-client-macos-64-{version}.dmg");
     #[cfg(target_os = "windows")]
-    let asset_name = format!("StreamDeck-{version}-windows-x64-client.exe");
+    let asset_name = format!("streamDeckv2-client-windows-64-{version}.exe");
     #[cfg(not(any(target_os = "windows", target_os = "macos")))]
-    let asset_name = format!("StreamDeck-{version}");
+    let asset_name = format!("streamDeckv2-client-{version}");
     let asset_url = format!(
         "{}/v{version}/{asset_name}",
         streamdeck_update::RELEASES_DOWNLOAD_BASE
@@ -286,21 +286,21 @@ mod tests {
         assert_eq!(latest.version, "0.4.99");
         #[cfg(target_os = "macos")]
         {
-            assert_eq!(latest.asset_name, "StreamDeck-0.4.99-macos-universal.dmg");
+            assert_eq!(latest.asset_name, "streamDeckv2-client-macos-64-0.4.99.dmg");
             assert_eq!(
                 latest.asset_url,
-                "https://github.com/AnassAzeroual/StreamDeckv2/releases/download/v0.4.99/StreamDeck-0.4.99-macos-universal.dmg"
+                "https://github.com/AnassAzeroual/StreamDeckv2/releases/download/v0.4.99/streamDeckv2-client-macos-64-0.4.99.dmg"
             );
         }
         #[cfg(target_os = "windows")]
         {
             assert_eq!(
                 latest.asset_name,
-                "StreamDeck-0.4.99-windows-x64-client.exe"
+                "streamDeckv2-client-windows-64-0.4.99.exe"
             );
             assert_eq!(
                 latest.asset_url,
-                "https://github.com/AnassAzeroual/StreamDeckv2/releases/download/v0.4.99/StreamDeck-0.4.99-windows-x64-client.exe"
+                "https://github.com/AnassAzeroual/StreamDeckv2/releases/download/v0.4.99/streamDeckv2-client-windows-64-0.4.99.exe"
             );
         }
         assert!(streamdeck_update::allowed_asset_url(&latest.asset_url));

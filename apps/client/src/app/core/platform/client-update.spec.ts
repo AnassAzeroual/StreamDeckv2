@@ -16,7 +16,7 @@ const base = {
   latestVersion: '0.4.1',
   releaseName: 'StreamDeck v0.4.1',
   releaseUrl: 'https://github.com/AnassAzeroual/StreamDeckv2/releases/tag/v0.4.1',
-  assetName: 'StreamDeck-0.4.1-android.apk',
+  assetName: 'streamDeckv2-android-0.4.1.apk',
   bytesDownloaded: 1024,
   totalBytes: 4096,
   error: null,

@@ -306,7 +306,7 @@ class MainActivity : TauriActivity() {
 
     private fun findAndroidAsset(assets: JSONArray?, version: String): JSONObject? {
         if (assets == null) return null
-        val exactName = "StreamDeck-$version-android.apk"
+        val exactName = "streamDeckv2-android-$version.apk"
         var fallback: JSONObject? = null
         for (index in 0 until assets.length()) {
             val asset = assets.optJSONObject(index) ?: continue
@@ -314,7 +314,7 @@ class MainActivity : TauriActivity() {
             if (name == exactName) return asset
             if (
                 fallback == null &&
-                Regex("^StreamDeck-\\d+(?:\\.\\d+)*-android\\.apk$").matches(name)
+                Regex("^streamDeckv2-android-\\d+(?:\\.\\d+)*\\.apk$").matches(name)
             ) {
                 fallback = asset
             }
