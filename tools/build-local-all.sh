@@ -1,21 +1,30 @@
 #!/usr/bin/env bash
-# Build everything this Mac can build, all at once.
+# Build everything on this Mac, all at once: macOS client (arm64 + x86_64),
+# macOS server (arm64 + x86_64), Android APK, and — when cargo-xwin + LLVM are
+# installed — the Windows x64 client and server app too.
 #
 # Cargo takes a lock on a target directory, so parallel builds that share
 # ./target serialize. Each concurrent build below gets its own target dir
 # (target/parallel/<name>); after the builds finish the universal client app
 # and server binaries are assembled into the paths local-macos-sync.sh expects.
 #
-# Usage: target/local-build-all.sh [--no-android]
+# Windows cross-build prerequisites (one-time):
+#   brew install llvm
+#   rustup target add x86_64-pc-windows-msvc
+#   cargo install --locked cargo-xwin
+#
+# Usage: tools/build-local-all.sh [--no-android] [--no-windows]
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 BUILD_ANDROID=1
+BUILD_WINDOWS=1
 for arg in "$@"; do
   case "$arg" in
     --no-android) BUILD_ANDROID=0 ;;
+    --no-windows) BUILD_WINDOWS=0 ;;
     *) echo "unknown argument: $arg" >&2; exit 2 ;;
   esac
 done
@@ -25,6 +34,24 @@ STAMP="$(date +%Y%m%d-%H%M%S)"
 LOGDIR="$ROOT/target/build-logs/par-$STAMP"
 mkdir -p "$LOGDIR"
 cd "$ROOT"
+
+# Windows cross-build tooling (installed via Homebrew LLVM + cargo-xwin).
+if [[ -d /opt/homebrew/opt/llvm/bin ]]; then
+  export PATH="/opt/homebrew/opt/llvm/bin:$PATH"
+fi
+export XWIN_CACHE_DIR="${XWIN_CACHE_DIR:-$HOME/Library/Caches/cargo-xwin}"
+VERSION=$(sed -n 's/^version = "\(.*\)"$/\1/p' "$ROOT/Cargo.toml" | head -n 1)
+
+HAVE_WINDOWS=0
+if [[ "$BUILD_WINDOWS" == 1 ]]; then
+  if command -v cargo-xwin >/dev/null 2>&1 \
+    && command -v llvm-rc >/dev/null 2>&1 \
+    && rustup target list --installed 2>/dev/null | grep -qx 'x86_64-pc-windows-msvc'; then
+    HAVE_WINDOWS=1
+  else
+    echo "note: Windows cross-build skipped (install llvm + cargo-xwin + x86_64-pc-windows-msvc target; see script header)"
+  fi
+fi
 
 echo "== Frontend build =="
 START=$(date +%s)
@@ -71,6 +98,22 @@ android_build() {
       --config '{"build":{"beforeBuildCommand":""}}'
 }
 
+windows_client_build() {
+  cd "$ROOT/apps/client"
+  exec env CI=true \
+    CARGO_TARGET_DIR="$ROOT/target/parallel/windows-client" \
+    CARGO_BUILD_JOBS="$JOBS" \
+    npx tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc \
+      --no-bundle --config '{"build":{"beforeBuildCommand":""}}'
+}
+
+windows_server_build() {
+  exec env \
+    CARGO_TARGET_DIR="$ROOT/target/parallel/windows-server" \
+    CARGO_BUILD_JOBS="$JOBS" \
+    cargo xwin build --release --target x86_64-pc-windows-msvc -p streamdeck-server-app
+}
+
 LAUNCH=$START
 start_bg "client-aarch64" client_build aarch64-apple-darwin aarch64
 start_bg "client-x86_64" client_build x86_64-apple-darwin x86_64
@@ -78,6 +121,10 @@ start_bg "server-aarch64" server_build aarch64-apple-darwin aarch64
 start_bg "server-x86_64" server_build x86_64-apple-darwin x86_64
 if [[ "$BUILD_ANDROID" == 1 ]]; then
   start_bg "android" android_build
+fi
+if [[ "$HAVE_WINDOWS" == 1 ]]; then
+  start_bg "windows-client" windows_client_build
+  start_bg "windows-server" windows_server_build
 fi
 
 FAILED=0
@@ -121,6 +168,17 @@ done
 if [[ "$BUILD_ANDROID" == 1 ]]; then
   APK="$ROOT/apps/client/src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk"
   ls -lh "$APK" 2>/dev/null || true
+fi
+
+if [[ "$HAVE_WINDOWS" == 1 ]]; then
+  echo "== Staging Windows x64 cross-built executables =="
+  WIN_DIR="$ROOT/target/windows-local"
+  mkdir -p "$WIN_DIR"
+  cp "$ROOT/target/parallel/windows-client/x86_64-pc-windows-msvc/release/streamdeck-client.exe" \
+    "$WIN_DIR/streamDeckv2-client-windows-64-$VERSION.exe"
+  cp "$ROOT/target/parallel/windows-server/x86_64-pc-windows-msvc/release/streamdeck-server-app.exe" \
+    "$WIN_DIR/streamDeckv2-server-windows-64-$VERSION.exe"
+  ls -lh "$WIN_DIR"/*.exe
 fi
 
 echo "== Local build complete in $(( $(date +%s) - START ))s =="
