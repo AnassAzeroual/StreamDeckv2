@@ -125,7 +125,12 @@ panic = "warn"
 todo = "warn"
 
 [profile.release]
+# Release CI builds the macOS universal client for two targets on an Intel
+# runner. Thin LTO + codegen-units=1 spent most of that time in serial link /
+# codegen; with LTO off and parallel codegen a local universal build went from
+# ~73s warm to ~55s including dependency rebuild, at the cost of a ~5 MB larger
+# uncompressed app. The UI is not compute-bound, so build speed wins.
 opt-level = 3
-lto = "thin"
-codegen-units = 1
+lto = "off"
+codegen-units = 16
 strip = true

@@ -44,19 +44,26 @@ jobs:
       - name: Cache Rust build
         uses: Swatinem/rust-cache@v2
         with:
-          key: windows-release
+          key: windows-release-v2
 
       - name: Install frontend dependencies
         working-directory: apps/client
         run: npm ci
 
       - name: Build server CLI and GUI
+        env:
+          CARGO_NET_RETRY: "10"
+          CARGO_HTTP_TIMEOUT: "120"
+          CARGO_HTTP_MULTIPLEXING: "false"
         run: cargo build --release -p streamdeck-server -p streamdeck-server-app
 
       - name: Build client
         working-directory: apps/client
         env:
           CI: "true"
+          CARGO_NET_RETRY: "10"
+          CARGO_HTTP_TIMEOUT: "120"
+          CARGO_HTTP_MULTIPLEXING: "false"
         run: npm run tauri build -- --no-bundle
 
       - name: Stage Windows release assets and SHA256SUMS.txt
