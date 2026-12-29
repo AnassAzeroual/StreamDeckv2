@@ -50,12 +50,12 @@ jobs:
         working-directory: apps/client
         run: npm ci
 
-      - name: Build server CLI and GUI
+      - name: Build server app
         env:
           CARGO_NET_RETRY: "10"
           CARGO_HTTP_TIMEOUT: "120"
           CARGO_HTTP_MULTIPLEXING: "false"
-        run: cargo build --release -p streamdeck-server -p streamdeck-server-app
+        run: cargo build --release -p streamdeck-server-app
 
       - name: Build client
         working-directory: apps/client
@@ -78,14 +78,12 @@ jobs:
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
 
           $client = 'target/release/streamdeck-client.exe'
-          $server = 'target/release/streamdeck-server.exe'
-          $serverApp = 'target/release/streamdeck-server-app.exe'
-          foreach ($file in @($client, $server, $serverApp)) {
+          $server = 'target/release/streamdeck-server-app.exe'
+          foreach ($file in @($client, $server)) {
             if (-not (Test-Path -LiteralPath $file)) { throw "Missing build output: $file" }
           }
           Copy-Item -LiteralPath $client -Destination "$stage/streamDeckv2-client-windows-64-$version.exe"
           Copy-Item -LiteralPath $server -Destination "$stage/streamDeckv2-server-windows-64-$version.exe"
-          Copy-Item -LiteralPath $serverApp -Destination "$stage/streamDeckv2-server-app-windows-64-$version.exe"
 
           $files = Get-ChildItem -LiteralPath $stage -File |
             Where-Object { $_.Name -ne 'SHA256SUMS.txt' } |

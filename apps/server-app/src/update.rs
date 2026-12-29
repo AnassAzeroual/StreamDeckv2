@@ -37,10 +37,8 @@ pub struct UpdateCandidate {
 #[allow(dead_code)] // The package variant is selected by target_os; both are declared on every target.
 pub enum UpdatePackage {
     Windows {
-        installer_url: String,
-        app_url: String,
-        installer_name: String,
-        app_name: String,
+        exe_url: String,
+        exe_name: String,
     },
     Macos {
         dmg_url: String,
@@ -181,25 +179,12 @@ impl UpdateHandle {
     fn install(&self, candidate: &UpdateCandidate) -> Result<(), String> {
         match &candidate.package {
             #[cfg(target_os = "windows")]
-            UpdatePackage::Windows {
-                installer_url,
-                app_url,
-                installer_name,
-                app_name,
-            } => {
+            UpdatePackage::Windows { exe_url, exe_name } => {
                 let sums_url = streamdeck_update::checksums_url(&candidate.version);
                 let script = INSTALL_SCRIPT
                     .replace("__SUMS_URL__", &streamdeck_update::ps_quote(&sums_url))
-                    .replace(
-                        "__INSTALLER_NAME__",
-                        &streamdeck_update::ps_quote(installer_name),
-                    )
-                    .replace(
-                        "__INSTALLER_URL__",
-                        &streamdeck_update::ps_quote(installer_url),
-                    )
-                    .replace("__APP_NAME__", &streamdeck_update::ps_quote(app_name))
-                    .replace("__APP_URL__", &streamdeck_update::ps_quote(app_url))
+                    .replace("__APP_NAME__", &streamdeck_update::ps_quote(exe_name))
+                    .replace("__APP_URL__", &streamdeck_update::ps_quote(exe_url))
                     .replace(
                         "__CONFIG__",
                         &streamdeck_update::ps_quote(&self.config_path.display().to_string()),
@@ -263,22 +248,13 @@ fn fetch_latest_release() -> Result<LatestRelease, String> {
 
 #[cfg(target_os = "windows")]
 fn update_package(version: &str, tag: &str) -> Result<UpdatePackage, String> {
-    let installer_name = format!("streamDeckv2-server-windows-64-{version}.exe");
-    let app_name = format!("streamDeckv2-server-app-windows-64-{version}.exe");
+    let exe_name = format!("streamDeckv2-server-windows-64-{version}.exe");
     let asset_base = format!("{}/{}", streamdeck_update::RELEASES_DOWNLOAD_BASE, tag);
-    let installer_url = format!("{asset_base}/{installer_name}");
-    let app_url = format!("{asset_base}/{app_name}");
-    if !streamdeck_update::allowed_asset_url(&installer_url)
-        || !streamdeck_update::allowed_asset_url(&app_url)
-    {
+    let exe_url = format!("{asset_base}/{exe_name}");
+    if !streamdeck_update::allowed_asset_url(&exe_url) {
         return Err("GitHub release has an unexpected download URL".to_owned());
     }
-    Ok(UpdatePackage::Windows {
-        installer_url,
-        app_url,
-        installer_name,
-        app_name,
-    })
+    Ok(UpdatePackage::Windows { exe_url, exe_name })
 }
 
 #[cfg(target_os = "macos")]
@@ -327,24 +303,19 @@ try {
   $sumsPath = Join-Path $dir 'SHA256SUMS.txt';
   Invoke-WebRequest -Uri __SUMS_URL__ -Headers $headers -OutFile $sumsPath;
   $sums = Get-Content -LiteralPath $sumsPath;
-  $files = @{
-    __INSTALLER_NAME__ = __INSTALLER_URL__;
-    __APP_NAME__ = __APP_URL__;
-  };
-  foreach ($name in @(__INSTALLER_NAME__, __APP_NAME__)) {
-    $target = Join-Path $dir $name;
-    Invoke-WebRequest -Uri $files[$name] -Headers $headers -OutFile $target;
-    $line = $sums | Where-Object { $_ -match ('  ' + [regex]::Escape($name) + '$') } | Select-Object -First 1;
-    if (-not $line) { throw "SHA256SUMS.txt has no entry for $name" };
-    $expected = (($line -split '\s+')[0]).ToLowerInvariant();
-    $actual = (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash.ToLowerInvariant();
-    if ($actual -ne $expected) { throw "SHA-256 mismatch for $name" };
-  };
-  $installer = Join-Path $dir __INSTALLER_NAME__;
-  # The installer replaces/kills this server process. Keep its stdout/stderr in
-  # a file instead of our inherited pipe, whose read end closes when we exit.
+  $name = __APP_NAME__;
+  $target = Join-Path $dir $name;
+  Invoke-WebRequest -Uri __APP_URL__ -Headers $headers -OutFile $target;
+  $line = $sums | Where-Object { $_ -match ('  ' + [regex]::Escape($name) + '$') } | Select-Object -First 1;
+  if (-not $line) { throw "SHA256SUMS.txt has no entry for $name" };
+  $expected = (($line -split '\s+')[0]).ToLowerInvariant();
+  $actual = (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash.ToLowerInvariant();
+  if ($actual -ne $expected) { throw "SHA-256 mismatch for $name" };
+  # The downloaded server exe is also the installer (--install) and replaces
+  # this process. Keep its stdout/stderr in a file instead of our inherited
+  # pipe, whose read end closes when we exit.
   $installLog = Join-Path $dir 'install.log';
-  & $installer --install --config __CONFIG__ --data-dir __DATA__ --no-start *> $installLog;
+  & $target --install --config __CONFIG__ --data-dir __DATA__ --no-start *> $installLog;
   if ($LASTEXITCODE -ne 0) { throw "Server installer failed with exit code $LASTEXITCODE" };
   $app = Join-Path $env:LOCALAPPDATA 'StreamDeck\Server\streamdeck-server.exe';
   Start-Process -FilePath $app -ArgumentList @('--config', __CONFIG__, '--data-dir', __DATA__) -WorkingDirectory (Split-Path -Parent $app);
