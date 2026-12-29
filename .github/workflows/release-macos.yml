@@ -10,14 +10,14 @@ name: Build macOS apps
 #
 # Trigger it manually (Actions -> Build macOS apps -> Run workflow) with the
 # tag of an existing release, or from the API/CLI:
-#   gh workflow run release-macos.yml -f tag=v0.4.37
+#   gh workflow run release-macos.yml -f tag=v0.4.38
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing release tag to attach the macOS artifacts to (e.g. v0.4.37)
+        description: Existing release tag to attach the macOS artifacts to (e.g. v0.4.38)
         required: true
-        default: v0.4.37
+        default: v0.4.38
 
 permissions:
   contents: write
@@ -54,25 +54,25 @@ jobs:
             echo "server_exists=false" >> "$GITHUB_OUTPUT"
           fi
 
-  client:
-    name: macOS universal client
+  client-arch:
+    name: macOS client ${{ matrix.arch }}
     needs: preflight
     if: needs.preflight.outputs.client_exists != 'true'
-    # The arm64 macos-latest/macos-15 pools left this job queued; the Intel
-    # macOS 15 image is a separately provisioned pool and can cross-build the
-    # arm64 slice for the universal binary as well.
+    # Build the two slices in parallel. The Intel macOS 15 pool is the runner
+    # that is actually schedulable for this repo and can cross-build arm64.
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            arch: arm64
+          - target: x86_64-apple-darwin
+            arch: x86_64
     runs-on: macos-15-intel
-    timeout-minutes: 90
+    timeout-minutes: 60
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
-
-      - name: Import macOS signing identity
-        id: signing
-        uses: ./.github/actions/import-macos-signing
-        with:
-          certificate: ${{ secrets.MACOS_SIGNING_CERTIFICATE }}
-          password: ${{ secrets.MACOS_SIGNING_CERTIFICATE_PASSWORD }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -86,33 +86,31 @@ jobs:
         with:
           toolchain: "1.98.1"
 
-      - name: Add macOS Rust targets
-        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - name: Add macOS Rust target
+        run: rustup target add ${{ matrix.target }}
 
-      - name: Cache Rust build (client)
+      - name: Cache Rust build (client ${{ matrix.arch }})
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: ". -> target"
-          key: macos-universal-client-v2
+          key: macos-client-${{ matrix.arch }}-v2
           cache-on-failure: true
 
       - name: Install frontend dependencies
         working-directory: apps/client
         run: npm ci
 
-      - name: Build universal client app
+      - name: Build ${{ matrix.arch }} client app
         working-directory: apps/client
         env:
           CI: "true"
           CARGO_NET_RETRY: "10"
           CARGO_HTTP_TIMEOUT: "120"
           CARGO_HTTP_MULTIPLEXING: "false"
-        # Build the .app only. Tauri's Finder-styled bundle_dmg.sh is flaky on
-        # hosted runners; we create a plain UDZO DMG below with hdiutil.
         run: |
           set -euo pipefail
           for attempt in 1 2; do
-            if npm run tauri build -- --target universal-apple-darwin --bundles app; then
+            if npm run tauri build -- --target ${{ matrix.target }} --bundles app; then
               exit 0
             fi
             echo "Build attempt $attempt failed; retrying in 10s..."
@@ -120,15 +118,79 @@ jobs:
           done
           exit 1
 
+      - name: Verify ${{ matrix.arch }} client app binary
+        run: |
+          set -euo pipefail
+          CLIENT_APP="target/${{ matrix.target }}/release/bundle/macos/StreamDeck.app"
+          test -d "$CLIENT_APP"
+          CLIENT_EXE=$(plutil -extract CFBundleExecutable raw -o - "$CLIENT_APP/Contents/Info.plist")
+          CLIENT_BIN="$CLIENT_APP/Contents/MacOS/$CLIENT_EXE"
+          test -f "$CLIENT_BIN"
+          echo "Client architectures: $(lipo -archs "$CLIENT_BIN")"
+          lipo -archs "$CLIENT_BIN" | grep -q '${{ matrix.arch }}'
+
+      - name: Archive ${{ matrix.arch }} client app
+        run: tar -C "target/${{ matrix.target }}/release/bundle/macos" -czf "client-${{ matrix.arch }}-app.tgz" StreamDeck.app
+
+      - name: Upload ${{ matrix.arch }} client app
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-client-${{ matrix.arch }}-app
+          path: client-${{ matrix.arch }}-app.tgz
+          if-no-files-found: error
+
+  client:
+    name: macOS universal client
+    needs: [preflight, client-arch]
+    if: needs.preflight.outputs.client_exists != 'true'
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Import macOS signing identity
+        id: signing
+        uses: ./.github/actions/import-macos-signing
+        with:
+          certificate: ${{ secrets.MACOS_SIGNING_CERTIFICATE }}
+          password: ${{ secrets.MACOS_SIGNING_CERTIFICATE_PASSWORD }}
+
+      - name: Download arm64 client app
+        uses: actions/download-artifact@v4
+        with:
+          name: macos-client-arm64-app
+          path: ${{ runner.temp }}/client-arm64
+
+      - name: Download x86_64 client app
+        uses: actions/download-artifact@v4
+        with:
+          name: macos-client-x86_64-app
+          path: ${{ runner.temp }}/client-x86_64
+
+      - name: Assemble universal client app
+        run: |
+          set -euo pipefail
+          tar -xzf "$RUNNER_TEMP/client-arm64/client-arm64-app.tgz" -C "$RUNNER_TEMP/client-arm64"
+          tar -xzf "$RUNNER_TEMP/client-x86_64/client-x86_64-app.tgz" -C "$RUNNER_TEMP/client-x86_64"
+          CLIENT_APP="target/universal-apple-darwin/release/bundle/macos/StreamDeck.app"
+          rm -rf "$CLIENT_APP"
+          mkdir -p "$(dirname "$CLIENT_APP")"
+          cp -R "$RUNNER_TEMP/client-arm64/StreamDeck.app" "$CLIENT_APP"
+          CLIENT_EXE=$(plutil -extract CFBundleExecutable raw -o - "$CLIENT_APP/Contents/Info.plist")
+          lipo -create \
+            "$RUNNER_TEMP/client-arm64/StreamDeck.app/Contents/MacOS/$CLIENT_EXE" \
+            "$RUNNER_TEMP/client-x86_64/StreamDeck.app/Contents/MacOS/$CLIENT_EXE" \
+            -output "$CLIENT_APP/Contents/MacOS/$CLIENT_EXE"
+          chmod +x "$CLIENT_APP/Contents/MacOS/$CLIENT_EXE"
+          echo "Client architectures: $(lipo -archs "$CLIENT_APP/Contents/MacOS/$CLIENT_EXE")"
+          lipo -archs "$CLIENT_APP/Contents/MacOS/$CLIENT_EXE" | grep -q 'arm64'
+          lipo -archs "$CLIENT_APP/Contents/MacOS/$CLIENT_EXE" | grep -q 'x86_64'
+
       - name: Verify universal client app binary
         run: |
           set -euo pipefail
           CLIENT_APP="target/universal-apple-darwin/release/bundle/macos/StreamDeck.app"
-          if [ ! -d "$CLIENT_APP" ]; then
-            echo "No StreamDeck.app produced"
-            find target/universal-apple-darwin/release/bundle -maxdepth 3 | head -n 30
-            exit 1
-          fi
           CLIENT_EXE=$(plutil -extract CFBundleExecutable raw -o - "$CLIENT_APP/Contents/Info.plist")
           CLIENT_BIN="$CLIENT_APP/Contents/MacOS/$CLIENT_EXE"
           test -f "$CLIENT_BIN"

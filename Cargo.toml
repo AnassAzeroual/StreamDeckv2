@@ -30,7 +30,7 @@ default-members = [
 ]
 
 [workspace.package]
-version = "0.4.37"
+version = "0.4.38"
 edition = "2024"
 rust-version = "1.95"
 license = "MIT OR Apache-2.0"
@@ -128,9 +128,9 @@ todo = "warn"
 # Release CI builds the macOS universal client for two targets on an Intel
 # runner. Thin LTO + codegen-units=1 spent most of that time in serial link /
 # codegen; with LTO off and parallel codegen a local universal build went from
-# ~73s warm to ~55s including dependency rebuild, at the cost of a ~5 MB larger
+# ~73s warm to ~45s including dependency rebuild, at the cost of a larger
 # uncompressed app. The UI is not compute-bound, so build speed wins.
-opt-level = 3
+opt-level = 1
 lto = "off"
 codegen-units = 16
 strip = true
