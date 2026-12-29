@@ -133,7 +133,12 @@ fn start_platform_install(latest: &LatestClient) -> Result<(), String> {
             "__DEST__",
             &streamdeck_update::ps_quote(&current_exe.display().to_string()),
         )
-        .replace("__PID__", &pid.to_string());
+        .replace("__PID__", &pid.to_string())
+        .replace(
+            "__REGISTER_UNINSTALL__",
+            crate::WINDOWS_UNINSTALL_REGISTRATION,
+        )
+        .replace("__VERSION__", &streamdeck_update::ps_quote(&latest.version));
     spawn_powershell(&script)
 }
 
@@ -266,7 +271,10 @@ try {
   $actual = (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash.ToLowerInvariant();
   if ($actual -ne $expected) { throw 'SHA-256 mismatch for the downloaded client' };
   Wait-Process -Id __PID__ -Timeout 60 -ErrorAction SilentlyContinue;
+  $dest = __DEST__;
+  $dir = Split-Path -Parent $dest;
   Copy-Item -LiteralPath $target -Destination __DEST__ -Force;
+  __REGISTER_UNINSTALL__
   Start-Process -FilePath __DEST__ -WorkingDirectory (Split-Path -Parent __DEST__);
 } catch {
   Set-Content -LiteralPath $errorLog -Value $_.Exception.Message;

@@ -40,7 +40,17 @@ use crate::state::AppState;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[cfg(windows)]
-    maybe_self_install_windows();
+    {
+        if std::env::args()
+            .skip(1)
+            .any(|arg| arg.eq_ignore_ascii_case("--uninstall"))
+        {
+            uninstall_windows_client();
+            return;
+        }
+        maybe_self_install_windows();
+        ensure_windows_uninstall_entry();
+    }
 
     let ipc_builder = ipc::builder();
 
@@ -72,7 +82,8 @@ pub fn run() {
 /// double-clicked from Downloads/Desktop should install the UI instead of
 /// running an uninstalled copy from Downloads. Copies itself to
 /// `%LOCALAPPDATA%\StreamDeck\Client`, recreates the Desktop/Start Menu
-/// shortcuts and starts the installed client.
+/// shortcuts, registers an Apps & Features uninstall entry (`--uninstall`)
+/// and starts the installed client.
 ///
 /// The installed executable is named `streamdeck-client.exe`, and dev builds
 /// have that same simple name, so neither triggers this path. Portable builds
@@ -121,15 +132,134 @@ foreach ($folder in @([Environment]::GetFolderPath('Desktop'), [Environment]::Ge
   $shortcut.Description = 'StreamDeck deck UI'
   $shortcut.Save()
 }
+__REGISTER_UNINSTALL__
 Start-Process -FilePath $dest
 "#
     .replace(
         "__SRC__",
         &streamdeck_update::ps_quote(&current.display().to_string()),
+    )
+    .replace("__REGISTER_UNINSTALL__", WINDOWS_UNINSTALL_REGISTRATION)
+    .replace(
+        "__VERSION__",
+        &streamdeck_update::ps_quote(env!("CARGO_PKG_VERSION")),
     );
     match streamdeck_update::run_powershell(&script, &[]) {
         Ok(_) => std::process::exit(0),
         Err(error) => eprintln!("StreamDeck self-install failed: {error}"),
+    }
+}
+
+/// Shared PowerShell snippet that registers (or refreshes) the per-user
+/// Apps & Features entry for a self-installed client. Expects `$dest` (the
+/// installed exe) and `$dir` (its directory), and is called after self-install
+/// or after an auto-update. `__VERSION__` is substituted by the caller.
+#[cfg(windows)]
+pub(crate) const WINDOWS_UNINSTALL_REGISTRATION: &str = r#"
+$uninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\StreamDeckClient'
+New-Item -Path $uninstallKey -Force | Out-Null
+$uninstallCmd = '"' + $dest + '" --uninstall'
+New-ItemProperty -Path $uninstallKey -Name DisplayName -Value 'StreamDeck' -PropertyType String -Force | Out-Null
+New-ItemProperty -Path $uninstallKey -Name DisplayVersion -Value __VERSION__ -PropertyType String -Force | Out-Null
+New-ItemProperty -Path $uninstallKey -Name Publisher -Value 'StreamDeck' -PropertyType String -Force | Out-Null
+New-ItemProperty -Path $uninstallKey -Name InstallLocation -Value $dir -PropertyType String -Force | Out-Null
+New-ItemProperty -Path $uninstallKey -Name DisplayIcon -Value ($dest + ',0') -PropertyType String -Force | Out-Null
+New-ItemProperty -Path $uninstallKey -Name UninstallString -Value $uninstallCmd -PropertyType String -Force | Out-Null
+New-ItemProperty -Path $uninstallKey -Name QuietUninstallString -Value $uninstallCmd -PropertyType String -Force | Out-Null
+New-ItemProperty -Path $uninstallKey -Name NoModify -Value 1 -PropertyType DWord -Force | Out-Null
+New-ItemProperty -Path $uninstallKey -Name NoRepair -Value 1 -PropertyType DWord -Force | Out-Null
+"#;
+
+/// Keep the Apps & Features entry present and its DisplayVersion current for
+/// the installed client. This also backfills the entry after an auto-update
+/// performed by an older build that did not register it yet.
+#[cfg(windows)]
+fn ensure_windows_uninstall_entry() {
+    use std::os::windows::process::CommandExt as _;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+    let Ok(current) = std::env::current_exe() else {
+        return;
+    };
+    let Some(local_app_data) = std::env::var_os("LOCALAPPDATA") else {
+        return;
+    };
+    let dest: std::path::PathBuf = std::path::PathBuf::from(local_app_data)
+        .join("StreamDeck")
+        .join("Client")
+        .join("streamdeck-client.exe");
+    if !current
+        .to_string_lossy()
+        .eq_ignore_ascii_case(&dest.to_string_lossy())
+    {
+        return;
+    }
+    let Some(dir) = dest.parent() else {
+        return;
+    };
+    let version = env!("CARGO_PKG_VERSION");
+    let already_current = std::process::Command::new("reg")
+        .args([
+            "query",
+            r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\StreamDeckClient",
+            "/v",
+            "DisplayVersion",
+        ])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .ok()
+        .is_some_and(|output| {
+            output.status.success() && String::from_utf8_lossy(&output.stdout).contains(version)
+        });
+    if already_current {
+        return;
+    }
+    let script = format!(
+        "$dest = {}\n$dir = {}\n{}",
+        streamdeck_update::ps_quote(&dest.to_string_lossy()),
+        streamdeck_update::ps_quote(&dir.to_string_lossy()),
+        WINDOWS_UNINSTALL_REGISTRATION
+            .replace("__VERSION__", &streamdeck_update::ps_quote(version)),
+    );
+    let _ = streamdeck_update::spawn_powershell(&script, &[]);
+}
+
+/// Remove the self-installed client, its shortcuts and its Apps & Features
+/// entry. A detached helper waits for this process to exit, then performs the
+/// deletion so the installed exe can remove itself from the Settings UI.
+#[cfg(windows)]
+fn uninstall_windows_client() {
+    let script = r#"
+$ErrorActionPreference = 'SilentlyContinue'
+$pidToWait = __PID__
+$dest = Join-Path $env:LOCALAPPDATA 'StreamDeck\Client\streamdeck-client.exe'
+$dir = Split-Path -Parent $dest
+try { Wait-Process -Id $pidToWait -Timeout 15 -ErrorAction SilentlyContinue } catch {}
+Get-CimInstance Win32_Process -Filter "Name='streamdeck-client.exe'" | Where-Object { $_.ExecutablePath -and ($_.ExecutablePath -ieq $dest) } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+Start-Sleep -Milliseconds 400
+$shell = New-Object -ComObject WScript.Shell
+foreach ($folder in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))) {
+  $lnk = Join-Path $folder 'StreamDeck.lnk'
+  if (Test-Path -LiteralPath $lnk) {
+    try {
+      $shortcut = $shell.CreateShortcut($lnk)
+      if ($shortcut.TargetPath -ieq $dest) { Remove-Item -LiteralPath $lnk -Force -ErrorAction SilentlyContinue }
+    } catch {}
+  }
+}
+Remove-Item -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\StreamDeckClient' -Recurse -Force -ErrorAction SilentlyContinue
+for ($i = 0; $i -lt 20; $i++) {
+  if (-not (Test-Path -LiteralPath $dir)) { break }
+  Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
+  if (-not (Test-Path -LiteralPath $dir)) { break }
+  Start-Sleep -Milliseconds 300
+}
+"#
+    .replace("__PID__", &std::process::id().to_string());
+    if let Err(error) = streamdeck_update::spawn_powershell(&script, &[]) {
+        let log = std::env::temp_dir().join("StreamDeck-Client-Uninstall-error.log");
+        let _ = std::fs::write(&log, format!("{error}\n"));
+        eprintln!("StreamDeck uninstall failed: {error}");
     }
 }
 

@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing release tag to attach the Windows artifacts to (e.g. v0.4.36)
+        description: Existing release tag to attach the Windows artifacts to (e.g. v0.4.37)
         required: true
-        default: v0.4.36
+        default: v0.4.37
 
 permissions:
   contents: write
@@ -53,11 +53,11 @@ jobs:
       - name: Build server CLI and GUI
         run: cargo build --release -p streamdeck-server -p streamdeck-server-app
 
-      - name: Build client and NSIS installer
+      - name: Build client
         working-directory: apps/client
         env:
           CI: "true"
-        run: npm run tauri build -- --bundles nsis
+        run: npm run tauri build -- --no-bundle
 
       - name: Stage Windows release assets and SHA256SUMS.txt
         shell: pwsh
@@ -76,12 +76,7 @@ jobs:
           foreach ($file in @($client, $server, $serverApp)) {
             if (-not (Test-Path -LiteralPath $file)) { throw "Missing build output: $file" }
           }
-          $nsis = Get-ChildItem -LiteralPath 'target/release/bundle/nsis' -Filter '*-setup.exe' -File |
-            Select-Object -First 1
-          if (-not $nsis) { throw 'NSIS client installer was not produced' }
-
           Copy-Item -LiteralPath $client -Destination "$stage/streamDeckv2-client-windows-64-$version.exe"
-          Copy-Item -LiteralPath $nsis.FullName -Destination "$stage/streamDeckv2-client-setup-windows-64-$version.exe"
           Copy-Item -LiteralPath $server -Destination "$stage/streamDeckv2-server-windows-64-$version.exe"
           Copy-Item -LiteralPath $serverApp -Destination "$stage/streamDeckv2-server-app-windows-64-$version.exe"
 
