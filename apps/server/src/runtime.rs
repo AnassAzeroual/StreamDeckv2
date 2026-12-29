@@ -959,10 +959,10 @@ fn bind_endpoint(
         Duration::from_secs(network.keepalive_secs),
         Duration::from_secs(network.idle_timeout_secs),
     );
-    let endpoint = ServerEndpoint::bind_with(loaded.bind_addr, identity, transport_options)
+    let endpoint = bind_with_stale_takeover(loaded.bind_addr, identity, transport_options)
         .map_err(|error| {
             AppError::runtime(anyhow::anyhow!(
-                "could not bind QUIC endpoint on {}: {error}",
+                "could not bind QUIC endpoint on {}: {error}. If an old StreamDeck Server is still running, quit it from the tray; otherwise set a different [network] port in server.toml.",
                 loaded.bind_addr
             ))
         })?;
@@ -971,6 +971,132 @@ fn bind_endpoint(
     })?;
     tracing::info!(%local_addr, "QUIC endpoint bound");
     Ok((Arc::new(endpoint), local_addr))
+}
+
+/// Bind the QUIC endpoint, taking over the UDP port from a stale StreamDeck
+/// server if the initial bind reports `AddrInUse`.
+fn bind_with_stale_takeover(
+    bind_addr: std::net::SocketAddr,
+    identity: &streamdeck_transport::ServerIdentity,
+    options: ServerOptions,
+) -> Result<ServerEndpoint, TransportError> {
+    match ServerEndpoint::bind_with(bind_addr, identity, options) {
+        Ok(endpoint) => Ok(endpoint),
+        Err(first_error) => {
+            #[cfg(target_os = "windows")]
+            if is_address_in_use(&first_error) {
+                if let Some((pid, name)) = take_over_streamdeck_port(bind_addr.port()) {
+                    tracing::warn!(
+                        pid,
+                        process = %name,
+                        port = bind_addr.port(),
+                        "stopped a stale StreamDeck Server holding the UDP port; retrying bind"
+                    );
+                    let mut last_error = first_error;
+                    for _ in 0..10 {
+                        std::thread::sleep(Duration::from_millis(300));
+                        match ServerEndpoint::bind_with(bind_addr, identity, options) {
+                            Ok(endpoint) => return Ok(endpoint),
+                            Err(error) => last_error = error,
+                        }
+                    }
+                    return Err(last_error);
+                }
+            }
+            Err(first_error)
+        }
+    }
+}
+
+/// True for an OS "address already in use" bind error (Windows WSAEADDRINUSE is
+/// 10048; `ErrorKind::AddrInUse` covers other platforms).
+#[cfg(any(target_os = "windows", test))]
+fn is_address_in_use(error: &TransportError) -> bool {
+    matches!(
+        error,
+        TransportError::Io(error)
+            if error.kind() == std::io::ErrorKind::AddrInUse || error.raw_os_error() == Some(10048)
+    )
+}
+
+/// Find the process that owns `port`, and if it is an old StreamDeck server
+/// (installed `streamdeck-server.exe`, a CLI/app variant, or a downloaded
+/// `streamDeckv2-server-*` asset), force-stop it and wait for exit.
+///
+/// Only the process owning the configured UDP port is considered. Elgato's
+/// unrelated `StreamDeck.exe` / `streamdeck-mcp.exe` processes are never matched.
+#[cfg(target_os = "windows")]
+fn take_over_streamdeck_port(port: u16) -> Option<(u32, String)> {
+    let script = r#"
+$ErrorActionPreference = 'Stop'
+$port = __PORT__
+$self = __SELF__
+$ep = Get-NetUDPEndpoint -LocalPort $port -ErrorAction SilentlyContinue | Select-Object -First 1
+if (-not $ep) { Write-Output 'NO_OWNER'; exit 0 }
+$p = Get-CimInstance Win32_Process -Filter ('ProcessId=' + $ep.OwningProcess) -ErrorAction SilentlyContinue
+if (-not $p) { Write-Output 'NO_PROCESS'; exit 0 }
+if ($p.ProcessId -eq $self) { Write-Output 'SELF'; exit 0 }
+$name = [IO.Path]::GetFileNameWithoutExtension([string]$p.Name).ToLowerInvariant()
+if (-not ($name -eq 'streamdeck-server' -or $name -eq 'streamdeck-server-app' -or $name -eq 'streamdeck-server-cli' -or $name.StartsWith('streamdeckv2-server-'))) {
+  Write-Output ('OTHER ' + $p.ProcessId + ' ' + $p.Name)
+  exit 0
+}
+try {
+  Stop-Process -Id $p.ProcessId -Force -ErrorAction Stop
+  Wait-Process -Id $p.ProcessId -Timeout 10 -ErrorAction SilentlyContinue
+  Write-Output ('KILLED ' + $p.ProcessId + ' ' + $p.Name)
+} catch {
+  Write-Output ('FAILED ' + $p.ProcessId + ' ' + $p.Name + ' ' + $_.Exception.Message)
+}
+"#
+    .replace("__PORT__", &port.to_string())
+    .replace("__SELF__", &std::process::id().to_string());
+    match streamdeck_update::run_powershell(&script, &[]) {
+        Ok(output) => {
+            let line = output
+                .lines()
+                .map(str::trim)
+                .find(|line| !line.is_empty())
+                .unwrap_or("");
+            let mut parts = line.split_whitespace();
+            match parts.next() {
+                Some("KILLED") => {
+                    let pid = parts.next().and_then(|value| value.parse::<u32>().ok());
+                    let name = parts.next().unwrap_or("streamdeck-server").to_owned();
+                    if let Some(pid) = pid {
+                        Some((pid, name))
+                    } else {
+                        tracing::warn!(%line, "could not parse stopped server PID");
+                        None
+                    }
+                }
+                Some("OTHER") => {
+                    let pid = parts.next().unwrap_or("?");
+                    let name = parts.next().unwrap_or("?");
+                    tracing::warn!(
+                        owner_pid = %pid,
+                        owner_process = %name,
+                        port,
+                        "UDP port is held by a non-StreamDeck process; not killing it"
+                    );
+                    None
+                }
+                Some("FAILED") => {
+                    tracing::warn!(%line, "could not stop the stale StreamDeck server");
+                    None
+                }
+                Some("NO_OWNER" | "NO_PROCESS" | "SELF") => None,
+                _ => {
+                    tracing::warn!(%line, "unexpected UDP port-owner lookup result");
+                    None
+                }
+            }
+        }
+        Err(error) => {
+            tracing::warn!(%error, port, "UDP port-owner lookup failed");
+            None
+        }
+    }
 }
 
 /// Start the mDNS advertisement. Failure is degraded (direct-IP connections
@@ -1668,5 +1794,26 @@ mod tests {
             available.available_script_languages,
             Some(vec![ScriptLanguage::Python])
         );
+    }
+}
+
+#[cfg(test)]
+mod bind_error_tests {
+    use super::is_address_in_use;
+    use streamdeck_transport::TransportError;
+
+    #[test]
+    fn detects_windows_address_in_use_error() {
+        let error = TransportError::Io(std::io::Error::from_raw_os_error(10048));
+        assert!(is_address_in_use(&error));
+    }
+
+    #[test]
+    fn ignores_other_io_errors() {
+        let error = TransportError::Io(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            "denied",
+        ));
+        assert!(!is_address_in_use(&error));
     }
 }
