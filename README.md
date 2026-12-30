@@ -37,6 +37,16 @@ Current builds speak **protocol v8, v9 and v10** so older clients can reconnect 
 Download matching or newer compatible versions together. The repository and
 releases are public.
 
+## What's new in v0.4.43
+
+- **Maintenance rebuild of v0.4.42** — same features, protocol v10, and app behavior.
+- Published to exercise the existing built-in updater: installed **0.4.42** clients
+  and server apps can update to **0.4.43** using their own update buttons, with no
+  extra packages or dependencies.
+- macOS uses the native curl/hdiutil/shasum updater; Windows uses PowerShell;
+  Android uses its built-in GitHub APK downloader. See
+  [docs/release-v0.4.43.md](docs/release-v0.4.43.md).
+
 ## What's new in v0.4.42
 
 - **Layout manager page:** arrange the deck on a custom grid — columns/rows
