@@ -169,6 +169,7 @@ describe('ProfileEditorPage', () => {
     fixture.componentRef.setInput('depth', inputs['depth'] ?? null);
     fixture.componentRef.setInput('confirm', inputs['confirm'] ?? null);
     fixture.componentRef.setInput('actionId', inputs['actionId'] ?? null);
+    fixture.componentRef.setInput('from', inputs['from'] ?? null);
     fixture.detectChanges();
     await fixture.whenStable();
     await Promise.resolve();
@@ -621,6 +622,26 @@ describe('ProfileEditorPage', () => {
       icon: 'star',
       color: '#2dd4bf',
     });
+  });
+
+  it('returns to the Layout manager page after saving a key opened from it', async () => {
+    const fixture = await create({ slot: '0', mode: 'edit', depth: '0', from: 'layout' });
+    const router = TestBed.inject(Router);
+    const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    const back = vi.spyOn(TestBed.inject(Location), 'back');
+    const root = fixture.nativeElement as HTMLElement;
+
+    root.querySelector<HTMLButtonElement>('[data-testid="save-key"]')!.click();
+    await fixture.whenStable();
+    await Promise.resolve();
+    fixture.detectChanges();
+
+    const returnedToLayout =
+      back.mock.calls.length > 0 ||
+      navigate.mock.calls.some(
+        ([commands]) => Array.isArray(commands) && commands.join('/') === '/profiles/main/layout',
+      );
+    expect(returnedToLayout).toBe(true);
   });
 
   it('resets overridden icon and color from the appearance card', async () => {

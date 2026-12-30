@@ -10,8 +10,8 @@ use std::collections::BTreeMap;
 
 use streamdeck_protocol::{
     ActionCatalog, ActionDescriptor, ActionId, ActionState, ExecutionOutcome, FeedbackMode,
-    IconName, KeyAppearance, KeyBinding, Profile, ProfilesState, RequestId, RunId, ServerEvent,
-    ShutdownReason, StateRevision, StateSnapshot, WaitStyle,
+    IconName, KeyAppearance, KeyBinding, KeyPlacement, KeyRole, Profile, ProfilesState, RequestId,
+    RunId, ServerEvent, ShutdownReason, StateRevision, StateSnapshot, SwiperConfig, WaitStyle,
 };
 
 use crate::events::ActionFeedback;
@@ -74,6 +74,12 @@ pub struct KeyView {
     pub color: Option<String>,
     /// Background, typography, and label-placement overrides.
     pub appearance: KeyAppearance,
+    /// Semantic role (controller tiles are named decorative controls).
+    pub role: KeyRole,
+    /// Explicit grid rectangle; absent uses the row-major slot position.
+    pub placement: Option<KeyPlacement>,
+    /// Target/axis for interactive swipers.
+    pub swiper: Option<SwiperConfig>,
     /// Whether tapping the key should send an execute request.
     pub executable: bool,
     /// Non-executable reason, if any.
@@ -571,6 +577,9 @@ impl StateProjection {
             icon,
             color,
             appearance: binding.appearance.clone().unwrap_or_default(),
+            role: binding.role,
+            placement: binding.placement,
+            swiper: binding.swiper,
             executable,
             unavailable_reason,
             active,
@@ -663,6 +672,9 @@ mod tests {
             icon: None,
             color: None,
             appearance: None,
+            placement: None,
+            role: Default::default(),
+            swiper: None,
         }
     }
 

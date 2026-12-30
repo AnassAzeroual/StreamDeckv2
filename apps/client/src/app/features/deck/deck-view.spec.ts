@@ -115,6 +115,7 @@ describe('deck view', () => {
       [],
     );
 
+    expect(view.customLayout).toBe(false);
     expect(view.folderId).toBeNull();
     expect(view.backSlot).toBeNull();
     expect(view.homeSlot).toBeNull();
@@ -291,5 +292,140 @@ describe('deck view', () => {
     const momentary = key({ slot: 0, feedback: 'momentary', flash: 'success' });
     expect(keyClasses(momentary)).toContain('key-flash-success');
     expect(keyBadge(momentary)).toEqual({ text: 'Done', kind: 'badge-success' });
+  });
+
+  it('renders label-only placeholder keys as editable controller tiles', () => {
+    const controller = key({
+      slot: 0,
+      actionId: null,
+      label: 'Fader 1',
+      icon: 'volume-up',
+      executable: false,
+      unavailableReason: 'placeholder',
+      role: 'controller',
+    });
+    expect(keyClasses(controller)).toContain('key-placeholder');
+    expect(keyClasses(controller)).toContain('key-controller');
+    expect(keyBadge(controller)).toBeNull();
+    expect(tileAriaLabel(controller)).toContain('controller');
+
+    const view = buildDeckView(snapshot({ deck: deck({ keys: [controller] }) }), []);
+    expect(view.customLayout).toBe(true);
+    const cell = view.cells[0];
+    expect(cell?.placeholder).toBe(true);
+    expect(cell?.controller).toBe(true);
+    expect(cell?.canRun).toBe(false);
+    expect(cell?.title).toContain('Controller');
+    expect(cell?.classes).toContain('key-placeholder');
+  });
+
+  it('marks unbound key slots as chooser placeholders rather than controllers', () => {
+    const slotKey = key({
+      slot: 0,
+      actionId: null,
+      label: 'New key 1',
+      icon: 'command',
+      executable: false,
+      unavailableReason: 'placeholder',
+    });
+    expect(keyClasses(slotKey)).toContain('key-key-slot');
+    expect(keyClasses(slotKey)).not.toContain('key-controller');
+    expect(tileAriaLabel(slotKey)).toContain('key slot');
+    const view = buildDeckView(snapshot({ deck: deck({ keys: [slotKey] }) }), []);
+    expect(view.cells[0]?.placeholder).toBe(true);
+    expect(view.cells[0]?.controller).toBe(false);
+    expect(view.cells[0]?.title).toContain('Key slot');
+  });
+
+  it('exposes interactive swiper target and drag axis on the deck cell', () => {
+    const swiper = key({
+      slot: 0,
+      actionId: null,
+      label: 'Volume',
+      icon: 'volume-up',
+      executable: false,
+      unavailableReason: 'placeholder',
+      role: 'swiper',
+      swiper: { target: 'volume', axis: 'vertical' },
+    });
+    const view = buildDeckView(
+      snapshot({
+        deck: deck({
+          layout: { columns: 3, rows: 2 },
+          layoutOptions: { rowHeights: [1, 1], columnWidths: [1, 1, 1], gap: 8 },
+          keys: [swiper],
+        }),
+      }),
+      [],
+    );
+    expect(view.customLayout).toBe(true);
+    expect(view.cells[0]?.swiper).toEqual({ target: 'volume', axis: 'vertical' });
+    expect(view.cells[0]?.controller).toBe(false);
+    expect(view.cells[0]?.classes).toContain('key-swiper');
+    expect(view.cells[0]?.title).toContain('Swiper');
+  });
+
+  it('applies explicit placement, spans, and weighted row/column tracks', () => {
+    const view = buildDeckView(
+      snapshot({
+        deck: deck({
+          layout: { columns: 3, rows: 2 },
+          layoutOptions: {
+            rowHeights: [2, 1],
+            columnWidths: [1, 2, 1],
+            gap: 10,
+          },
+          keys: [
+            key({
+              slot: 0,
+              label: 'Display',
+              role: 'controller',
+              actionId: null,
+              icon: 'monitor',
+              executable: false,
+              unavailableReason: 'placeholder',
+              placement: { column: 0, row: 0, columnSpan: 2, rowSpan: 1 },
+            }),
+            key({
+              slot: 2,
+              label: 'Pad',
+              role: 'controller',
+              actionId: null,
+              icon: 'star',
+              executable: false,
+              unavailableReason: 'placeholder',
+              placement: { column: 1, row: 1, columnSpan: 1, rowSpan: 1 },
+            }),
+          ],
+        }),
+      }),
+      [],
+    );
+
+    expect(view.customLayout).toBe(true);
+    expect(view.columnTemplate).toBe('1fr 2fr 1fr');
+    expect(view.rowTemplate).toBe('2fr 1fr');
+    expect(view.gapPx).toBe(10);
+    expect(view.aspectRatio).toBe('4 / 3');
+    expect(view.cells[0]).toMatchObject({
+      column: 0,
+      row: 0,
+      columnSpan: 2,
+      rowSpan: 1,
+      placeholder: true,
+    });
+    expect(view.cells[2]).toMatchObject({
+      column: 1,
+      row: 1,
+      columnSpan: 1,
+      rowSpan: 1,
+    });
+    expect(view.spaces.map((space) => space.slot)).toEqual([2, 3, 5]);
+    expect(view.spaces[0]).toMatchObject({
+      row: 0,
+      column: 2,
+      columnSpan: 1,
+      rowSpan: 1,
+    });
   });
 });

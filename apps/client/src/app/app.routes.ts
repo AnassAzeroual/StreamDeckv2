@@ -27,8 +27,7 @@ export const routes: Routes = [
     path: 'pair',
     title: 'Pair — StreamDeck',
     canActivate: [pairingGuard],
-    loadComponent: () =>
-      import('./features/connection/pairing-page').then((m) => m.PairingPage),
+    loadComponent: () => import('./features/connection/pairing-page').then((m) => m.PairingPage),
   },
   {
     path: 'connecting',
@@ -41,29 +40,25 @@ export const routes: Routes = [
     path: 'deck',
     title: 'Deck — StreamDeck',
     canActivate: [liveDeckGuard],
-    loadComponent: () =>
-      import('./features/deck/deck-page').then((m) => m.DeckPage),
+    loadComponent: () => import('./features/deck/deck-page').then((m) => m.DeckPage),
   },
   {
     path: 'settings',
     title: 'Settings — StreamDeck',
     canActivate: [liveDeckGuard],
-    loadComponent: () =>
-      import('./features/settings/settings-page').then((m) => m.SettingsPage),
+    loadComponent: () => import('./features/settings/settings-page').then((m) => m.SettingsPage),
   },
   {
     path: 'profiles/import',
     title: 'Import profiles — StreamDeck',
     canActivate: [liveDeckGuard],
-    loadComponent: () =>
-      import('./features/profiles/import-page').then((m) => m.ImportPage),
+    loadComponent: () => import('./features/profiles/import-page').then((m) => m.ImportPage),
   },
   {
     path: 'profiles/export',
     title: 'Export profiles — StreamDeck',
     canActivate: [liveDeckGuard],
-    loadComponent: () =>
-      import('./features/profiles/export-page').then((m) => m.ExportPage),
+    loadComponent: () => import('./features/profiles/export-page').then((m) => m.ExportPage),
   },
   {
     path: 'profiles/delete/:profileId',
@@ -81,16 +76,20 @@ export const routes: Routes = [
       import('./features/profiles/profile-editor-page').then((m) => m.ProfileEditorPage),
   },
   {
+    path: 'profiles/:profileId/layout',
+    title: 'Layout manager — StreamDeck',
+    canActivate: [liveDeckGuard],
+    loadComponent: () => import('./features/deck/layout-manager').then((m) => m.LayoutManager),
+  },
+  {
     path: 'profiles',
     title: 'Profiles — StreamDeck',
     canActivate: [liveDeckGuard],
-    loadComponent: () =>
-      import('./features/profiles/profiles-page').then((m) => m.ProfilesPage),
+    loadComponent: () => import('./features/profiles/profiles-page').then((m) => m.ProfilesPage),
   },
   {
     path: '**',
     title: 'Not found — StreamDeck',
-    loadComponent: () =>
-      import('./features/not-found-page').then((m) => m.NotFoundPage),
+    loadComponent: () => import('./features/not-found-page').then((m) => m.NotFoundPage),
   },
 ];

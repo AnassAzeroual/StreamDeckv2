@@ -199,6 +199,8 @@ pub struct SessionContext {
     pub sessions: Arc<SessionRegistry>,
     /// Server shutdown token.
     pub shutdown: CancellationToken,
+    /// Native input worker used for media volume keys (HUD).
+    pub input_worker: Option<Arc<streamdeck_input::InputWorker>>,
     /// Timeout for the control stream and the first Hello.
     pub handshake_timeout: Duration,
     /// Idle timeout while unauthenticated (after `auth_required`).
@@ -465,7 +467,8 @@ async fn run_handshake(
             | ClientRequest::ProfilesImport { .. }
             | ClientRequest::ProfilesBootstrap { .. }
             | ClientRequest::CustomActionSave { .. }
-            | ClientRequest::CustomActionDelete { .. } => {
+            | ClientRequest::CustomActionDelete { .. }
+            | ClientRequest::SetSwiper { .. } => {
                 let reply = ServerReply::Error {
                     error: RpcError::new(
                         ErrorCode::Unauthorized,
@@ -1270,6 +1273,23 @@ async fn dispatch_request(
             {
                 Ok(admission) => admission.into_reply(),
                 Err(error) => ServerReply::Error { error },
+            }
+        }
+        ClientRequest::SetSwiper { target, value } => {
+            if !crate::controls::valid_value(value) {
+                ServerReply::Error {
+                    error: RpcError::new(
+                        ErrorCode::InvalidRequest,
+                        "swiper value must be between 0 and 100",
+                    ),
+                }
+            } else {
+                match crate::controls::set_control(target, value, ctx.input_worker.as_ref()).await {
+                    Ok(()) => ServerReply::SwiperAccepted { target, value },
+                    Err(error) => ServerReply::Error {
+                        error: RpcError::new(ErrorCode::Internal, error.message()),
+                    },
+                }
             }
         }
         ClientRequest::ProfileSave { mut profile } => {

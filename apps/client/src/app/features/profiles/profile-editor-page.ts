@@ -305,6 +305,8 @@ export class ProfileEditorPage implements OnDestroy {
   readonly depth = input<string | null | undefined>(null);
   readonly confirm = input<string | null | undefined>(null);
   readonly actionId = input<string | null | undefined>(null);
+  /** Set to `layout` when opened from the Layout manager page. */
+  readonly from = input<string | null | undefined>(null);
 
   protected readonly store = inject(ClientStore);
   protected readonly api = inject(ClientApi);
@@ -1337,7 +1339,11 @@ export class ProfileEditorPage implements OnDestroy {
       this.dirty.set(false);
       this.toasts.show('success', `Deleted “${action.name}”.`);
       if (closeAfter) {
-        if (this.depth() != null && window.history.length > 2) {
+        if (this.from() === 'layout') {
+          void this.router.navigate(['/profiles', this.profileId(), 'layout'], {
+            replaceUrl: true,
+          });
+        } else if (this.depth() != null && window.history.length > 2) {
           this.location.historyGo(-2);
         } else {
           void this.router.navigateByUrl('/profiles');
@@ -1380,8 +1386,12 @@ export class ProfileEditorPage implements OnDestroy {
   }
 
   protected closeKeyEditor(): void {
-    if (this.depth() != null && window.history.length > 1) {
+    if ((this.depth() != null || this.from() === 'layout') && window.history.length > 1) {
       this.location.back();
+    } else if (this.from() === 'layout') {
+      void this.router.navigate(['/profiles', this.profileId(), 'layout'], {
+        replaceUrl: true,
+      });
     } else {
       void this.router.navigate([], {
         relativeTo: this.route,
@@ -1423,10 +1433,21 @@ export class ProfileEditorPage implements OnDestroy {
 
   /** Explicit destination used when history back is unavailable or was blocked. */
   private leaveDeterministically(): void {
+    const fromLayout = this.from() === 'layout';
     if (this.keyEditorOpen()) {
+      if (fromLayout) {
+        void this.router.navigate(['/profiles', this.profileId(), 'layout'], {
+          replaceUrl: true,
+        });
+        return;
+      }
       const folder = this.route.snapshot?.queryParamMap?.getAll('folder') ?? [];
       void this.router.navigate(['/deck'], {
         queryParams: folder.length > 0 ? { folder } : {},
+        replaceUrl: true,
+      });
+    } else if (fromLayout) {
+      void this.router.navigate(['/profiles', this.profileId(), 'layout'], {
         replaceUrl: true,
       });
     } else {

@@ -8,6 +8,8 @@ import type {
   DeckDto_Serialize as DeckDto,
   DeckKeyDto_Serialize as DeckKey,
   KeyAnimationDto,
+  SwiperAxisDto,
+  SwiperTargetDto,
 } from '../../core/api/bindings';
 import { keyStyleClasses } from '../profiles/key-style';
 
@@ -17,14 +19,33 @@ export const UNAVAILABLE_LABEL: Readonly<Record<string, string>> = {
   disabled: 'Disabled',
 };
 
-export interface DeckCellView {
+export interface DeckCellGeometry {
+  /** Zero-based grid rectangle (explicit placement or row-major slot fallback). */
+  readonly column: number;
+  readonly row: number;
+  readonly columnSpan: number;
+  readonly rowSpan: number;
+}
+
+export interface DeckCellView extends DeckCellGeometry {
   readonly key: DeckKey;
+  /** Label-only placeholder tile (named controller / not yet bound to an action). */
+  readonly placeholder: boolean;
+  /** Decorative controller tile: taps do nothing, long-press/right-click edits it. */
+  readonly controller: boolean;
+  /** Interactive swiper config (target + drag axis), or null for other tiles. */
+  readonly swiper: { readonly target: SwiperTargetDto; readonly axis: SwiperAxisDto } | null;
   readonly animation: KeyAnimationDto;
   readonly classes: string;
   readonly aria: string;
   readonly title: string;
   readonly badge: { readonly text: string; readonly kind: string } | null;
   readonly canRun: boolean;
+}
+
+/** An unoccupied cell in a custom layout, rendered as a classic empty key. */
+export interface DeckEmptyCell extends DeckCellGeometry {
+  readonly slot: number;
 }
 
 export interface DeckView {
@@ -35,6 +56,17 @@ export interface DeckView {
   readonly backSlot: number | null;
   readonly homeSlot: number | null;
   readonly cells: readonly (DeckCellView | null)[];
+  /** Unoccupied grid cells for custom layouts (clickable empty keys). */
+  readonly spaces: readonly DeckEmptyCell[];
+  /** True when the layout uses named controller/placeholder tiles. */
+  readonly customLayout: boolean;
+  /** CSS grid track templates for custom row/column weights. */
+  readonly columnTemplate: string | null;
+  readonly rowTemplate: string | null;
+  /** Custom gap in CSS pixels; null uses the responsive default. */
+  readonly gapPx: number | null;
+  /** Aspect ratio matching weighted tracks (custom layouts only). */
+  readonly aspectRatio: string | null;
   readonly columns: number;
   readonly rows: number;
   readonly total: number;
@@ -45,6 +77,37 @@ export interface DeckView {
 
 export function iconSizeFor(total: number): number {
   return total >= 56 ? 15 : total >= 40 ? 18 : total >= 28 ? 21 : 26;
+}
+
+/** Resolve a key's rectangle, falling back to its row-major slot. */
+export function geometryFor(key: DeckKey, columns: number): DeckCellGeometry {
+  const placement = key.placement;
+  if (placement) {
+    return {
+      column: placement.column,
+      row: placement.row,
+      columnSpan: placement.columnSpan,
+      rowSpan: placement.rowSpan,
+    };
+  }
+  const safeColumns = Math.max(1, columns);
+  return {
+    column: key.slot % safeColumns,
+    row: Math.floor(key.slot / safeColumns),
+    columnSpan: 1,
+    rowSpan: 1,
+  };
+}
+
+function trackTemplate(
+  weights: readonly number[] | undefined,
+  count: number,
+  fallbackWeight: number,
+): string {
+  return Array.from({ length: Math.max(1, count) }, (_, index) => {
+    const weight = weights?.[index];
+    return `${weight && weight > 0 ? weight : fallbackWeight}fr`;
+  }).join(' ');
 }
 
 export function densityFor(total: number): string {
@@ -85,7 +148,15 @@ export function tileAriaLabel(key: DeckKey): string {
     parts.push('running');
   }
   if (key.unavailableReason) {
-    parts.push(UNAVAILABLE_LABEL[key.unavailableReason] ?? 'unavailable');
+    parts.push(
+      key.unavailableReason === 'placeholder'
+        ? key.role === 'controller'
+          ? 'controller'
+          : key.role === 'swiper'
+            ? 'swiper'
+            : 'key slot, not bound'
+        : (UNAVAILABLE_LABEL[key.unavailableReason] ?? 'unavailable'),
+    );
   }
   return parts.join(', ');
 }
@@ -135,6 +206,32 @@ export function buildDeckView(snapshot: AppSnapshot, folderPath: readonly string
   const columns = deck?.layout.columns ?? 0;
   const rows = deck?.layout.rows ?? 0;
   const total = Math.max(1, columns * rows);
+  const layoutOptions = folderId === null ? (deck?.layoutOptions ?? null) : null;
+  const customLayout =
+    folderId === null &&
+    (layoutOptions != null ||
+      (deck?.keys ?? []).some(
+        (key) =>
+          key.role === 'controller' ||
+          key.role === 'swiper' ||
+          key.swiper != null ||
+          key.placement != null,
+      ));
+  const columnTemplate = customLayout
+    ? trackTemplate(layoutOptions?.columnWidths, columns, 1)
+    : null;
+  const rowTemplate = customLayout ? trackTemplate(layoutOptions?.rowHeights, rows, 1) : null;
+  const columnWeightSum =
+    layoutOptions?.columnWidths?.length === columns
+      ? layoutOptions.columnWidths.reduce((sum, weight) => sum + weight, 0)
+      : columns;
+  const rowWeightSum =
+    layoutOptions?.rowHeights?.length === rows
+      ? layoutOptions.rowHeights.reduce((sum, weight) => sum + weight, 0)
+      : rows;
+  const aspectRatio = customLayout
+    ? `${Math.max(1, columnWeightSum)} / ${Math.max(1, rowWeightSum)}`
+    : null;
   const bySlot = new Map<number, DeckKey>();
   for (const key of deck?.keys ?? []) {
     bySlot.set(key.slot, key);
@@ -145,18 +242,62 @@ export function buildDeckView(snapshot: AppSnapshot, folderPath: readonly string
   const cells = Array.from({ length: total }, (_, slot) => {
     const key = bySlot.get(slot);
     if (!key) return null;
+    const placeholder = key.unavailableReason === 'placeholder';
+    const controller = placeholder && key.role === 'controller';
+    const swiper: { target: SwiperTargetDto; axis: SwiperAxisDto } | null =
+      key.role === 'swiper' ? (key.swiper ?? { target: 'volume', axis: 'vertical' }) : null;
+    const geometry = geometryFor(key, columns);
     const canRun = key.executable && key.unavailableReason === null;
     const animation = key.actionId ? (animationByAction.get(key.actionId) ?? 'classic') : 'classic';
     return {
       key,
+      placeholder,
+      controller,
+      swiper,
+      ...geometry,
       animation,
       classes: keyClasses(key, animation),
       aria: tileAriaLabel(key),
-      title: key.unavailableReason !== null ? unavailableHint(key) : (key.description ?? key.label),
+      title: swiper
+        ? `Swiper — drag ${swiper.axis === 'horizontal' ? 'left/right' : 'up/down'} to adjust ${swiper.target}`
+        : controller
+          ? 'Controller — decorative; long-press or right-click to edit'
+          : placeholder
+            ? 'Key slot — tap to choose an action'
+            : key.unavailableReason !== null
+              ? unavailableHint(key)
+              : (key.description ?? key.label),
       badge: keyBadge(key),
       canRun,
     };
   });
+  const spaces: DeckEmptyCell[] = [];
+  if (customLayout) {
+    const safeColumns = Math.max(1, columns);
+    const occupied = new Set<number>();
+    for (const key of deck?.keys ?? []) {
+      const geometry = geometryFor(key, safeColumns);
+      for (let row = geometry.row; row < geometry.row + geometry.rowSpan; row += 1) {
+        for (
+          let column = geometry.column;
+          column < geometry.column + geometry.columnSpan;
+          column += 1
+        ) {
+          occupied.add(row * safeColumns + column);
+        }
+      }
+    }
+    for (let slot = 0; slot < total; slot += 1) {
+      if (occupied.has(slot)) continue;
+      spaces.push({
+        slot,
+        column: slot % safeColumns,
+        row: Math.floor(slot / safeColumns),
+        columnSpan: 1,
+        rowSpan: 1,
+      });
+    }
+  }
   const profileName = folderId ? (folderProfile?.name ?? 'Folder') : deck?.profileName;
   return {
     deck,
@@ -166,6 +307,12 @@ export function buildDeckView(snapshot: AppSnapshot, folderPath: readonly string
     backSlot: folderId !== null ? 0 : null,
     homeSlot,
     cells,
+    spaces,
+    customLayout,
+    columnTemplate,
+    rowTemplate,
+    gapPx: customLayout ? (layoutOptions?.gap ?? 8) : null,
+    aspectRatio,
     columns,
     rows,
     total,
@@ -178,6 +325,18 @@ export function buildDeckView(snapshot: AppSnapshot, folderPath: readonly string
 export function keyClasses(key: DeckKey, animation: KeyAnimationDto = 'classic'): string {
   const classes = ['key-tile'];
   if (key.unavailableReason !== null) classes.push('key-unavailable');
+  if (key.unavailableReason === 'placeholder') classes.push('key-placeholder');
+  if (key.unavailableReason === 'placeholder' && key.role === 'controller') {
+    classes.push('key-controller');
+  }
+  if (
+    key.unavailableReason === 'placeholder' &&
+    key.role !== 'controller' &&
+    key.role !== 'swiper'
+  ) {
+    classes.push('key-key-slot');
+  }
+  if (key.role === 'swiper') classes.push('key-swiper');
   if (key.unavailableReason === 'offline') classes.push('key-offline');
   // `active` is durable toggle state. Don't paint it on a key whose feedback is
   // Momentary (for example after switching a previously-on toggle action).
@@ -196,6 +355,7 @@ export function keyClasses(key: DeckKey, animation: KeyAnimationDto = 'classic')
 }
 
 export function keyBadge(key: DeckKey): { text: string; kind: string } | null {
+  if (key.unavailableReason === 'placeholder') return null;
   if (key.unavailableReason !== null) {
     return {
       text: UNAVAILABLE_LABEL[key.unavailableReason] ?? 'Unavailable',

@@ -21,8 +21,9 @@ use streamdeck_client_core::{
 use streamdeck_protocol::{
     ActionCatalog, ActionId, Appearance, ColorHex, ConcurrencyPolicy, CustomAction,
     CustomActionStep, DisplayName, ExecutionOutcome, FeedbackMode, GridLayout, IconName,
-    KeyAnimation, KeyAppearance, KeyBinding, KeyLabel, Profile, ProfileBundle, ProfileId,
-    ProfileName, ProfileTheme, ScriptLanguage, ServerPlatform, SlotIndex, StateSnapshot,
+    KeyAnimation, KeyAppearance, KeyBinding, KeyLabel, KeyPlacement, KeyRole, LayoutOptions,
+    Profile, ProfileBundle, ProfileId, ProfileName, ProfileTheme, ScriptLanguage, ServerPlatform,
+    SlotIndex, StateSnapshot, SwiperAxis, SwiperConfig, SwiperTarget,
 };
 
 /// Structured IPC error returned by every fallible command.
@@ -287,6 +288,83 @@ pub struct GridLayoutDto {
     pub rows: u8,
 }
 
+/// Semantic role of a key tile.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum KeyRoleDto {
+    /// Executable key or action slot.
+    Key,
+    /// Named decorative controller tile.
+    Controller,
+    /// Interactive volume/brightness swiper.
+    Swiper,
+}
+
+/// Explicit grid rectangle for one key.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct KeyPlacementDto {
+    /// Zero-based starting column.
+    pub column: u8,
+    /// Zero-based starting row.
+    pub row: u8,
+    /// Number of columns covered.
+    pub column_span: u8,
+    /// Number of rows covered.
+    pub row_span: u8,
+}
+
+/// System value controlled by a swiper.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum SwiperTargetDto {
+    /// Output volume.
+    Volume,
+    /// Display brightness.
+    Brightness,
+}
+
+/// Drag direction of a swiper.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum SwiperAxisDto {
+    /// Drag up/down.
+    Vertical,
+    /// Drag left/right.
+    Horizontal,
+}
+
+/// Swiper target and drag axis.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SwiperConfigDto {
+    /// System value to change.
+    pub target: SwiperTargetDto,
+    /// Drag direction.
+    pub axis: SwiperAxisDto,
+}
+
+impl Default for SwiperConfigDto {
+    fn default() -> Self {
+        Self {
+            target: SwiperTargetDto::Volume,
+            axis: SwiperAxisDto::Vertical,
+        }
+    }
+}
+
+/// Custom row heights, column widths, and cell gap.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase", default)]
+pub struct LayoutOptionsDto {
+    /// Relative height weight per row.
+    pub row_heights: Vec<u8>,
+    /// Relative width weight per column.
+    pub column_widths: Vec<u8>,
+    /// Gap between cells in CSS pixels.
+    pub gap: u8,
+}
+
 /// Appearance settings.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -314,6 +392,15 @@ pub struct ProfileKeyDto {
     /// Background, typography, and label-placement overrides.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub appearance: Option<KeyAppearanceDto>,
+    /// Explicit grid rectangle; absent uses the legacy row-major slot.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub placement: Option<KeyPlacementDto>,
+    /// Semantic role; omitted means a normal key.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<KeyRoleDto>,
+    /// Target and drag axis for interactive swipers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub swiper: Option<SwiperConfigDto>,
 }
 
 /// Optional background, typography, and label-placement overrides for one key.
@@ -352,6 +439,9 @@ pub struct ProfileDto {
     pub keys: Vec<ProfileKeyDto>,
     /// Appearance.
     pub appearance: AppearanceDto,
+    /// Custom row heights, column widths, and cell gap.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layout_options: Option<LayoutOptionsDto>,
 }
 
 /// Profile summary for lists/switchers.
@@ -764,6 +854,15 @@ pub struct DeckKeyDto {
     /// Background, typography, and label-placement overrides.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub appearance: Option<KeyAppearanceDto>,
+    /// Explicit grid rectangle; absent uses the row-major slot.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub placement: Option<KeyPlacementDto>,
+    /// Semantic role; omitted means a normal key.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<KeyRoleDto>,
+    /// Target and drag axis for interactive swipers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub swiper: Option<SwiperConfigDto>,
 }
 
 /// Deck view: active profile geometry + keys + live state.
@@ -778,6 +877,9 @@ pub struct DeckDto {
     pub profile_name: Option<String>,
     /// Grid geometry.
     pub layout: GridLayoutDto,
+    /// Custom row heights, column widths, and cell gap.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layout_options: Option<LayoutOptionsDto>,
     /// Bound keys with effective state.
     pub keys: Vec<DeckKeyDto>,
     /// Authoritative state revision.
@@ -1279,6 +1381,9 @@ impl From<&Profile> for ProfileDto {
                         .as_ref()
                         .filter(|appearance| !appearance.is_empty())
                         .map(key_appearance_dto),
+                    placement: binding.placement.map(key_placement_dto),
+                    role: (!binding.role.is_default()).then(|| key_role_dto(binding.role)),
+                    swiper: binding.swiper.map(swiper_dto),
                 })
                 .collect(),
             appearance: AppearanceDto {
@@ -1289,7 +1394,94 @@ impl From<&Profile> for ProfileDto {
                     .as_ref()
                     .map(|color| color.as_str().to_owned()),
             },
+            layout_options: profile.layout_options.as_ref().map(layout_options_dto),
         }
+    }
+}
+
+fn key_role_dto(role: KeyRole) -> KeyRoleDto {
+    match role {
+        KeyRole::Key => KeyRoleDto::Key,
+        KeyRole::Controller => KeyRoleDto::Controller,
+        KeyRole::Swiper => KeyRoleDto::Swiper,
+    }
+}
+
+fn key_role_from_dto(role: KeyRoleDto) -> KeyRole {
+    match role {
+        KeyRoleDto::Key => KeyRole::Key,
+        KeyRoleDto::Controller => KeyRole::Controller,
+        KeyRoleDto::Swiper => KeyRole::Swiper,
+    }
+}
+
+fn swiper_target_dto(target: SwiperTarget) -> SwiperTargetDto {
+    match target {
+        SwiperTarget::Volume => SwiperTargetDto::Volume,
+        SwiperTarget::Brightness => SwiperTargetDto::Brightness,
+    }
+}
+
+/// Convert a wire swiper target into the protocol domain target.
+#[must_use]
+pub fn swiper_target_from_dto(target: SwiperTargetDto) -> SwiperTarget {
+    match target {
+        SwiperTargetDto::Volume => SwiperTarget::Volume,
+        SwiperTargetDto::Brightness => SwiperTarget::Brightness,
+    }
+}
+
+fn swiper_axis_dto(axis: SwiperAxis) -> SwiperAxisDto {
+    match axis {
+        SwiperAxis::Vertical => SwiperAxisDto::Vertical,
+        SwiperAxis::Horizontal => SwiperAxisDto::Horizontal,
+    }
+}
+
+fn swiper_axis_from_dto(axis: SwiperAxisDto) -> SwiperAxis {
+    match axis {
+        SwiperAxisDto::Vertical => SwiperAxis::Vertical,
+        SwiperAxisDto::Horizontal => SwiperAxis::Horizontal,
+    }
+}
+
+fn swiper_dto(config: SwiperConfig) -> SwiperConfigDto {
+    SwiperConfigDto {
+        target: swiper_target_dto(config.target),
+        axis: swiper_axis_dto(config.axis),
+    }
+}
+
+fn swiper_from_dto(config: SwiperConfigDto) -> SwiperConfig {
+    SwiperConfig {
+        target: swiper_target_from_dto(config.target),
+        axis: swiper_axis_from_dto(config.axis),
+    }
+}
+
+fn key_placement_dto(placement: KeyPlacement) -> KeyPlacementDto {
+    KeyPlacementDto {
+        column: placement.column,
+        row: placement.row,
+        column_span: placement.column_span,
+        row_span: placement.row_span,
+    }
+}
+
+fn key_placement_from_dto(placement: KeyPlacementDto) -> KeyPlacement {
+    KeyPlacement::new(
+        placement.column,
+        placement.row,
+        placement.column_span,
+        placement.row_span,
+    )
+}
+
+fn layout_options_dto(options: &LayoutOptions) -> LayoutOptionsDto {
+    LayoutOptionsDto {
+        row_heights: options.row_heights.clone(),
+        column_widths: options.column_widths.clone(),
+        gap: options.gap,
     }
 }
 
@@ -1358,6 +1550,9 @@ pub fn profile_from_dto(dto: ProfileDto) -> Result<Profile, IpcError> {
             .map(key_appearance_from_dto)
             .transpose()?
             .filter(|appearance| !appearance.is_empty());
+        let placement = key.placement.map(key_placement_from_dto);
+        let role = key.role.map(key_role_from_dto).unwrap_or_default();
+        let swiper = key.swiper.map(swiper_from_dto);
         keys.push(KeyBinding {
             slot: SlotIndex::new(key.slot),
             action_id,
@@ -1365,6 +1560,9 @@ pub fn profile_from_dto(dto: ProfileDto) -> Result<Profile, IpcError> {
             icon,
             color,
             appearance,
+            placement,
+            role,
+            swiper,
         });
     }
     let accent = dto
@@ -1387,6 +1585,11 @@ pub fn profile_from_dto(dto: ProfileDto) -> Result<Profile, IpcError> {
             theme: profile_theme(dto.appearance.theme),
             accent,
         },
+        layout_options: dto.layout_options.map(|options| LayoutOptions {
+            row_heights: options.row_heights,
+            column_widths: options.column_widths,
+            gap: options.gap,
+        }),
     };
     profile
         .validate()
@@ -1713,6 +1916,9 @@ fn deck_key(key: &KeyView) -> DeckKeyDto {
         countdown_total_ms: key.countdown_total_ms,
         countdown_style: key.countdown_style.map(Into::into),
         appearance: (!key.appearance.is_empty()).then(|| key_appearance_dto(&key.appearance)),
+        placement: key.placement.map(key_placement_dto),
+        role: (!key.role.is_default()).then(|| key_role_dto(key.role)),
+        swiper: key.swiper.map(swiper_dto),
     }
 }
 
@@ -1738,6 +1944,7 @@ fn deck_dto_for(snapshot: &CoreSnapshot, profile_id: ProfileId) -> Option<DeckDt
             columns: profile.layout.columns(),
             rows: profile.layout.rows(),
         },
+        layout_options: profile.layout_options.as_ref().map(layout_options_dto),
         keys: views.iter().map(deck_key).collect(),
         revision: snapshot.supervisor.projection.revision(),
         connected,

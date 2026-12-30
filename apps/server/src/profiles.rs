@@ -629,6 +629,9 @@ mod tests {
             color: None,
 
             appearance: None,
+            placement: None,
+            role: Default::default(),
+            swiper: None,
         });
         profile
     }
@@ -725,6 +728,9 @@ mod tests {
             color: None,
 
             appearance: None,
+            placement: None,
+            role: Default::default(),
+            swiper: None,
         });
         let saved = store.save(edited.clone()).expect("save");
         assert!(saved.changed);
@@ -749,6 +755,9 @@ mod tests {
             color: None,
 
             appearance: None,
+            placement: None,
+            role: Default::default(),
+            swiper: None,
         });
         bad.layout = GridLayout::new(3, 3).expect("3x3");
         assert!(matches!(

@@ -22,6 +22,7 @@ import {
   type ProfileDto_Deserialize,
   type ProfileDto_Serialize as ProfileDto,
   type ProfileSummaryDto,
+  type SwiperTargetDto,
 } from './bindings';
 import { errorMessage, unwrap, type CommandResult } from './api-error';
 
@@ -43,11 +44,39 @@ export function profileSaveInput(
       icon: key.icon ?? null,
       color: key.color ?? null,
       ...(key.appearance != null ? { appearance: key.appearance } : {}),
+      ...(key.placement != null
+        ? {
+            placement: {
+              column: key.placement.column,
+              row: key.placement.row,
+              columnSpan: key.placement.columnSpan,
+              rowSpan: key.placement.rowSpan,
+            },
+          }
+        : {}),
+      ...(key.role != null ? { role: key.role } : {}),
+      ...(key.swiper != null
+        ? {
+            swiper: {
+              target: key.swiper.target ?? 'volume',
+              axis: key.swiper.axis ?? 'vertical',
+            },
+          }
+        : {}),
     })),
     appearance: {
       theme: profile.appearance.theme,
       accent: profile.appearance.accent ?? null,
     },
+    ...(profile.layoutOptions != null
+      ? {
+          layoutOptions: {
+            rowHeights: [...(profile.layoutOptions.rowHeights ?? [])],
+            columnWidths: [...(profile.layoutOptions.columnWidths ?? [])],
+            gap: profile.layoutOptions.gap ?? 8,
+          },
+        }
+      : {}),
   };
 }
 
@@ -151,6 +180,11 @@ export class ClientApi {
 
   pingServer(): Promise<PingDto> {
     return this.call(commands.pingServer());
+  }
+
+  /** Set an interactive swiper's 0–100 value on the connected PC. */
+  setSwiperValue(target: SwiperTargetDto, value: number): Promise<void> {
+    return this.callVoid(commands.setSwiperValue(target, value));
   }
 
   getProfile(profileId: string): Promise<ProfileDto> {

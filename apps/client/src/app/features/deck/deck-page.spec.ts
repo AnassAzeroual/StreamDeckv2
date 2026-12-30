@@ -106,6 +106,7 @@ describe('DeckPage', () => {
     executeAction: ReturnType<typeof vi.fn>;
     pingServer: ReturnType<typeof vi.fn>;
     disconnect: ReturnType<typeof vi.fn>;
+    setSwiperValue: ReturnType<typeof vi.fn>;
   };
   let feedbackPlay: ReturnType<typeof vi.fn>;
   let queryParams: BehaviorSubject<ParamMap>;
@@ -125,6 +126,7 @@ describe('DeckPage', () => {
       executeAction: vi.fn().mockResolvedValue(undefined),
       pingServer: vi.fn().mockResolvedValue({ rttMs: 7 }),
       disconnect: vi.fn().mockResolvedValue(undefined),
+      setSwiperValue: vi.fn().mockResolvedValue(undefined),
     };
     queryParams = new BehaviorSubject(convertToParamMap({}));
     const snapshot = signal<AppSnapshot | null>(makeSnapshot());
@@ -172,6 +174,140 @@ describe('DeckPage', () => {
 
     expect(feedbackPlay).toHaveBeenCalledTimes(1);
     expect(api.executeAction).toHaveBeenCalledWith('action-1');
+  });
+
+  it('does nothing when tapping a controller and opens the chooser for a key slot', async () => {
+    const snapshot = makeSnapshot();
+    const controllerKey: DeckKey = {
+      ...key(1, 'action-placeholder', 'Clipboard'),
+      actionId: null,
+      label: 'Clipboard',
+      icon: 'clipboard',
+      executable: false,
+      unavailableReason: 'placeholder',
+      role: 'controller',
+    };
+    const keySlot: DeckKey = {
+      ...key(2, 'action-placeholder', 'New key 1'),
+      actionId: null,
+      label: 'New key 1',
+      icon: 'command',
+      executable: false,
+      unavailableReason: 'placeholder',
+    };
+    store.snapshot.set({
+      ...snapshot,
+      deck: {
+        ...deck('main', 'Main', [key(0, 'action-1', 'Open site'), controllerKey, keySlot]),
+        layout: { columns: 4, rows: 2 },
+        layoutOptions: {
+          rowHeights: [1, 1],
+          columnWidths: [1, 1, 1, 1],
+          gap: 8,
+        },
+      },
+    });
+    const fixture = TestBed.createComponent(DeckPage);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const router = TestBed.inject(Router);
+    const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+
+    const controller = root.querySelector<HTMLButtonElement>('[data-testid="key-1"]')!;
+    expect(controller.classList).toContain('key-controller');
+    expect(controller.getAttribute('aria-disabled')).toBe('true');
+    controller.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(navigate).not.toHaveBeenCalled();
+    expect(api.executeAction).not.toHaveBeenCalled();
+    expect(feedbackPlay).not.toHaveBeenCalled();
+
+    const slot = root.querySelector<HTMLButtonElement>('[data-testid="key-2"]')!;
+    expect(slot.classList).toContain('key-key-slot');
+    slot.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(feedbackPlay).toHaveBeenCalledTimes(1);
+    expect(navigate).toHaveBeenCalledWith(
+      ['/profiles', 'main', 'edit'],
+      expect.objectContaining({
+        queryParams: expect.objectContaining({ slot: 2, mode: 'chooser' }),
+      }),
+    );
+  });
+
+  it('drags a swiper vertically and sends the 0–100 value to the PC', async () => {
+    const snapshot = makeSnapshot();
+    const swiper: DeckKey = {
+      ...key(0, 'action-placeholder', 'Volume'),
+      actionId: null,
+      label: 'Volume',
+      icon: 'volume-up',
+      executable: false,
+      unavailableReason: 'placeholder',
+      role: 'swiper',
+      swiper: { target: 'volume', axis: 'vertical' },
+    };
+    store.snapshot.set({
+      ...snapshot,
+      deck: {
+        ...deck('main', 'Main', [swiper]),
+        layout: { columns: 2, rows: 1 },
+        layoutOptions: { rowHeights: [1], columnWidths: [1, 1], gap: 8 },
+      },
+    });
+    const fixture = TestBed.createComponent(DeckPage);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const control = root.querySelector<HTMLElement>('[data-testid="swiper-0"]')!;
+    expect(control.getAttribute('role')).toBe('slider');
+    expect(control.getAttribute('aria-valuenow')).toBe('50');
+    control.getBoundingClientRect = () =>
+      ({
+        left: 0,
+        top: 0,
+        width: 100,
+        height: 100,
+        right: 100,
+        bottom: 100,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      }) as DOMRect;
+
+    control.dispatchEvent(
+      new PointerEvent('pointerdown', {
+        pointerId: 1,
+        pointerType: 'mouse',
+        button: 0,
+        clientX: 50,
+        clientY: 25,
+        bubbles: true,
+      }),
+    );
+    fixture.detectChanges();
+    expect(control.getAttribute('aria-valuenow')).toBe('75');
+    control.dispatchEvent(
+      new PointerEvent('pointerup', {
+        pointerId: 1,
+        pointerType: 'mouse',
+        button: 0,
+        clientX: 50,
+        clientY: 25,
+        bubbles: true,
+      }),
+    );
+    fixture.detectChanges();
+    expect(api.setSwiperValue).toHaveBeenLastCalledWith('volume', 75);
+
+    control.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+    fixture.detectChanges();
+    expect(api.setSwiperValue).toHaveBeenLastCalledWith('volume', 80);
+    expect(api.executeAction).not.toHaveBeenCalled();
+    expect(feedbackPlay).not.toHaveBeenCalled();
   });
 
   it('renders ring and bar wait presentations from countdown metadata', async () => {

@@ -201,6 +201,26 @@ describe('profile-editor-view', () => {
     expect(storedProfileForSave(loaded, false, 1)).toBe(loaded);
   });
 
+  it('keeps layout-manager controller tiles in the editor draft', () => {
+    const loaded = profile(
+      [
+        key(0, 'a'),
+        {
+          ...key(2, null, 'Fader 1'),
+          icon: 'volume-up',
+          role: 'controller',
+          placement: { column: 2, row: 0, columnSpan: 1, rowSpan: 1 },
+        },
+      ],
+      3,
+      3,
+    );
+    const display = displayProfileForEditor(loaded, false, 0);
+    expect(display.keys.map((item) => item.slot)).toEqual([0, 2]);
+    expect(display.keys.find((item) => item.slot === 2)?.role).toBe('controller');
+    expect(storedProfileForSave(display, false, 0).keys).toHaveLength(2);
+  });
+
   it('merges custom/draft actions and overlays them on catalog actions', () => {
     const catalog = [
       {

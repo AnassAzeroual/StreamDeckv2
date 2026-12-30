@@ -42,7 +42,7 @@ use crate::{
         ActionId, ClientId, ClientToken, PairingPin, ProfileId, RequestId, RunId, ServerId,
         SessionId,
     },
-    profile::{Profile, ProfileBundle},
+    profile::{KeyRole, Profile, ProfileBundle, SwiperTarget},
     text::{DisplayName, StateRevision, TimestampMs},
 };
 
@@ -63,19 +63,22 @@ use crate::{
 /// disposition used when pressing an active repeat action to stop it.
 /// Version 8 adds per-action key animation presets (`CustomAction.animation`).
 /// Version 9 adds explicit `none` values for feedback and key animation.
+/// Version 10 adds per-key placement/role metadata and custom row/column
+/// sizing (`Profile.layout_options`), plus interactive swipers
+/// (`ClientRequest::SetSwiper` / `ServerReply::SwiperAccepted`).
 ///
 /// [`SUPPORTED_PROTOCOL_VERSIONS`] is the rolling compatibility window (at most
-/// three versions): this build accepts v9, v8 and v7. Older nodes receive a
+/// three versions): this build accepts v10, v9 and v8. Older nodes receive a
 /// version-specific view rather than
 /// unknown fields or enum variants.
-pub const PROTOCOL_VERSION: u16 = 9;
+pub const PROTOCOL_VERSION: u16 = 10;
 
 /// Wire protocol versions this build can speak.
 ///
 /// The window is rolling and capped at three versions: when a new current
-/// version is introduced, the oldest one is dropped. This build speaks v7, v8
-/// and v9.
-pub const SUPPORTED_PROTOCOL_VERSIONS: [u16; 3] = [7, 8, 9];
+/// version is introduced, the oldest one is dropped. This build speaks v8, v9
+/// and v10.
+pub const SUPPORTED_PROTOCOL_VERSIONS: [u16; 3] = [8, 9, 10];
 
 /// ALPN identifier for the QUIC/TLS handshake.
 ///
@@ -84,7 +87,10 @@ pub const SUPPORTED_PROTOCOL_VERSIONS: [u16; 3] = [7, 8, 9];
 /// [`ClientRequest::Hello`] is a second check for fast fail with a structured
 /// [`ErrorCode::UnsupportedProtocol`]. mDNS `pv` lets the UI hide incompatible
 /// servers before connecting.
-pub const ALPN: &[u8] = b"streamdeck/9";
+pub const ALPN: &[u8] = b"streamdeck/10";
+
+/// ALPN for the previous protocol version (v9).
+pub const ALPN_V9: &[u8] = b"streamdeck/9";
 
 /// ALPN for the previous protocol version (v8).
 pub const ALPN_V8: &[u8] = b"streamdeck/8";
@@ -96,7 +102,7 @@ pub const ALPN_V7: &[u8] = b"streamdeck/7";
 pub const ALPN_V6: &[u8] = b"streamdeck/6";
 
 /// ALPN identifiers offered/accepted by this build, current version first.
-pub const SUPPORTED_ALPNS: [&[u8]; 3] = [ALPN, ALPN_V8, ALPN_V7];
+pub const SUPPORTED_ALPNS: [&[u8]; 3] = [ALPN, ALPN_V9, ALPN_V8];
 
 /// Whether this build can speak `version`.
 #[must_use]
@@ -108,9 +114,9 @@ pub fn is_supported_protocol_version(version: u16) -> bool {
 #[must_use]
 pub const fn alpn_for_protocol_version(version: u16) -> Option<&'static [u8]> {
     match version {
-        7 => Some(ALPN_V7),
         8 => Some(ALPN_V8),
-        9 => Some(ALPN),
+        9 => Some(ALPN_V9),
+        10 => Some(ALPN),
         _ => None,
     }
 }
@@ -153,6 +159,13 @@ pub const fn supports_key_animations(protocol_version: u16) -> bool {
 #[must_use]
 pub const fn supports_none_options(protocol_version: u16) -> bool {
     protocol_version >= 9
+}
+
+/// Whether a protocol version can represent custom key placement/role metadata
+/// and per-row/column layout sizing (introduced in v10).
+#[must_use]
+pub const fn supports_layout_geometry(protocol_version: u16) -> bool {
+    protocol_version >= 10
 }
 
 /// Hard upper bound for one framed message (payload bytes, excluding prefix).
@@ -254,6 +267,9 @@ impl ProfilesState {
         if !supports_none_options(protocol_version) {
             downgrade_none_options(&mut self);
         }
+        if !supports_layout_geometry(protocol_version) {
+            strip_layout_geometry(&mut self);
+        }
         self
     }
 
@@ -303,6 +319,13 @@ pub enum ClientRequest {
     Execute {
         /// Action to run from the server's catalog.
         action_id: ActionId,
+    },
+    /// Set an interactive swiper's system value (volume or brightness).
+    SetSwiper {
+        /// System value to change.
+        target: SwiperTarget,
+        /// Desired value, 0–100.
+        value: u8,
     },
     /// Round-trip latency / liveness probe.
     Ping {
@@ -579,6 +602,13 @@ pub enum ServerReply {
         /// Admission disposition.
         disposition: ExecuteDisposition,
     },
+    /// A swiper value was accepted and applied.
+    SwiperAccepted {
+        /// System value that was changed.
+        target: SwiperTarget,
+        /// Value that was applied, 0–100.
+        value: u8,
+    },
     /// Response to [`ClientRequest::Ping`].
     Pong {
         /// Echoed nonce.
@@ -826,6 +856,17 @@ fn strip_key_appearance(state: &mut ProfilesState) {
     for profile in &mut state.profiles {
         for key in &mut profile.keys {
             key.appearance = None;
+        }
+    }
+}
+
+fn strip_layout_geometry(state: &mut ProfilesState) {
+    for profile in &mut state.profiles {
+        profile.layout_options = None;
+        for key in &mut profile.keys {
+            key.placement = None;
+            key.role = KeyRole::Key;
+            key.swiper = None;
         }
     }
 }
@@ -1285,21 +1326,22 @@ mod tests {
 
     #[test]
     fn supported_protocol_window_maps_all_alpns() {
-        assert_eq!(SUPPORTED_PROTOCOL_VERSIONS, [7, 8, 9]);
+        assert_eq!(SUPPORTED_PROTOCOL_VERSIONS, [8, 9, 10]);
         assert!(!is_supported_protocol_version(6));
-        assert!(is_supported_protocol_version(7));
+        assert!(!is_supported_protocol_version(7));
         assert!(is_supported_protocol_version(8));
         assert!(is_supported_protocol_version(9));
-        assert!(!is_supported_protocol_version(10));
+        assert!(is_supported_protocol_version(10));
+        assert!(!is_supported_protocol_version(11));
         assert_eq!(protocol_version_for_alpn(b"streamdeck/6"), None);
-        assert_eq!(protocol_version_for_alpn(b"streamdeck/7"), Some(7));
+        assert_eq!(protocol_version_for_alpn(b"streamdeck/7"), None);
         assert_eq!(protocol_version_for_alpn(b"streamdeck/8"), Some(8));
         assert_eq!(protocol_version_for_alpn(b"streamdeck/9"), Some(9));
-        assert_eq!(protocol_version_for_alpn(b"streamdeck/10"), None);
+        assert_eq!(protocol_version_for_alpn(b"streamdeck/10"), Some(10));
         assert_eq!(SUPPORTED_ALPNS.len(), 3);
-        assert_eq!(ALPN, b"streamdeck/9");
+        assert_eq!(ALPN, b"streamdeck/10");
+        assert_eq!(ALPN_V9, b"streamdeck/9");
         assert_eq!(ALPN_V8, b"streamdeck/8");
-        assert_eq!(ALPN_V7, b"streamdeck/7");
         assert!(supports_repeat_actions(7));
         assert!(supports_repeat_actions(8));
         assert!(supports_repeat_actions(9));
@@ -1310,6 +1352,94 @@ mod tests {
         assert!(!supports_none_options(7));
         assert!(!supports_none_options(8));
         assert!(supports_none_options(9));
+        assert!(!supports_layout_geometry(9));
+        assert!(supports_layout_geometry(10));
+    }
+
+    #[test]
+    fn pre_v10_views_strip_custom_layout_geometry() {
+        use crate::{
+            GridLayout, KeyPlacement, KeyRole, LayoutOptions, ProfileName, SlotIndex, SwiperAxis,
+            SwiperConfig, SwiperTarget,
+        };
+
+        let mut profile = Profile::new(ProfileName::new("Studio").unwrap(), GridLayout::KEYS_15);
+        profile.layout_options = Some(LayoutOptions {
+            row_heights: vec![2, 1, 1, 1, 1],
+            column_widths: vec![1, 2, 1],
+            gap: 12,
+        });
+        profile.keys.push(crate::KeyBinding {
+            slot: SlotIndex::new(0),
+            action_id: None,
+            label: Some(crate::KeyLabel::new("Fader").unwrap()),
+            icon: None,
+            color: None,
+            appearance: None,
+            placement: Some(KeyPlacement::new(0, 0, 2, 2)),
+            role: KeyRole::Swiper,
+            swiper: Some(SwiperConfig {
+                target: SwiperTarget::Brightness,
+                axis: SwiperAxis::Horizontal,
+            }),
+        });
+        let state = ProfilesState {
+            revision: 2,
+            active_profile_id: None,
+            profiles: vec![profile],
+            custom_actions: Vec::new(),
+        };
+        let v9 = state.clone().for_protocol(9);
+        assert!(v9.profiles[0].layout_options.is_none());
+        assert!(v9.profiles[0].keys[0].placement.is_none());
+        assert!(v9.profiles[0].keys[0].swiper.is_none());
+        assert_eq!(v9.profiles[0].keys[0].role, KeyRole::Key);
+        assert!(!serde_json::to_string(&v9).unwrap().contains("placement"));
+        assert!(!serde_json::to_string(&v9).unwrap().contains("swiper"));
+        let v10 = state.for_protocol(10);
+        assert!(v10.profiles[0].layout_options.is_some());
+        assert_eq!(
+            v10.profiles[0].keys[0].placement,
+            Some(KeyPlacement::new(0, 0, 2, 2))
+        );
+        assert_eq!(v10.profiles[0].keys[0].role, KeyRole::Swiper);
+        assert_eq!(
+            v10.profiles[0].keys[0].swiper,
+            Some(SwiperConfig {
+                target: SwiperTarget::Brightness,
+                axis: SwiperAxis::Horizontal,
+            })
+        );
+    }
+
+    #[test]
+    fn swiper_control_request_and_reply_round_trip() {
+        let request = RequestFrame {
+            id: RequestId::new(),
+            request: ClientRequest::SetSwiper {
+                target: crate::SwiperTarget::Brightness,
+                value: 42,
+            },
+        };
+        let decoded: RequestFrame =
+            decode_frame(&encode_frame(&request).expect("encode")).expect("decode");
+        assert_eq!(decoded, request);
+        assert!(
+            serde_json::to_string(&request)
+                .unwrap()
+                .contains("\"type\":\"set_swiper\"")
+        );
+
+        let reply = ReplyFrame {
+            id: RequestId::new(),
+            reply: ServerReply::SwiperAccepted {
+                target: crate::SwiperTarget::Volume,
+                value: 80,
+            },
+        };
+        let decoded: ReplyFrame =
+            decode_frame(&encode_frame(&reply).expect("encode")).expect("decode");
+        assert_eq!(decoded, reply);
     }
 
     #[test]
@@ -1402,6 +1532,9 @@ mod tests {
                 text_font: Some(crate::KeyTextFont::Mono),
                 ..Default::default()
             }),
+            placement: None,
+            role: crate::KeyRole::Key,
+            swiper: None,
         });
         let state = ProfilesState {
             revision: 7,

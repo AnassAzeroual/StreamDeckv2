@@ -33,6 +33,7 @@
 pub mod access;
 pub mod apps;
 pub mod config;
+pub mod controls;
 pub mod data;
 pub mod deck;
 pub mod exec;

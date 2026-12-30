@@ -25,10 +25,11 @@ describe('KeyIconPicker', () => {
     const fixture = await create();
     const root = fixture.nativeElement as HTMLElement;
 
-    expect(root.querySelectorAll('.icon-choice')).toHaveLength(40);
+    expect(root.querySelectorAll('.icon-choice')).toHaveLength(41);
     expect(root.querySelector('.icon-default-choice')?.getAttribute('aria-pressed')).toBe('true');
     expect(root.querySelector('.icon-default-choice')?.textContent).toContain('Default · Terminal');
     expect(root.querySelector('.icon-choice[title="Terminal"]')).not.toBeNull();
+    expect(root.querySelector('.icon-choice[title="Fader"]')).not.toBeNull();
     expect(root.querySelector('.icon-choice[title="Star"]')?.getAttribute('aria-label')).toBe(
       'Use Star icon',
     );
@@ -50,7 +51,7 @@ describe('KeyIconPicker', () => {
     expect(
       [...root.querySelectorAll('.icon-choice')].map((button) => button.getAttribute('title')),
     ).toEqual(['Microphone', 'Muted mic']);
-    expect(root.textContent).toContain('2 of 40 icons');
+    expect(root.textContent).toContain('2 of 41 icons');
 
     root.querySelector<HTMLButtonElement>('.icon-choice[title="Muted mic"]')!.click();
     root.querySelector<HTMLButtonElement>('.icon-default-choice')!.click();

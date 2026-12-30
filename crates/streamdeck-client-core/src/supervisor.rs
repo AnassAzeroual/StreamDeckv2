@@ -30,7 +30,7 @@ use streamdeck_protocol::{
     ClientToken, CustomAction, ErrorCode, ExecuteDisposition, InstalledApplication, PairingMode,
     PairingPin, Profile, ProfileBundle, ProfileId, ProfileImportMode, ProfilesState, ReplyFrame,
     RequestFrame, RequestId, RpcError, ScriptLanguage, ServerEvent, ServerId, ServerInfo,
-    ServerReply, StateSnapshot, SystemActionDescriptor, UserAccountDescriptor,
+    ServerReply, StateSnapshot, SwiperTarget, SystemActionDescriptor, UserAccountDescriptor,
     wire::validate_catalog,
 };
 use streamdeck_transport::{
@@ -196,6 +196,11 @@ enum SessionCommand {
     Ping {
         nonce: u64,
         reply: oneshot::Sender<Result<u64, CoreError>>,
+    },
+    Swiper {
+        target: SwiperTarget,
+        value: u8,
+        reply: oneshot::Sender<Result<(), CoreError>>,
     },
     Profile {
         request: ProfileRequest,
@@ -571,6 +576,38 @@ impl ConnectionSupervisor {
         self.emit(ClientEvent::PingResult { rtt_ms: rtt });
         self.emit(ClientEvent::ConnectionChanged);
         Ok(rtt)
+    }
+
+    /// Set an interactive swiper's value (0–100) on the connected server.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`CoreError::NotConnected`] or a server/transport failure.
+    pub async fn set_swiper_value(&self, target: SwiperTarget, value: u8) -> Result<(), CoreError> {
+        let (tx, reply_tx, reply_rx) = {
+            let shared = self.lock();
+            if shared.view.phase != ConnectionPhase::Connected {
+                return Err(CoreError::NotConnected);
+            }
+            let tx = shared.session_tx.clone().ok_or(CoreError::NotConnected)?;
+            let (reply_tx, reply_rx) = oneshot::channel();
+            (tx, reply_tx, reply_rx)
+        };
+        if tx
+            .send(SessionCommand::Swiper {
+                target,
+                value,
+                reply: reply_tx,
+            })
+            .await
+            .is_err()
+        {
+            return Err(CoreError::NotConnected);
+        }
+        timeout(RPC_TIMEOUT + Duration::from_secs(2), reply_rx)
+            .await
+            .map_err(|_| CoreError::Internal("swiper request timed out".to_owned()))?
+            .map_err(|_| CoreError::NotConnected)?
     }
 
     /// Create or update one shared profile on the connected server.
@@ -1486,6 +1523,9 @@ impl SessionRun {
                 Some(SessionCommand::Ping { reply, .. }) => {
                     let _ = reply.send(Err(CoreError::NotConnected));
                 }
+                Some(SessionCommand::Swiper { reply, .. }) => {
+                    let _ = reply.send(Err(CoreError::NotConnected));
+                }
                 Some(SessionCommand::Profile { reply, .. }) => {
                     let _ = reply.send(Err(CoreError::NotConnected));
                 }
@@ -1884,6 +1924,11 @@ impl SessionRun {
             SessionCommand::Ping { nonce, reply } => {
                 self.handle_ping(nonce, reply, send, recv).await
             }
+            SessionCommand::Swiper {
+                target,
+                value,
+                reply,
+            } => self.handle_swiper(target, value, reply, send, recv).await,
         }
     }
 
@@ -2052,6 +2097,39 @@ impl SessionRun {
                 _ => {
                     let _ =
                         reply.send(Err(CoreError::Internal("unexpected Pong reply".to_owned())));
+                }
+            },
+            Err(failure) => {
+                let _ = reply.send(Err(CoreError::Internal(failure.to_string())));
+            }
+        }
+        LoopControl::Continue
+    }
+
+    async fn handle_swiper(
+        &self,
+        target: SwiperTarget,
+        value: u8,
+        reply: oneshot::Sender<Result<(), CoreError>>,
+        send: &mut SendStream,
+        recv: &mut RecvStream,
+    ) -> LoopControl {
+        let frame = RequestFrame {
+            id: RequestId::new(),
+            request: ClientRequest::SetSwiper { target, value },
+        };
+        match rpc_frame(send, recv, &frame, RPC_TIMEOUT + Duration::from_secs(2)).await {
+            Ok(reply_frame) => match reply_frame.reply {
+                ServerReply::SwiperAccepted { .. } => {
+                    let _ = reply.send(Ok(()));
+                }
+                ServerReply::Error { error } => {
+                    let _ = reply.send(Err(CoreError::Internal(error.message)));
+                }
+                _ => {
+                    let _ = reply.send(Err(CoreError::Internal(
+                        "unexpected swiper reply".to_owned(),
+                    )));
                 }
             },
             Err(failure) => {

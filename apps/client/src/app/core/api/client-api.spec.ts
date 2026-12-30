@@ -64,6 +64,42 @@ describe('ClientApi save mappings', () => {
     expect(profileSaveInput(styled)).toEqual(styled);
   });
 
+  it('preserves placement, controller role, and row/column sizing when saving', () => {
+    const custom: ProfileDto_Serialize = {
+      ...profile,
+      layoutOptions: {
+        rowHeights: [2, 1, 1],
+        columnWidths: [1, 2, 1, 1, 1],
+        gap: 10,
+      },
+      keys: [
+        {
+          ...profile.keys[0]!,
+          placement: { column: 0, row: 0, columnSpan: 2, rowSpan: 1 },
+          role: 'controller',
+        },
+      ],
+    };
+    expect(profileSaveInput(custom)).toEqual(custom);
+  });
+
+  it('preserves swiper target and drag axis when saving', () => {
+    const custom: ProfileDto_Serialize = {
+      ...profile,
+      keys: [
+        {
+          ...profile.keys[0]!,
+          actionId: null,
+          label: 'Brightness',
+          icon: 'lightbulb',
+          role: 'swiper',
+          swiper: { target: 'brightness', axis: 'horizontal' },
+        },
+      ],
+    };
+    expect(profileSaveInput(custom)).toEqual(custom);
+  });
+
   it('fills omitted optional profile fields from a sparse input', () => {
     const sparse: ProfileDto_Deserialize = {
       id: 'sparse',

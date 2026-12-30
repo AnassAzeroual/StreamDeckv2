@@ -66,6 +66,17 @@
         <button
           type="button"
           class="icon-button"
+          (click)="openLayout()"
+          [disabled]="!connected() || !layoutProfileId()"
+          title="Layout manager — resize grid, add keys and controllers"
+          aria-label="Open layout manager"
+          data-testid="layout-manager-button"
+        >
+          <app-icon name="layout-grid" [size]="18" />
+        </button>
+        <button
+          type="button"
+          class="icon-button"
           (click)="enterImmersive()"
           title="Full screen — hide header"
           aria-label="Enter full screen and hide header"
@@ -147,9 +158,13 @@
         </div>
       } @else if (v.deck) {
         <div
-          [class]="'deck-grid ' + v.density"
+          [class]="'deck-grid ' + v.density + (v.customLayout ? ' custom-layout' : '')"
           [style.--cols]="v.columns"
           [style.--rows]="v.rows"
+          [style.--col-template]="v.columnTemplate"
+          [style.--row-template]="v.rowTemplate"
+          [style.--layout-gap]="v.gapPx != null ? v.gapPx + 'px' : null"
+          [style.aspect-ratio]="v.aspectRatio"
           role="grid"
           [attr.aria-label]="v.gridLabel"
           [attr.data-connected]="connected() ? 'true' : 'false'"
@@ -184,10 +199,47 @@
                 <span class="key-label wrap-anywhere">Home</span>
               </button>
             } @else if (cell; as tile) {
-              @if (tile.key.actionId) {
+              @if (tile.swiper; as swiper) {
+                <div
+                  [class]="tile.classes"
+                  [class.key-swiper-horizontal]="swiper.axis === 'horizontal'"
+                  [style.grid-column]="gridColumn(tile, v.customLayout)"
+                  [style.grid-row]="gridRow(tile, v.customLayout)"
+                  [style.--key-accent]="tile.key.color"
+                  [style.--swiper-value]="swiperValue(swiper.target) + '%'"
+                  role="slider"
+                  tabindex="0"
+                  [attr.aria-label]="
+                    tile.key.label + ' swiper, ' + swiper.target + ', ' + swiper.axis
+                  "
+                  aria-valuemin="0"
+                  aria-valuemax="100"
+                  [attr.aria-valuenow]="swiperValue(swiper.target)"
+                  [attr.aria-valuetext]="swiperValue(swiper.target) + '%'"
+                  [attr.data-testid]="'swiper-' + tile.key.slot"
+                  [title]="tile.title"
+                  (pointerdown)="onSwiperPointerDown($event, swiper)"
+                  (pointermove)="onSwiperPointerMove($event, swiper)"
+                  (pointerup)="onSwiperPointerUp($event, swiper)"
+                  (pointercancel)="onSwiperPointerCancel($event)"
+                  (keydown)="onSwiperKeydown($event, swiper)"
+                >
+                  <span class="swiper-top">
+                    <app-icon [name]="tile.key.icon" [size]="v.iconSize + 2" [strokeWidth]="1.8" />
+                    <span class="swiper-value">{{ swiperValue(swiper.target) }}%</span>
+                  </span>
+                  <span class="swiper-track" aria-hidden="true">
+                    <span class="swiper-fill"></span>
+                    <span class="swiper-thumb"></span>
+                  </span>
+                  <span class="swiper-label wrap-anywhere">{{ tile.key.label }}</span>
+                </div>
+              } @else if (tile.key.actionId || tile.placeholder) {
                 <button
                   type="button"
                   [class]="tile.classes"
+                  [style.grid-column]="gridColumn(tile, v.customLayout)"
+                  [style.grid-row]="gridRow(tile, v.customLayout)"
                   [style.--key-accent]="tile.key.color"
                   [style.--key-bg]="tile.key.appearance?.backgroundColor ?? null"
                   [style.--key-text]="tile.key.appearance?.textColor ?? null"
@@ -203,7 +255,9 @@
                   (pointerup)="cancelPress()"
                   (pointercancel)="cancelPress()"
                   (pointerleave)="cancelPress()"
-                  [attr.aria-disabled]="tile.canRun ? null : 'true'"
+                  [attr.aria-disabled]="
+                    tile.controller ? 'true' : tile.placeholder ? null : tile.canRun ? null : 'true'
+                  "
                   [attr.aria-label]="tile.aria"
                   [attr.aria-pressed]="tile.key.feedback === 'toggle' ? tile.key.active : null"
                   [title]="tile.title"
@@ -260,6 +314,21 @@
                   }
                 </button>
               } @else {
+                @if (!v.customLayout) {
+                  <button
+                    type="button"
+                    class="key-tile key-empty"
+                    [attr.data-testid]="'empty-key-' + $index"
+                    (click)="onEmptyKeyClick($index)"
+                    [attr.aria-label]="'Empty key ' + ($index + 1) + ': add an action'"
+                    title="Add an action"
+                  >
+                    <span class="key-empty-dot" aria-hidden="true"></span>
+                  </button>
+                }
+              }
+            } @else {
+              @if (!v.customLayout) {
                 <button
                   type="button"
                   class="key-tile key-empty"
@@ -271,13 +340,18 @@
                   <span class="key-empty-dot" aria-hidden="true"></span>
                 </button>
               }
-            } @else {
+            }
+          }
+          @if (v.customLayout) {
+            @for (space of v.spaces; track space.slot) {
               <button
                 type="button"
                 class="key-tile key-empty"
-                [attr.data-testid]="'empty-key-' + $index"
-                (click)="onEmptyKeyClick($index)"
-                [attr.aria-label]="'Empty key ' + ($index + 1) + ': add an action'"
+                [style.grid-column]="space.column + 1"
+                [style.grid-row]="space.row + 1"
+                [attr.data-testid]="'empty-key-' + space.slot"
+                (click)="onEmptyKeyClick(space.slot)"
+                [attr.aria-label]="'Empty key ' + (space.slot + 1) + ': add an action'"
                 title="Add an action"
               >
                 <span class="key-empty-dot" aria-hidden="true"></span>

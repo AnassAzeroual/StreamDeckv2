@@ -43,6 +43,7 @@ export const ICON_NAMES = [
   'alert-triangle',
   'zap',
   'globe',
+  'fader',
 ] as const;
 
 export type ProtocolIconName = (typeof ICON_NAMES)[number];
@@ -95,4 +96,5 @@ export const ICON_LABELS: Readonly<Record<ProtocolIconName, string>> = {
   'alert-triangle': 'Warning',
   zap: 'Automation',
   globe: 'Network / browser',
+  fader: 'Fader',
 };

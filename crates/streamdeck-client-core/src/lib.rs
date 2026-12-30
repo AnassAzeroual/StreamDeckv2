@@ -32,7 +32,7 @@ use std::{
 
 use streamdeck_protocol::{
     ActionId, CustomAction, GridLayout, PairingPin, Profile, ProfileBundle, ProfileId,
-    ProfileImportMode, ProfileName, ServerId,
+    ProfileImportMode, ProfileName, ServerId, SwiperTarget,
 };
 use tokio::sync::{Mutex as AsyncMutex, broadcast};
 use tracing::warn;
@@ -346,6 +346,16 @@ impl ClientCore {
     pub async fn ping(&self) -> Result<u64, CoreError> {
         let runtime = self.runtime().await?;
         runtime.supervisor.ping().await
+    }
+
+    /// Set an interactive swiper's value (0–100) on the connected server.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`CoreError`] when not connected or the control command fails.
+    pub async fn set_swiper_value(&self, target: SwiperTarget, value: u8) -> Result<(), CoreError> {
+        let runtime = self.runtime().await?;
+        runtime.supervisor.set_swiper_value(target, value).await
     }
 
     /// List all local profiles.

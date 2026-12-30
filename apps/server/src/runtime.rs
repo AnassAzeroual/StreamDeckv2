@@ -1305,6 +1305,7 @@ pub async fn serve_with_options(
         deck: Arc::clone(&deck),
         sessions: Arc::new(SessionRegistry::new()),
         shutdown: shutdown.clone(),
+        input_worker: input_worker.clone(),
         handshake_timeout: HANDSHAKE_TIMEOUT,
         unauth_timeout: SessionContext::unauth_timeout_for(pin_ttl, approval_timeout),
     });

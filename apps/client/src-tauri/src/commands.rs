@@ -10,7 +10,7 @@ use crate::{
     dto::{
         self, AppSnapshotDto, ApplicationIconDto, CatalogStateDto, ConnectionStatusDto,
         CustomActionDto, ImportModeDto, ImportReportDto, IpcError, PingDto, ProfileDto,
-        ProfileSummaryDto, ServerListDto,
+        ProfileSummaryDto, ServerListDto, SwiperTargetDto,
     },
     state::AppState,
 };
@@ -127,6 +127,20 @@ pub async fn execute_action(state: State<'_, AppState>, action_id: String) -> Re
 pub async fn ping_server(state: State<'_, AppState>) -> Result<PingDto, IpcError> {
     let rtt_ms = state.core.ping().await.map_err(IpcError::from)?;
     Ok(PingDto { rtt_ms })
+}
+
+/// Set an interactive swiper's 0–100 value on the connected PC.
+#[tauri::command]
+pub async fn set_swiper_value(
+    state: State<'_, AppState>,
+    target: SwiperTargetDto,
+    value: u8,
+) -> Result<(), IpcError> {
+    state
+        .core
+        .set_swiper_value(dto::swiper_target_from_dto(target), value)
+        .await
+        .map_err(IpcError::from)
 }
 
 /// Return the connected catalog and authoritative state.
@@ -384,6 +398,7 @@ pub fn collected_commands() -> tauri_specta::Commands<tauri::Wry> {
         forget_server,
         execute_action,
         ping_server,
+        set_swiper_value,
         get_catalog_and_state,
         list_profiles,
         get_profile,

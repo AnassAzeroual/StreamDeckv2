@@ -210,7 +210,11 @@ export function displayProfileForEditor(
   reservedSlots: number,
 ): ProfileDto {
   const slots = loaded.layout.columns * loaded.layout.rows;
-  const bound = loaded.keys.filter((key) => key.actionId !== null);
+  // Keep layout-manager tiles (controllers/key slots/custom geometry) in the
+  // draft so editing one action never drops the rest of a custom layout.
+  const bound = loaded.keys.filter(
+    (key) => key.actionId !== null || key.role === 'controller' || key.placement != null,
+  );
   if (!folderPage) {
     return { ...loaded, keys: bound };
   }

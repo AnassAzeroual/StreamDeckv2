@@ -19,7 +19,11 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
 import { ClientApi } from '../../core/api/client-api';
 import { errorMessage } from '../../core/api/api-error';
-import type { DeckKeyDto_Serialize as DeckKey } from '../../core/api/bindings';
+import type {
+  DeckKeyDto_Serialize as DeckKey,
+  SwiperConfigDto_Serialize as SwiperConfig,
+  SwiperTargetDto,
+} from '../../core/api/bindings';
 import { backgroundArtCss, backgroundArtRepeat, backgroundArtSize } from '../profiles/key-style';
 import { KeyFeedback } from '../../core/platform/key-feedback';
 import {
@@ -67,6 +71,23 @@ export class DeckPage {
   protected readonly pingBusy = signal(false);
   /** Hide the header and give the deck the whole window. */
   protected readonly headerHidden = signal(false);
+  /** Active main profile, whose Layout manager page can be opened. */
+  protected readonly layoutProfileId = computed(() => {
+    const view = this.view();
+    return view && view.folderId === null && view.deck ? view.deck.profileId : null;
+  });
+  /** Local swiper values (0–100), shared by all swipers targeting the same system value. */
+  protected readonly swiperValues = signal<Record<SwiperTargetDto, number>>({
+    volume: 50,
+    brightness: 50,
+  });
+  private swiperDrag: {
+    pointerId: number;
+    target: SwiperTargetDto;
+  } | null = null;
+  private swiperSendTimer: ReturnType<typeof setTimeout> | null = null;
+  private swiperPending: { target: SwiperTargetDto; value: number } | null = null;
+  private swiperErrorShown = false;
   private fullscreenRequested = false;
   protected readonly updatePhase = computed<ClientUpdatePhase | null>(
     () => this.update.status()?.phase ?? null,
@@ -146,6 +167,7 @@ export class DeckPage {
     });
     this.destroyRef.onDestroy(() => {
       if (this.fullscreenRequested) void this.setWindowFullscreen(false);
+      if (this.swiperSendTimer !== null) clearTimeout(this.swiperSendTimer);
     });
   }
 
@@ -168,6 +190,19 @@ export class DeckPage {
     if (!this.headerHidden()) return;
     event.preventDefault();
     void this.exitImmersive();
+  }
+
+  protected openLayout(): void {
+    const profileId = this.layoutProfileId();
+    if (!profileId) {
+      this.toasts.show('info', 'Open the main profile to manage its layout.');
+      return;
+    }
+    if (!this.connected()) {
+      this.toasts.show('error', 'Connect to the PC to edit the layout.');
+      return;
+    }
+    void this.router.navigate(['/profiles', profileId, 'layout']);
   }
 
   private async setWindowFullscreen(enabled: boolean): Promise<void> {
@@ -254,12 +289,132 @@ export class DeckPage {
 
   protected onTileClick(tile: DeckCellView): void {
     if (this.longPress.consumeClick()) return;
+    // Controllers are named decorative tiles: a tap does nothing. Long-press
+    // or right-click still opens the key editor if you want to turn one into
+    // an executable action key.
+    if (tile.controller) return;
     // Every normal tap/click on a deck key gets click feedback; long-press
     // (edit) and right-click never reach this point.
     this.keyFeedback.play();
+    if (tile.placeholder) {
+      this.openKey(tile.key.slot, 'chooser');
+      return;
+    }
     const actionId = tile.key.actionId;
     if (!tile.canRun || !actionId) return;
     this.execute(actionId);
+  }
+
+  protected gridColumn(tile: DeckCellView, custom: boolean): string | null {
+    return custom ? `${tile.column + 1} / span ${tile.columnSpan}` : null;
+  }
+
+  protected gridRow(tile: DeckCellView, custom: boolean): string | null {
+    return custom ? `${tile.row + 1} / span ${tile.rowSpan}` : null;
+  }
+
+  protected swiperValue(target: SwiperTargetDto): number {
+    return this.swiperValues()[target] ?? 50;
+  }
+
+  protected onSwiperPointerDown(event: PointerEvent, config: SwiperConfig): void {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    event.preventDefault();
+    const element = event.currentTarget as HTMLElement;
+    try {
+      element.setPointerCapture(event.pointerId);
+    } catch {
+      // Synthetic/unsupported pointer capture: events still arrive while inside.
+    }
+    this.swiperDrag = {
+      pointerId: event.pointerId,
+      target: config.target,
+    };
+    this.swiperErrorShown = false;
+    this.applySwiperPointer(event, element, config);
+  }
+
+  protected onSwiperPointerMove(event: PointerEvent, config: SwiperConfig): void {
+    if (!this.swiperDrag || this.swiperDrag.pointerId !== event.pointerId) return;
+    event.preventDefault();
+    this.applySwiperPointer(event, event.currentTarget as HTMLElement, config);
+  }
+
+  protected onSwiperPointerUp(event: PointerEvent, config: SwiperConfig): void {
+    if (!this.swiperDrag || this.swiperDrag.pointerId !== event.pointerId) return;
+    const element = event.currentTarget as HTMLElement;
+    this.applySwiperPointer(event, element, config);
+    try {
+      element.releasePointerCapture(event.pointerId);
+    } catch {
+      // ignore
+    }
+    this.swiperDrag = null;
+    this.flushSwiperSend();
+  }
+
+  protected onSwiperPointerCancel(event: PointerEvent): void {
+    if (this.swiperDrag?.pointerId === event.pointerId) this.swiperDrag = null;
+    this.flushSwiperSend();
+  }
+
+  protected onSwiperKeydown(event: KeyboardEvent, config: SwiperConfig): void {
+    const current = this.swiperValue(config.target);
+    let next: number | null = null;
+    if (event.key === 'ArrowUp' || event.key === 'ArrowRight') next = current + 5;
+    else if (event.key === 'ArrowDown' || event.key === 'ArrowLeft') next = current - 5;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = 100;
+    if (next === null) return;
+    event.preventDefault();
+    this.swiperErrorShown = false;
+    this.updateSwiperValue(config.target, Math.max(0, Math.min(100, next)), true);
+  }
+
+  private applySwiperPointer(
+    event: PointerEvent,
+    element: HTMLElement,
+    config: SwiperConfig,
+  ): void {
+    const rect = element.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const fraction =
+      config.axis === 'horizontal'
+        ? (event.clientX - rect.left) / rect.width
+        : 1 - (event.clientY - rect.top) / rect.height;
+    const value = Math.max(0, Math.min(100, Math.round(fraction * 100)));
+    this.updateSwiperValue(config.target, value, false);
+  }
+
+  private updateSwiperValue(target: SwiperTargetDto, value: number, immediate: boolean): void {
+    const next = Math.max(0, Math.min(100, Math.round(value)));
+    this.swiperValues.update((values) => ({ ...values, [target]: next }));
+    this.swiperPending = { target, value: next };
+    if (immediate) {
+      this.flushSwiperSend();
+      return;
+    }
+    if (this.swiperSendTimer === null) {
+      this.swiperSendTimer = setTimeout(() => {
+        this.swiperSendTimer = null;
+        this.flushSwiperSend();
+      }, 80);
+    }
+  }
+
+  private flushSwiperSend(): void {
+    if (this.swiperSendTimer !== null) {
+      clearTimeout(this.swiperSendTimer);
+      this.swiperSendTimer = null;
+    }
+    const pending = this.swiperPending;
+    this.swiperPending = null;
+    if (!pending) return;
+    void this.api.setSwiperValue(pending.target, pending.value).catch((error: unknown) => {
+      if (this.swiperErrorShown) return;
+      this.swiperErrorShown = true;
+      this.toasts.show('error', errorMessage(error));
+    });
   }
 
   protected onEmptyKeyClick(slot: number): void {

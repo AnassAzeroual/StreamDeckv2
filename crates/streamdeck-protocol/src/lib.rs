@@ -64,21 +64,22 @@ pub use ids::{
 };
 pub use profile::{
     Appearance, GridLayout, GridLayoutError, GridPreset, KeyAppearance, KeyBackgroundAnimation,
-    KeyBackgroundImage, KeyBinding, KeyTextAlign, KeyTextFont, KeyTextSize, KeyTextVAlign,
-    MAX_GRID_DIMENSION, MAX_KEYS_PER_PROFILE, MAX_PROFILE_BUNDLE_BYTES, MAX_PROFILES_PER_BUNDLE,
-    PROFILE_SCHEMA_VERSION, Profile, ProfileBundle, ProfileBundleError, ProfileError,
-    ProfileFormat, ProfileTheme,
+    KeyBackgroundImage, KeyBinding, KeyPlacement, KeyRole, KeyTextAlign, KeyTextFont, KeyTextSize,
+    KeyTextVAlign, LayoutOptions, MAX_GRID_DIMENSION, MAX_KEYS_PER_PROFILE, MAX_LAYOUT_GAP,
+    MAX_LAYOUT_WEIGHT, MAX_PROFILE_BUNDLE_BYTES, MAX_PROFILES_PER_BUNDLE, PROFILE_SCHEMA_VERSION,
+    Profile, ProfileBundle, ProfileBundleError, ProfileError, ProfileFormat, ProfileTheme,
+    SwiperAxis, SwiperConfig, SwiperTarget,
 };
 pub use text::{
     ColorHex, DisplayName, KeyLabel, ProfileName, SlotIndex, StateRevision, TextError, TimestampMs,
 };
 pub use wire::{
-    ALPN, ALPN_V6, ALPN_V7, ALPN_V8, ClientInfo, ClientRequest, ErrorCode, ExecuteDisposition,
-    FrameError, MAX_ERROR_MESSAGE_CHARS, MAX_FRAME_BYTES, PROTOCOL_VERSION, ProfileImportMode,
-    ProfilesState, ReplyFrame, RequestFrame, RpcError, SUPPORTED_ALPNS,
+    ALPN, ALPN_V6, ALPN_V7, ALPN_V8, ALPN_V9, ClientInfo, ClientRequest, ErrorCode,
+    ExecuteDisposition, FrameError, MAX_ERROR_MESSAGE_CHARS, MAX_FRAME_BYTES, PROTOCOL_VERSION,
+    ProfileImportMode, ProfilesState, ReplyFrame, RequestFrame, RpcError, SUPPORTED_ALPNS,
     SUPPORTED_PROTOCOL_VERSIONS, ServerEvent, ServerInfo, ServerReply, ShutdownReason,
     alpn_for_protocol_version, decode_frame, decode_payload, encode_frame,
     is_supported_protocol_version, protocol_version_for_alpn, sanitize_message,
-    supported_protocol_versions_label, supports_key_animations, supports_none_options,
-    supports_repeat_actions, validate_catalog, validate_frame_length,
+    supported_protocol_versions_label, supports_key_animations, supports_layout_geometry,
+    supports_none_options, supports_repeat_actions, validate_catalog, validate_frame_length,
 };

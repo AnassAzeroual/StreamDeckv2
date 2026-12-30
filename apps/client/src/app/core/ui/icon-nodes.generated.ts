@@ -1507,6 +1507,82 @@ export const ICON_NODES: Readonly<Record<string, readonly SvgNode[]>> = {
         "d": "m9 18 6-6-6-6"
       }
     ]
+  ],
+  "fader": [
+    [
+      "path",
+      {
+        "d": "M12 2.2v3.1M12 18.7v3.1",
+        "stroke-opacity": "0.45"
+      }
+    ],
+    [
+      "path",
+      {
+        "d": "M4.8 4.8h3.1M16.1 4.8h3.1M4.8 12h3.1M16.1 12h3.1M4.8 19.2h3.1M16.1 19.2h3.1",
+        "stroke-opacity": "0.6"
+      }
+    ],
+    [
+      "rect",
+      {
+        "x": "8.2",
+        "y": "5.2",
+        "width": "7.6",
+        "height": "13.6",
+        "rx": "3.8",
+        "fill": "currentColor",
+        "stroke": "none"
+      }
+    ],
+    [
+      "ellipse",
+      {
+        "cx": "12",
+        "cy": "8.1",
+        "rx": "2.6",
+        "ry": "1.6",
+        "fill": "#000",
+        "fill-opacity": "0.28"
+      }
+    ],
+    [
+      "path",
+      {
+        "d": "M9.5 8.6c1.5-1 3.5-1 5 0",
+        "stroke": "#000",
+        "stroke-opacity": "0.22",
+        "stroke-width": "0.8",
+        "fill": "none"
+      }
+    ],
+    [
+      "path",
+      {
+        "d": "M6.4 12.5h2.1M15.5 12.5h2.1",
+        "stroke": "currentColor",
+        "stroke-width": "1.7"
+      }
+    ],
+    [
+      "path",
+      {
+        "d": "M9.7 12.5h4.6",
+        "stroke": "#000",
+        "stroke-opacity": "0.3",
+        "stroke-width": "0.9"
+      }
+    ],
+    [
+      "path",
+      {
+        "d": "M10 16.3c1.3.7 2.7.7 4 0",
+        "stroke": "#fff",
+        "stroke-opacity": "0.35",
+        "stroke-width": "0.8",
+        "fill": "none"
+      }
+    ]
   ]
 } as const;
 
@@ -1551,5 +1627,6 @@ export const PROTOCOL_ICON_MAP: Readonly<Record<string, string>> = {
   "unlock": "unlock",
   "alert-triangle": "triangle-alert",
   "zap": "zap",
-  "globe": "globe"
+  "globe": "globe",
+  "fader": "fader"
 } as const;

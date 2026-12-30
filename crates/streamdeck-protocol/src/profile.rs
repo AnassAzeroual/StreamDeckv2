@@ -43,6 +43,10 @@ pub const MAX_KEYS_PER_PROFILE: usize = 64;
 pub const MAX_PROFILE_BUNDLE_BYTES: usize = 2 * 1024 * 1024;
 /// Maximum grid dimension (rows or columns).
 pub const MAX_GRID_DIMENSION: u8 = 8;
+/// Maximum relative height/width weight for one layout row or column.
+pub const MAX_LAYOUT_WEIGHT: u8 = 12;
+/// Maximum custom gap between layout cells, in CSS pixels.
+pub const MAX_LAYOUT_GAP: u8 = 32;
 
 /// Curated background artwork available on a key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -361,6 +365,169 @@ pub struct Appearance {
     pub accent: Option<ColorHex>,
 }
 
+/// Semantic role of one key tile.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum KeyRole {
+    /// An executable key, or a placeholder waiting for an action.
+    #[default]
+    Key,
+    /// A named decorative control tile (fader, knob, pad, display, ...).
+    Controller,
+    /// An interactive slider that sets a system value (volume or brightness).
+    Swiper,
+}
+
+impl KeyRole {
+    /// Whether this is the default role (omitted from JSON for classic keys).
+    #[must_use]
+    pub const fn is_default(&self) -> bool {
+        matches!(self, Self::Key)
+    }
+}
+
+/// System value controlled by an interactive swiper tile.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SwiperTarget {
+    /// Output volume, 0–100%.
+    #[default]
+    Volume,
+    /// Display brightness, 0–100%.
+    Brightness,
+}
+
+/// Drag direction of an interactive swiper tile.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SwiperAxis {
+    /// Drag up/down; higher is up.
+    #[default]
+    Vertical,
+    /// Drag left/right; higher is right.
+    Horizontal,
+}
+
+/// Configuration of an interactive swiper tile.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SwiperConfig {
+    /// System value controlled by the swiper.
+    pub target: SwiperTarget,
+    /// Drag axis (default: vertical).
+    #[serde(default)]
+    pub axis: SwiperAxis,
+}
+
+impl Default for SwiperConfig {
+    fn default() -> Self {
+        Self {
+            target: SwiperTarget::default(),
+            axis: SwiperAxis::default(),
+        }
+    }
+}
+
+const fn unit_span() -> u8 {
+    1
+}
+
+/// Explicit rectangle of a key binding on the profile grid.
+///
+/// `column` and `row` are zero-based; spans are at least one cell. When absent
+/// from a key, the legacy row-major `slot` position is used.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct KeyPlacement {
+    /// Zero-based starting column.
+    pub column: u8,
+    /// Zero-based starting row.
+    pub row: u8,
+    /// Number of columns covered (default 1).
+    #[serde(default = "unit_span")]
+    pub column_span: u8,
+    /// Number of rows covered (default 1).
+    #[serde(default = "unit_span")]
+    pub row_span: u8,
+}
+
+impl KeyPlacement {
+    /// Construct an explicit placement rectangle.
+    #[must_use]
+    pub const fn new(column: u8, row: u8, column_span: u8, row_span: u8) -> Self {
+        Self {
+            column,
+            row,
+            column_span,
+            row_span,
+        }
+    }
+
+    /// Legacy placement derived from a row-major slot index.
+    #[must_use]
+    pub fn from_slot(slot: SlotIndex, columns: u8) -> Self {
+        let columns = u16::from(columns.max(1));
+        let index = u16::from(slot.get());
+        let column = u8::try_from(index % columns).unwrap_or(0);
+        let row = u8::try_from(index / columns).unwrap_or(u8::MAX);
+        Self::new(column, row, 1, 1)
+    }
+
+    /// Exclusive ending column.
+    #[must_use]
+    pub const fn end_column(self) -> u16 {
+        self.column as u16 + self.column_span as u16
+    }
+
+    /// Exclusive ending row.
+    #[must_use]
+    pub const fn end_row(self) -> u16 {
+        self.row as u16 + self.row_span as u16
+    }
+
+    /// Whether two rectangles share at least one grid cell.
+    #[must_use]
+    pub const fn overlaps(self, other: Self) -> bool {
+        (self.column as u16) < other.end_column()
+            && (other.column as u16) < self.end_column()
+            && (self.row as u16) < other.end_row()
+            && (other.row as u16) < self.end_row()
+    }
+}
+
+/// Custom sizing for a profile's grid.
+///
+/// An empty vector means every row/column has the default weight of 1. Row
+/// heights and column widths are relative weights, allowing taller rows for
+/// faders or wider columns for a display without leaving the grid model.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LayoutOptions {
+    /// Optional relative height weight per row.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub row_heights: Vec<u8>,
+    /// Optional relative width weight per column.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub column_widths: Vec<u8>,
+    /// Gap between cells in CSS pixels.
+    #[serde(default = "default_layout_gap")]
+    pub gap: u8,
+}
+
+const fn default_layout_gap() -> u8 {
+    8
+}
+
+impl Default for LayoutOptions {
+    fn default() -> Self {
+        Self {
+            row_heights: Vec::new(),
+            column_widths: Vec::new(),
+            gap: default_layout_gap(),
+        }
+    }
+}
+
 /// One occupied (or placeholder) cell in a profile.
 ///
 /// A binding must reference an action, provide a label, or both. A binding
@@ -388,6 +555,15 @@ pub struct KeyBinding {
     /// Background, typography, and label-placement overrides.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub appearance: Option<KeyAppearance>,
+    /// Explicit rectangle on the grid. Absent uses the legacy row-major slot.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub placement: Option<KeyPlacement>,
+    /// Semantic role; controllers are named decorative control tiles.
+    #[serde(default, skip_serializing_if = "KeyRole::is_default")]
+    pub role: KeyRole,
+    /// Target and drag axis for interactive swipers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub swiper: Option<SwiperConfig>,
 }
 
 impl KeyBinding {
@@ -414,6 +590,9 @@ pub struct Profile {
     /// Theme and accent settings.
     #[serde(default)]
     pub appearance: Appearance,
+    /// Optional custom row heights, column widths, and cell gap.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layout_options: Option<LayoutOptions>,
 }
 
 /// Error returned when a profile violates cross-field invariants.
@@ -447,6 +626,38 @@ pub enum ProfileError {
         /// Offending slot.
         slot: u16,
     },
+    /// A key placement is outside the grid or has a zero/oversized span.
+    #[error("key at slot {slot} has an invalid placement on the {columns} x {rows} grid")]
+    InvalidPlacement {
+        /// Offending key's slot.
+        slot: u16,
+        /// Grid columns.
+        columns: u8,
+        /// Grid rows.
+        rows: u8,
+    },
+    /// Two placed keys overlap on the grid.
+    #[error("key at slot {slot} overlaps key at slot {other}")]
+    OverlappingKeys {
+        /// Later key in profile order.
+        slot: u16,
+        /// Earlier key that owns the overlapping cell.
+        other: u16,
+    },
+    /// Row heights or column widths do not match the grid or are out of range.
+    #[error("invalid layout options: {reason}")]
+    InvalidLayoutOptions {
+        /// Why the options were rejected.
+        reason: &'static str,
+    },
+    /// A swiper role/config combination is invalid.
+    #[error("key at slot {slot} has an invalid swiper: {reason}")]
+    InvalidSwiper {
+        /// Offending key's slot.
+        slot: u16,
+        /// Why the swiper was rejected.
+        reason: &'static str,
+    },
 }
 
 impl Profile {
@@ -459,6 +670,7 @@ impl Profile {
             layout,
             keys: Vec::new(),
             appearance: Appearance::default(),
+            layout_options: None,
         }
     }
 
@@ -477,6 +689,7 @@ impl Profile {
             });
         }
         let mut seen = std::collections::BTreeSet::new();
+        let mut rectangles: Vec<(u16, KeyPlacement)> = Vec::new();
         for binding in &self.keys {
             let slot = binding.slot.get();
             if !self.layout.contains_slot(binding.slot) {
@@ -487,6 +700,84 @@ impl Profile {
             }
             if binding.is_empty() {
                 return Err(ProfileError::EmptyBinding { slot });
+            }
+            match binding.role {
+                KeyRole::Swiper => {
+                    if binding.swiper.is_none() {
+                        return Err(ProfileError::InvalidSwiper {
+                            slot,
+                            reason: "a target and drag axis are required",
+                        });
+                    }
+                    if binding.action_id.is_some() {
+                        return Err(ProfileError::InvalidSwiper {
+                            slot,
+                            reason: "a swiper controls a system value and cannot also run an action",
+                        });
+                    }
+                }
+                _ if binding.swiper.is_some() => {
+                    return Err(ProfileError::InvalidSwiper {
+                        slot,
+                        reason: "only swiper tiles may carry a swiper config",
+                    });
+                }
+                _ => {}
+            }
+            let placement = binding
+                .placement
+                .unwrap_or_else(|| KeyPlacement::from_slot(binding.slot, self.layout.columns()));
+            if placement.column_span == 0
+                || placement.row_span == 0
+                || placement.end_column() > u16::from(self.layout.columns())
+                || placement.end_row() > u16::from(self.layout.rows())
+            {
+                return Err(ProfileError::InvalidPlacement {
+                    slot,
+                    columns: self.layout.columns(),
+                    rows: self.layout.rows(),
+                });
+            }
+            if let Some((other, _)) = rectangles
+                .iter()
+                .find(|(_, other_placement)| placement.overlaps(*other_placement))
+            {
+                return Err(ProfileError::OverlappingKeys {
+                    slot,
+                    other: *other,
+                });
+            }
+            rectangles.push((slot, placement));
+        }
+        if let Some(options) = &self.layout_options {
+            if !options.row_heights.is_empty()
+                && options.row_heights.len() != usize::from(self.layout.rows())
+            {
+                return Err(ProfileError::InvalidLayoutOptions {
+                    reason: "row_heights length must match grid rows",
+                });
+            }
+            if !options.column_widths.is_empty()
+                && options.column_widths.len() != usize::from(self.layout.columns())
+            {
+                return Err(ProfileError::InvalidLayoutOptions {
+                    reason: "column_widths length must match grid columns",
+                });
+            }
+            if options
+                .row_heights
+                .iter()
+                .chain(options.column_widths.iter())
+                .any(|weight| *weight == 0 || *weight > MAX_LAYOUT_WEIGHT)
+            {
+                return Err(ProfileError::InvalidLayoutOptions {
+                    reason: "weights must be between 1 and 12",
+                });
+            }
+            if options.gap > MAX_LAYOUT_GAP {
+                return Err(ProfileError::InvalidLayoutOptions {
+                    reason: "gap must be between 0 and 32 pixels",
+                });
             }
         }
         Ok(())
@@ -762,6 +1053,9 @@ mod tests {
                     color: None,
 
                     appearance: None,
+                    placement: None,
+                    role: KeyRole::Key,
+                    swiper: None,
                 },
                 KeyBinding {
                     slot: SlotIndex::new(1),
@@ -771,12 +1065,16 @@ mod tests {
                     color: None,
 
                     appearance: None,
+                    placement: None,
+                    role: KeyRole::Key,
+                    swiper: None,
                 },
             ],
             appearance: Appearance {
                 theme: ProfileTheme::Midnight,
                 accent: ColorHex::new("#38bdf8").ok(),
             },
+            layout_options: None,
         }
     }
 
@@ -813,6 +1111,9 @@ mod tests {
             color: None,
 
             appearance: None,
+            placement: None,
+            role: KeyRole::Key,
+            swiper: None,
         });
         assert_eq!(
             profile.validate(),
@@ -831,6 +1132,9 @@ mod tests {
             color: None,
 
             appearance: None,
+            placement: None,
+            role: KeyRole::Key,
+            swiper: None,
         });
         assert_eq!(
             duplicate.validate(),
@@ -846,10 +1150,64 @@ mod tests {
             color: None,
 
             appearance: None,
+            placement: None,
+            role: KeyRole::Key,
+            swiper: None,
         });
         assert_eq!(
             empty.validate(),
             Err(ProfileError::EmptyBinding { slot: 2 })
+        );
+    }
+
+    #[test]
+    fn custom_placements_and_sizes_are_validated() {
+        let mut profile = sample_profile();
+        profile.keys[0].placement = Some(KeyPlacement::new(0, 0, 2, 2));
+        profile.keys[1].placement = Some(KeyPlacement::new(1, 1, 1, 1));
+        assert_eq!(
+            profile.validate(),
+            Err(ProfileError::OverlappingKeys { slot: 1, other: 0 })
+        );
+
+        profile.keys[1].placement = Some(KeyPlacement::new(2, 0, 1, 1));
+        assert!(profile.validate().is_ok());
+
+        profile.keys[1].placement = Some(KeyPlacement::new(2, 0, 2, 1));
+        assert_eq!(
+            profile.validate(),
+            Err(ProfileError::InvalidPlacement {
+                slot: 1,
+                columns: 3,
+                rows: 5
+            })
+        );
+
+        profile.keys[1].placement = Some(KeyPlacement::new(2, 0, 1, 1));
+        profile.layout_options = Some(LayoutOptions {
+            row_heights: vec![2, 1],
+            column_widths: vec![1, 1, 1],
+            gap: 8,
+        });
+        assert_eq!(
+            profile.validate(),
+            Err(ProfileError::InvalidLayoutOptions {
+                reason: "row_heights length must match grid rows"
+            })
+        );
+
+        profile.layout_options = Some(LayoutOptions {
+            row_heights: vec![2, 1, 1, 1, 1],
+            column_widths: vec![1, 1, 1],
+            gap: 8,
+        });
+        assert!(profile.validate().is_ok());
+        profile.layout_options.as_mut().unwrap().gap = 33;
+        assert_eq!(
+            profile.validate(),
+            Err(ProfileError::InvalidLayoutOptions {
+                reason: "gap must be between 0 and 32 pixels"
+            })
         );
     }
 
@@ -913,9 +1271,51 @@ mod tests {
             color: None,
 
             appearance: None,
+            placement: None,
+            role: KeyRole::Key,
+            swiper: None,
         });
         let sorted = profile.sorted();
         let slots: Vec<u16> = sorted.keys.iter().map(|k| k.slot.get()).collect();
         assert_eq!(slots, vec![0, 1, 5]);
+    }
+
+    #[test]
+    fn swiper_bindings_are_validated() {
+        let mut profile = sample_profile();
+        profile.keys[0].action_id = None;
+        profile.keys[0].role = KeyRole::Swiper;
+        assert_eq!(
+            profile.validate(),
+            Err(ProfileError::InvalidSwiper {
+                slot: 0,
+                reason: "a target and drag axis are required",
+            })
+        );
+
+        profile.keys[0].swiper = Some(SwiperConfig {
+            target: SwiperTarget::Volume,
+            axis: SwiperAxis::Vertical,
+        });
+        assert!(profile.validate().is_ok());
+
+        profile.keys[0].action_id = Some(action("mic.toggle"));
+        assert_eq!(
+            profile.validate(),
+            Err(ProfileError::InvalidSwiper {
+                slot: 0,
+                reason: "a swiper controls a system value and cannot also run an action",
+            })
+        );
+
+        let mut wrong_role = sample_profile();
+        wrong_role.keys[0].swiper = Some(SwiperConfig::default());
+        assert_eq!(
+            wrong_role.validate(),
+            Err(ProfileError::InvalidSwiper {
+                slot: 0,
+                reason: "only swiper tiles may carry a swiper config",
+            })
+        );
     }
 }

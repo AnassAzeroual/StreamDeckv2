@@ -894,7 +894,7 @@ async fn pairing_disabled_accepts_anonymous_hello_and_runs_scripts() {
 // ---------------------------------------------------------------------------
 
 #[tokio::test]
-async fn legacy_v7_hello_receives_snapshot_and_executes_an_action() {
+async fn legacy_v8_hello_receives_snapshot_and_executes_an_action() {
     let data_dir = temp_data_dir("legacy-protocol");
     let loaded = loopback_loaded("legacy-protocol", PairingMode::Disabled);
     let shutdown = CancellationToken::new();
@@ -909,7 +909,7 @@ async fn legacy_v7_hello_receives_snapshot_and_executes_an_action() {
             server.local_addr(),
             server.server_id(),
             server.fingerprint(),
-            7,
+            8,
         ),
     )
     .await
@@ -917,7 +917,7 @@ async fn legacy_v7_hello_receives_snapshot_and_executes_an_action() {
     .expect("legacy connect failed");
     assert_eq!(
         streamdeck_transport::negotiated_protocol_version(&conn),
-        Some(7)
+        Some(8)
     );
     let (mut send_stream, mut recv_stream) =
         open_control_stream(&conn).await.expect("control stream");
@@ -925,7 +925,7 @@ async fn legacy_v7_hello_receives_snapshot_and_executes_an_action() {
     let hello_id = send(
         &mut send_stream,
         ClientRequest::Hello {
-            protocol_version: 7,
+            protocol_version: 8,
             client: client.clone(),
             token: None,
         },
@@ -1119,6 +1119,9 @@ fn key(slot: u16, action: Option<&str>, label: &str) -> KeyBinding {
         icon: None,
         color: None,
         appearance: None,
+        placement: None,
+        role: Default::default(),
+        swiper: None,
     }
 }
 

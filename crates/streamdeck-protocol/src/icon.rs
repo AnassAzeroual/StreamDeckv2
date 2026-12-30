@@ -93,11 +93,13 @@ pub enum IconName {
     Zap,
     /// Browser / network.
     Globe,
+    /// Fader controller (vertical slider).
+    Fader,
 }
 
 impl IconName {
     /// Every icon in the vocabulary, in a stable order for pickers and tests.
-    pub const ALL: [Self; 40] = [
+    pub const ALL: [Self; 41] = [
         Self::Command,
         Self::Mic,
         Self::MicOff,
@@ -138,6 +140,7 @@ impl IconName {
         Self::AlertTriangle,
         Self::Zap,
         Self::Globe,
+        Self::Fader,
     ];
 }
 

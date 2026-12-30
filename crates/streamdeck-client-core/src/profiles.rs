@@ -520,6 +520,9 @@ mod tests {
             color: Some(ColorHex::new("#38bdf8").expect("color")),
 
             appearance: None,
+            placement: None,
+            role: Default::default(),
+            swiper: None,
         });
         ProfileBundle::new(vec![profile.sorted()], Some("test".to_owned()))
             .to_json_pretty()
@@ -569,6 +572,9 @@ mod tests {
             color: None,
 
             appearance: None,
+            placement: None,
+            role: Default::default(),
+            swiper: None,
         });
         let saved = store.save(edited).expect("save");
         assert_eq!(saved.keys.len(), 1);
