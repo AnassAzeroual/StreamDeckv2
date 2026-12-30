@@ -5,12 +5,14 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
   HostListener,
   OnInit,
   computed,
   inject,
   input,
   signal,
+  viewChild,
 } from '@angular/core';
 import { Router } from '@angular/router';
 import { errorMessage } from '../../core/api/api-error';
@@ -39,6 +41,58 @@ interface GridCell {
   column: number;
   slot: number;
 }
+
+interface GridRect {
+  row: number;
+  column: number;
+  columnSpan: number;
+  rowSpan: number;
+}
+
+interface DragPreview extends GridRect {
+  mode: 'create' | 'move' | 'resize';
+  valid: boolean;
+}
+
+type ResizeHandle = 'e' | 's' | 'se';
+
+type PointerDrag =
+  | {
+      mode: 'create';
+      pointerId: number;
+      origin: HTMLElement;
+      startX: number;
+      startY: number;
+      startRow: number;
+      startColumn: number;
+      moved: boolean;
+    }
+  | {
+      mode: 'move';
+      pointerId: number;
+      origin: HTMLElement;
+      startX: number;
+      startY: number;
+      moved: boolean;
+      slot: number;
+      grabColumn: number;
+      grabRow: number;
+      column: number;
+      row: number;
+      columnSpan: number;
+      rowSpan: number;
+    }
+  | {
+      mode: 'resize';
+      pointerId: number;
+      origin: HTMLElement;
+      startX: number;
+      startY: number;
+      moved: boolean;
+      slot: number;
+      handle: ResizeHandle;
+      base: KeyPlacementDto;
+    };
 
 interface PlacedItem extends GridCell {
   key: ProfileKey;
@@ -75,6 +129,7 @@ const STUDIO_COLUMNS = 8;
 const STUDIO_ROWS = 7;
 const STUDIO_ROW_HEIGHTS = [2, 2, 2, 1, 3, 3, 2];
 const STUDIO_GAP = 8;
+const DRAG_THRESHOLD_PX = 5;
 
 const STUDIO_DEFS: readonly StudioDef[] = [
   {
@@ -270,8 +325,8 @@ function rectanglesOverlap(left: KeyPlacementDto, right: KeyPlacementDto): boole
             <p class="eyebrow">Layout manager</p>
             <h2 id="layout-manager-title">{{ profile()?.name ?? 'Layout' }}</h2>
             <p class="hint">
-              Span tiles across cells, size each row and column, and leave empty cells as spacing.
-              Changes sync to every connected client.
+              Drag across empty cells to merge them into one tile. Drag a tile to move it, or pull
+              its right, bottom, or corner edge to resize. Changes sync to every connected client.
             </p>
           </div>
           <button
@@ -412,14 +467,19 @@ function rectanglesOverlap(left: KeyPlacementDto, right: KeyPlacementDto): boole
           <div class="layout-body">
             <div class="layout-canvas-wrap">
               <div
+                #layoutCanvas
                 class="layout-canvas"
                 [class.dense]="rows() >= 7"
+                [class.dragging]="dragPreview() !== null || pendingCreate() !== null"
                 [style.--cols]="columns()"
                 [style.--rows]="rows()"
                 [style.--col-template]="columnTemplate()"
                 [style.--row-template]="rowTemplate()"
                 [style.--layout-gap]="gap() + 'px'"
                 data-testid="layout-canvas"
+                (pointermove)="onCanvasPointerMove($event)"
+                (pointerup)="onCanvasPointerUp($event)"
+                (pointercancel)="onCanvasPointerCancel($event)"
               >
                 @for (item of placedItems(); track item.key.slot) {
                   <button
@@ -449,7 +509,9 @@ function rectanglesOverlap(left: KeyPlacementDto, right: KeyPlacementDto): boole
                       item.rowSpan +
                       ' cells'
                     "
-                    (click)="selectItem(item.key.slot)"
+                    [title]="'Drag to move · drag an edge or corner to resize'"
+                    (pointerdown)="onTilePointerDown($event, item)"
+                    (click)="onTileClick(item.key.slot)"
                   >
                     <span class="cell-index">{{ item.row * columns() + item.column + 1 }}</span>
                     @if (item.columnSpan > 1 || item.rowSpan > 1) {
@@ -472,6 +534,24 @@ function rectanglesOverlap(left: KeyPlacementDto, right: KeyPlacementDto): boole
                             : 'Key'
                         : 'Key'
                     }}</span>
+                    <span
+                      class="resize-handle resize-handle-e"
+                      aria-hidden="true"
+                      [attr.data-testid]="'layout-resize-' + item.key.slot + '-e'"
+                      (pointerdown)="onResizePointerDown($event, item, 'e')"
+                    ></span>
+                    <span
+                      class="resize-handle resize-handle-s"
+                      aria-hidden="true"
+                      [attr.data-testid]="'layout-resize-' + item.key.slot + '-s'"
+                      (pointerdown)="onResizePointerDown($event, item, 's')"
+                    ></span>
+                    <span
+                      class="resize-handle resize-handle-se"
+                      aria-hidden="true"
+                      [attr.data-testid]="'layout-resize-' + item.key.slot + '-se'"
+                      (pointerdown)="onResizePointerDown($event, item, 'se')"
+                    ></span>
                   </button>
                 }
                 @for (space of spaces(); track space.row + ':' + space.column) {
@@ -487,14 +567,122 @@ function rectanglesOverlap(left: KeyPlacementDto, right: KeyPlacementDto): boole
                     [attr.aria-label]="
                       'Empty space, column ' + (space.column + 1) + ', row ' + (space.row + 1)
                     "
-                    (click)="selectSpace(space)"
+                    title="Click to add — or drag across empty cells to merge them into one tile"
+                    (pointerdown)="onEmptyPointerDown($event, space)"
+                    (click)="onEmptyClick(space)"
                   >
                     <span class="cell-index">{{ space.slot + 1 }}</span>
                     <span class="empty-plus" aria-hidden="true">+</span>
                   </button>
                 }
+                @if (dragPreview(); as preview) {
+                  <div
+                    class="layout-drag-preview"
+                    [class.invalid]="!preview.valid"
+                    [class.preview-move]="preview.mode === 'move'"
+                    [style.grid-column]="preview.column + 1 + ' / span ' + preview.columnSpan"
+                    [style.grid-row]="preview.row + 1 + ' / span ' + preview.rowSpan"
+                    data-testid="layout-drag-preview"
+                  >
+                    <span>{{ preview.columnSpan }} × {{ preview.rowSpan }}</span>
+                  </div>
+                }
+                @if (pendingCreate(); as pending) {
+                  <div
+                    class="layout-drag-preview pending"
+                    [style.grid-column]="pending.column + 1 + ' / span ' + pending.columnSpan"
+                    [style.grid-row]="pending.row + 1 + ' / span ' + pending.rowSpan"
+                    data-testid="layout-pending-preview"
+                  >
+                    <span>{{ pending.columnSpan }} × {{ pending.rowSpan }}</span>
+                  </div>
+                }
               </div>
             </div>
+
+            @if (pendingCreate(); as pending) {
+              <div
+                class="create-backdrop"
+                role="presentation"
+                data-testid="layout-create-backdrop"
+                (click)="cancelPendingCreate()"
+              >
+                <section
+                  #layoutCreateDialog
+                  class="create-dialog"
+                  role="dialog"
+                  aria-modal="true"
+                  aria-labelledby="layout-create-title"
+                  data-testid="layout-create-dialog"
+                  (click)="$event.stopPropagation()"
+                >
+                  <div class="create-head">
+                    <div>
+                      <p class="eyebrow">
+                        New {{ pending.columnSpan }} × {{ pending.rowSpan }} tile
+                      </p>
+                      <h3 id="layout-create-title">What should this tile be?</h3>
+                    </div>
+                    <button
+                      type="button"
+                      class="icon-button inspector-remove"
+                      aria-label="Cancel new tile"
+                      data-testid="layout-create-cancel"
+                      (click)="cancelPendingCreate()"
+                    >
+                      <app-icon name="x" [size]="16" />
+                    </button>
+                  </div>
+                  <div class="create-options">
+                    <button
+                      type="button"
+                      class="create-option"
+                      data-testid="layout-create-key"
+                      (click)="choosePendingKind('key')"
+                    >
+                      <span class="create-option-icon" aria-hidden="true">
+                        <app-icon name="command" [size]="22" />
+                      </span>
+                      <span class="create-option-text">
+                        <strong>Action key</strong>
+                        <small>Tap it on the deck to choose an action.</small>
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      class="create-option"
+                      data-testid="layout-create-controller"
+                      (click)="choosePendingKind('controller')"
+                    >
+                      <span class="create-option-icon" aria-hidden="true">
+                        <app-icon name="settings" [size]="22" />
+                      </span>
+                      <span class="create-option-text">
+                        <strong>Controller</strong>
+                        <small>Decorative tile — long-press or right-click to edit.</small>
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      class="create-option"
+                      data-testid="layout-create-swiper"
+                      (click)="choosePendingKind('swiper')"
+                    >
+                      <span class="create-option-icon" aria-hidden="true">
+                        <app-icon name="fader" [size]="22" />
+                      </span>
+                      <span class="create-option-text">
+                        <strong>Swiper</strong>
+                        <small>Drag on the deck to set volume or brightness.</small>
+                      </span>
+                    </button>
+                  </div>
+                  <p class="hint create-hint">
+                    You can change the name, icon, kind and size in the panel afterwards.
+                  </p>
+                </section>
+              </div>
+            }
 
             <aside class="layout-inspector" aria-live="polite">
               @if (selectedItem(); as item) {
@@ -529,6 +717,7 @@ function rectanglesOverlap(left: KeyPlacementDto, right: KeyPlacementDto): boole
                 <label class="field">
                   <span>Name</span>
                   <input
+                    #layoutNameInput
                     type="text"
                     [value]="item.key.label ?? ''"
                     placeholder="Name this tile"
@@ -796,6 +985,10 @@ function rectanglesOverlap(left: KeyPlacementDto, right: KeyPlacementDto): boole
                     </div>
                   </div>
                 </div>
+                <p class="hint gesture-hint">
+                  Drag the tile on the grid to move it, or drag its right, bottom, or corner edge to
+                  resize.
+                </p>
 
                 @if (selectedNameMissing()) {
                   <p class="layout-error" role="alert">Give this tile a name before saving.</p>
@@ -822,7 +1015,8 @@ function rectanglesOverlap(left: KeyPlacementDto, right: KeyPlacementDto): boole
                 <h3>Column {{ space.column + 1 }} · Row {{ space.row + 1 }}</h3>
                 <p class="hint">
                   This cell is spacing. Add a key slot or controller here, resize its row/column, or
-                  leave it empty.
+                  leave it empty. To create a merged tile, press here and drag across the empty
+                  cells you want to combine.
                 </p>
                 @if (activeRow() !== null && activeColumn() !== null) {
                   <div class="inspector-section size-section">
@@ -908,8 +1102,9 @@ function rectanglesOverlap(left: KeyPlacementDto, right: KeyPlacementDto): boole
                 <p class="eyebrow">Build your deck</p>
                 <h3>Select a cell or tile</h3>
                 <p class="hint">
-                  Tap an empty cell to add a key, controller or swiper. Tap a tile to move it,
-                  resize its span, or change the height and width of its row and column.
+                  Drag across empty cells to create a merged tile and choose whether it is a key,
+                  controller or swiper. Drag a tile to move it, or pull its edge or corner to
+                  resize.
                 </p>
                 <div class="inspector-actions">
                   <button
@@ -943,7 +1138,8 @@ function rectanglesOverlap(left: KeyPlacementDto, right: KeyPlacementDto): boole
 
           <footer class="layout-foot">
             <p class="hint">
-              Tip: use weights, spans, and empty rows to shape groups like the RØDECaster Pro II.
+              Tip: drag across empty cells to merge them into one tile — then pick key, controller
+              or swiper. Drag a tile to move it, or grab its edge/corner to resize.
             </p>
             <div class="foot-actions">
               <button type="button" class="ghost-button" [disabled]="saving()" (click)="close()">
@@ -1208,6 +1404,8 @@ function rectanglesOverlap(left: KeyPlacementDto, right: KeyPlacementDto): boole
       text-align: center;
       cursor: pointer;
       overflow: hidden;
+      user-select: none;
+      touch-action: none;
       transition:
         border-color 0.15s ease,
         transform 0.15s ease,
@@ -1231,6 +1429,7 @@ function rectanglesOverlap(left: KeyPlacementDto, right: KeyPlacementDto): boole
       border-color: color-mix(in srgb, var(--border-strong) 72%, transparent);
       background: color-mix(in srgb, var(--well) 60%, transparent);
       color: var(--faint);
+      cursor: crosshair;
     }
 
     .layout-cell.occupied {
@@ -1240,10 +1439,251 @@ function rectanglesOverlap(left: KeyPlacementDto, right: KeyPlacementDto): boole
         var(--key-surface-2)
       );
       border-color: var(--key-border);
+      cursor: grab;
     }
 
     .layout-cell.is-controller {
       border-style: solid;
+    }
+
+    .layout-canvas.dragging .layout-cell.occupied {
+      cursor: grabbing;
+    }
+
+    /* Direct manipulation handles: drag the right edge, bottom edge, or corner. */
+    .resize-handle {
+      position: absolute;
+      z-index: 2;
+      opacity: 0;
+      pointer-events: none;
+      touch-action: none;
+      transition: opacity 0.12s ease;
+    }
+
+    .resize-handle::after {
+      content: '';
+      position: absolute;
+      background: var(--accent);
+      border-radius: 999px;
+      box-shadow: 0 0 0 2px var(--well);
+      opacity: 0.9;
+    }
+
+    .layout-cell:hover .resize-handle,
+    .layout-cell.selected .resize-handle,
+    .layout-cell:focus-visible .resize-handle {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .resize-handle-e {
+      top: 22%;
+      right: 0;
+      width: 16px;
+      height: 56%;
+      cursor: ew-resize;
+    }
+
+    .resize-handle-e::after {
+      top: 50%;
+      right: 2px;
+      width: 5px;
+      height: 24px;
+      transform: translateY(-50%);
+    }
+
+    .resize-handle-s {
+      bottom: 0;
+      left: 22%;
+      width: 56%;
+      height: 16px;
+      cursor: ns-resize;
+    }
+
+    .resize-handle-s::after {
+      bottom: 2px;
+      left: 50%;
+      width: 24px;
+      height: 5px;
+      transform: translateX(-50%);
+    }
+
+    .resize-handle-se {
+      right: 0;
+      bottom: 0;
+      width: 24px;
+      height: 24px;
+      cursor: nwse-resize;
+    }
+
+    .resize-handle-se::after {
+      right: 5px;
+      bottom: 5px;
+      width: 11px;
+      height: 11px;
+      border-radius: 0 0 4px 0;
+      border-right: 2.5px solid var(--accent);
+      border-bottom: 2.5px solid var(--accent);
+      background: transparent;
+      box-shadow: none;
+    }
+
+    @media (pointer: coarse) {
+      .resize-handle {
+        opacity: 0.75;
+        pointer-events: auto;
+      }
+    }
+
+    .layout-drag-preview {
+      position: relative;
+      z-index: 5;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 0;
+      min-height: 0;
+      border: 2px solid var(--accent);
+      border-radius: clamp(9px, 1.4vw, 14px);
+      background: color-mix(in srgb, var(--accent) 17%, transparent);
+      box-shadow:
+        0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent),
+        0 12px 30px -14px color-mix(in srgb, var(--accent) 70%, transparent);
+      pointer-events: none;
+    }
+
+    .layout-drag-preview span {
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--well) 86%, transparent);
+      color: var(--accent-text);
+      font-size: 0.68rem;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .layout-drag-preview.invalid {
+      border-color: var(--danger);
+      background: color-mix(in srgb, var(--danger) 16%, transparent);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 22%, transparent);
+    }
+
+    .layout-drag-preview.invalid span {
+      color: var(--danger-text);
+    }
+
+    .layout-drag-preview.pending {
+      border-style: dashed;
+    }
+
+    .create-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 70;
+      display: grid;
+      place-items: center;
+      padding: 18px;
+      background: color-mix(in srgb, #02060c 64%, transparent);
+      backdrop-filter: blur(4px);
+    }
+
+    .create-dialog {
+      width: min(460px, 100%);
+      max-height: calc(100dvh - 36px);
+      overflow: auto;
+      padding: 16px;
+      border-radius: 20px;
+      border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--border));
+      background: var(--well);
+      box-shadow: 0 24px 80px -20px rgba(0, 0, 0, 0.82);
+    }
+
+    .create-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .create-head h3 {
+      margin: 3px 0 0;
+      font-size: 1.08rem;
+      line-height: 1.2;
+    }
+
+    .create-options {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 14px;
+    }
+
+    .create-option {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      width: 100%;
+      padding: 10px 11px;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      background: var(--field);
+      color: var(--text);
+      font: inherit;
+      text-align: left;
+      cursor: pointer;
+      transition:
+        border-color 0.15s ease,
+        background 0.15s ease,
+        transform 0.15s ease;
+    }
+
+    .create-option:hover,
+    .create-option:focus-visible {
+      border-color: var(--accent);
+      background: color-mix(in srgb, var(--accent) 12%, var(--field));
+      outline: none;
+    }
+
+    .create-option:active {
+      transform: scale(0.99);
+    }
+
+    .create-option-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex: 0 0 auto;
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      background: color-mix(in srgb, var(--accent) 16%, var(--well));
+      color: var(--accent-text);
+    }
+
+    .create-option-text {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .create-option-text strong {
+      font-size: 0.86rem;
+    }
+
+    .create-option-text small {
+      color: var(--muted);
+      font-size: 0.72rem;
+      line-height: 1.35;
+    }
+
+    .create-hint {
+      margin: 11px 2px 0;
+    }
+
+    .gesture-hint {
+      margin: 7px 0 0;
     }
 
     .layout-canvas.dense .layout-cell {
@@ -1701,6 +2141,15 @@ export class LayoutManager implements OnInit {
   protected readonly gap = signal(DEFAULT_GAP);
   protected readonly selectedSlot = signal<number | null>(null);
   protected readonly selectedSpace = signal<{ row: number; column: number } | null>(null);
+  /** Live rectangle shown while dragging to create, move, or resize a tile. */
+  protected readonly dragPreview = signal<DragPreview | null>(null);
+  /** Empty rectangle awaiting its tile kind after a drag-to-merge gesture. */
+  protected readonly pendingCreate = signal<GridRect | null>(null);
+  private pointerDrag: PointerDrag | null = null;
+  private suppressClick = false;
+  private readonly canvasRef = viewChild<ElementRef<HTMLElement>>('layoutCanvas');
+  private readonly nameInputRef = viewChild<ElementRef<HTMLInputElement>>('layoutNameInput');
+  private readonly createDialogRef = viewChild<ElementRef<HTMLElement>>('layoutCreateDialog');
 
   protected readonly placedItems = computed<PlacedItem[]>(() =>
     this.keys()
@@ -1814,6 +2263,16 @@ export class LayoutManager implements OnInit {
   @HostListener('document:keydown.escape', ['$event'])
   protected onEscape(event: Event): void {
     if (this.saving()) return;
+    if (this.pointerDrag) {
+      event.preventDefault();
+      this.cancelPointerDrag();
+      return;
+    }
+    if (this.pendingCreate()) {
+      event.preventDefault();
+      this.cancelPendingCreate();
+      return;
+    }
     if (this.selectedSlot() !== null || this.selectedSpace() !== null) {
       event.preventDefault();
       this.selectedSlot.set(null);
@@ -1922,6 +2381,399 @@ export class LayoutManager implements OnInit {
     this.error.set(null);
   }
 
+  protected onTileClick(slot: number): void {
+    if (this.suppressClick) return;
+    this.selectItem(slot);
+  }
+
+  protected onEmptyClick(space: { row: number; column: number }): void {
+    if (this.suppressClick) return;
+    this.selectSpace(space);
+  }
+
+  protected onEmptyPointerDown(event: PointerEvent, space: { row: number; column: number }): void {
+    if (this.saving() || (event.pointerType === 'mouse' && event.button !== 0)) return;
+    this.selectSpace(space);
+    const origin = event.currentTarget as HTMLElement;
+    this.beginPointerDrag(origin, event);
+    this.pointerDrag = {
+      mode: 'create',
+      pointerId: event.pointerId,
+      origin,
+      startX: event.clientX,
+      startY: event.clientY,
+      startRow: space.row,
+      startColumn: space.column,
+      moved: false,
+    };
+    this.error.set(null);
+    this.dragPreview.set(null);
+  }
+
+  protected onTilePointerDown(event: PointerEvent, item: PlacedItem): void {
+    if (this.saving() || (event.pointerType === 'mouse' && event.button !== 0)) return;
+    this.selectItem(item.key.slot);
+    const origin = event.currentTarget as HTMLElement;
+    this.beginPointerDrag(origin, event);
+    const point = this.gridCellAtPoint(event.clientX, event.clientY);
+    this.pointerDrag = {
+      mode: 'move',
+      pointerId: event.pointerId,
+      origin,
+      startX: event.clientX,
+      startY: event.clientY,
+      moved: false,
+      slot: item.key.slot,
+      grabColumn: clamp(point.column - item.column, 0, Math.max(0, item.columnSpan - 1)),
+      grabRow: clamp(point.row - item.row, 0, Math.max(0, item.rowSpan - 1)),
+      column: item.column,
+      row: item.row,
+      columnSpan: item.columnSpan,
+      rowSpan: item.rowSpan,
+    };
+    this.error.set(null);
+    this.dragPreview.set(null);
+  }
+
+  protected onResizePointerDown(event: PointerEvent, item: PlacedItem, handle: ResizeHandle): void {
+    if (this.saving() || (event.pointerType === 'mouse' && event.button !== 0)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    this.selectItem(item.key.slot);
+    const origin = event.currentTarget as HTMLElement;
+    this.beginPointerDrag(origin, event);
+    this.pointerDrag = {
+      mode: 'resize',
+      pointerId: event.pointerId,
+      origin,
+      startX: event.clientX,
+      startY: event.clientY,
+      moved: false,
+      slot: item.key.slot,
+      handle,
+      base: this.placementOf(item.key),
+    };
+    this.error.set(null);
+    this.dragPreview.set(null);
+  }
+
+  protected onCanvasPointerMove(event: PointerEvent): void {
+    const drag = this.pointerDrag;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    if (
+      !drag.moved &&
+      Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) < DRAG_THRESHOLD_PX
+    ) {
+      return;
+    }
+    drag.moved = true;
+    event.preventDefault();
+    const point = this.gridCellAtPoint(event.clientX, event.clientY);
+    if (drag.mode === 'create') {
+      const rect = this.rectBetween({ row: drag.startRow, column: drag.startColumn }, point);
+      this.dragPreview.set({
+        ...rect,
+        mode: 'create',
+        valid: this.rectFits(rect) && this.rectIsFree(rect),
+      });
+      return;
+    }
+    if (drag.mode === 'move') {
+      const column = clamp(point.column - drag.grabColumn, 0, this.columns() - drag.columnSpan);
+      const row = clamp(point.row - drag.grabRow, 0, this.rows() - drag.rowSpan);
+      const rect: GridRect = {
+        column,
+        row,
+        columnSpan: drag.columnSpan,
+        rowSpan: drag.rowSpan,
+      };
+      this.dragPreview.set({ ...rect, mode: 'move', valid: this.rectIsFree(rect, drag.slot) });
+      return;
+    }
+    const base = drag.base;
+    const columnSpan =
+      drag.handle === 's'
+        ? base.columnSpan
+        : clamp(point.column - base.column + 1, 1, this.columns() - base.column);
+    const rowSpan =
+      drag.handle === 'e'
+        ? base.rowSpan
+        : clamp(point.row - base.row + 1, 1, this.rows() - base.row);
+    const rect: GridRect = { column: base.column, row: base.row, columnSpan, rowSpan };
+    this.dragPreview.set({ ...rect, mode: 'resize', valid: this.rectIsFree(rect, drag.slot) });
+  }
+
+  protected onCanvasPointerUp(event: PointerEvent): void {
+    const drag = this.pointerDrag;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    const preview = this.dragPreview();
+    const moved = drag.moved;
+    this.releasePointerDrag();
+    if (!moved) return;
+    this.suppressNextClick();
+    if (drag.mode === 'create') {
+      if (!preview) return;
+      if (preview.columnSpan === 1 && preview.rowSpan === 1) {
+        this.selectSpace({ row: drag.startRow, column: drag.startColumn });
+        return;
+      }
+      if (!preview.valid) {
+        this.error.set('That selection overlaps an existing tile — drag across empty cells only.');
+        return;
+      }
+      this.selectedSlot.set(null);
+      this.selectedSpace.set(null);
+      this.pendingCreate.set({
+        row: preview.row,
+        column: preview.column,
+        columnSpan: preview.columnSpan,
+        rowSpan: preview.rowSpan,
+      });
+      this.error.set(null);
+      this.focusCreateDialog();
+      return;
+    }
+    if (!preview || !preview.valid) {
+      this.error.set(
+        drag.mode === 'move'
+          ? 'That spot overlaps another tile — drop it on empty cells.'
+          : 'That size would overlap another tile.',
+      );
+      return;
+    }
+    if (drag.mode === 'move') {
+      const nextSlot = preview.row * this.columns() + preview.column;
+      this.keys.update((keys) =>
+        keys
+          .map((key) =>
+            key.slot === drag.slot
+              ? {
+                  ...key,
+                  slot: nextSlot,
+                  placement: {
+                    column: preview.column,
+                    row: preview.row,
+                    columnSpan: drag.columnSpan,
+                    rowSpan: drag.rowSpan,
+                  },
+                }
+              : key,
+          )
+          .sort((left, right) => left.slot - right.slot),
+      );
+      this.selectedSlot.set(nextSlot);
+      this.error.set(null);
+      this.note.set(`Moved to column ${preview.column + 1}, row ${preview.row + 1}.`);
+      return;
+    }
+    const placement: KeyPlacementDto = {
+      column: preview.column,
+      row: preview.row,
+      columnSpan: preview.columnSpan,
+      rowSpan: preview.rowSpan,
+    };
+    this.keys.update((keys) =>
+      keys.map((key) => (key.slot === drag.slot ? { ...key, placement } : key)),
+    );
+    this.error.set(null);
+    this.note.set(`Resized to ${preview.columnSpan} × ${preview.rowSpan}.`);
+  }
+
+  protected onCanvasPointerCancel(event: PointerEvent): void {
+    const drag = this.pointerDrag;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    this.cancelPointerDrag();
+  }
+
+  protected choosePendingKind(kind: AddKind): void {
+    const pending = this.pendingCreate();
+    if (!pending) return;
+    this.pendingCreate.set(null);
+    this.dragPreview.set(null);
+    if (this.addAt(pending.row, pending.column, kind, pending.columnSpan, pending.rowSpan)) {
+      const label =
+        kind === 'controller' ? 'controller' : kind === 'swiper' ? 'swiper' : 'key slot';
+      this.note.set(
+        `${pending.columnSpan} × ${pending.rowSpan} ${label} created — name it in the panel and press Save layout.`,
+      );
+      this.focusNameInput();
+    }
+  }
+
+  protected cancelPendingCreate(): void {
+    const pending = this.pendingCreate();
+    this.pendingCreate.set(null);
+    this.dragPreview.set(null);
+    this.error.set(null);
+    if (pending) this.selectSpace({ row: pending.row, column: pending.column });
+  }
+
+  private beginPointerDrag(origin: HTMLElement, event: PointerEvent): void {
+    try {
+      origin.setPointerCapture(event.pointerId);
+    } catch {
+      // Synthetic/unsupported pointer capture: pointer events still bubble to the canvas.
+    }
+  }
+
+  private releasePointerDrag(): void {
+    const drag = this.pointerDrag;
+    if (drag) {
+      try {
+        drag.origin.releasePointerCapture(drag.pointerId);
+      } catch {
+        // ignore
+      }
+    }
+    this.pointerDrag = null;
+    this.dragPreview.set(null);
+  }
+
+  private cancelPointerDrag(): void {
+    if (!this.pointerDrag) return;
+    this.releasePointerDrag();
+    this.suppressNextClick();
+  }
+
+  private suppressNextClick(): void {
+    this.suppressClick = true;
+    setTimeout(() => {
+      this.suppressClick = false;
+    }, 0);
+  }
+
+  private focusNameInput(): void {
+    setTimeout(() => {
+      const input = this.nameInputRef()?.nativeElement;
+      input?.focus();
+      input?.select();
+    }, 40);
+  }
+
+  private focusCreateDialog(): void {
+    setTimeout(() => {
+      this.createDialogRef()
+        ?.nativeElement.querySelector<HTMLButtonElement>('.create-option')
+        ?.focus();
+    }, 40);
+  }
+
+  private rectBetween(
+    start: { row: number; column: number },
+    current: { row: number; column: number },
+  ): GridRect {
+    return {
+      row: Math.min(start.row, current.row),
+      column: Math.min(start.column, current.column),
+      columnSpan: Math.abs(current.column - start.column) + 1,
+      rowSpan: Math.abs(current.row - start.row) + 1,
+    };
+  }
+
+  private rectFits(rect: GridRect): boolean {
+    return (
+      rect.column >= 0 &&
+      rect.row >= 0 &&
+      rect.columnSpan >= 1 &&
+      rect.rowSpan >= 1 &&
+      rect.column + rect.columnSpan <= this.columns() &&
+      rect.row + rect.rowSpan <= this.rows()
+    );
+  }
+
+  private rectIsFree(rect: GridRect, ignoreSlot: number | null = null): boolean {
+    return this.placedItems().every(
+      (item) =>
+        item.key.slot === ignoreSlot || !rectanglesOverlap(rect, this.placementOf(item.key)),
+    );
+  }
+
+  /**
+   * Resolve a pointer position to the grid cell beneath it.
+   *
+   * Uses the browser's resolved grid track sizes when available, falling back
+   * to the row/column weights and current gap. Positions outside the grid clamp
+   * to the nearest edge cell so drag gestures never lose their target.
+   */
+  private gridCellAtPoint(clientX: number, clientY: number): { row: number; column: number } {
+    const canvas = this.canvasRef()?.nativeElement;
+    const columns = this.columns();
+    const rows = this.rows();
+    if (!canvas) return { row: 0, column: 0 };
+    const rect = canvas.getBoundingClientRect();
+    const style = getComputedStyle(canvas);
+    const px = (value: string): number => {
+      const parsed = Number.parseFloat(value);
+      return Number.isFinite(parsed) ? parsed : 0;
+    };
+    const borderLeft = px(style.borderLeftWidth);
+    const borderRight = px(style.borderRightWidth);
+    const borderTop = px(style.borderTopWidth);
+    const borderBottom = px(style.borderBottomWidth);
+    const padLeft = px(style.paddingLeft);
+    const padRight = px(style.paddingRight);
+    const padTop = px(style.paddingTop);
+    const padBottom = px(style.paddingBottom);
+    const contentWidth = Math.max(1, rect.width - borderLeft - borderRight - padLeft - padRight);
+    const contentHeight = Math.max(1, rect.height - borderTop - borderBottom - padTop - padBottom);
+    const parsedColumnGap = Number.parseFloat(style.columnGap);
+    const parsedRowGap = Number.parseFloat(style.rowGap);
+    const columnGap = Number.isFinite(parsedColumnGap) ? parsedColumnGap : this.gap();
+    const rowGap = Number.isFinite(parsedRowGap) ? parsedRowGap : this.gap();
+    const columnSizes = this.resolvedTrackSizes(
+      style.gridTemplateColumns,
+      contentWidth,
+      columnGap,
+      this.columnWidths(),
+      columns,
+    );
+    const rowSizes = this.resolvedTrackSizes(
+      style.gridTemplateRows,
+      contentHeight,
+      rowGap,
+      this.rowHeights(),
+      rows,
+    );
+    return {
+      row: this.trackIndexAt(clientY - rect.top - borderTop - padTop, rowSizes, rowGap),
+      column: this.trackIndexAt(clientX - rect.left - borderLeft - padLeft, columnSizes, columnGap),
+    };
+  }
+
+  private resolvedTrackSizes(
+    cssTemplate: string,
+    totalPixels: number,
+    gap: number,
+    weights: readonly number[],
+    count: number,
+  ): number[] {
+    const parsed = cssTemplate
+      .split(/\s+/)
+      .filter((value) => /^\d+(?:\.\d+)?px$/.test(value))
+      .map((value) => Number.parseFloat(value))
+      .filter((value) => Number.isFinite(value) && value > 0);
+    if (parsed.length === count) return parsed;
+    const usable = Math.max(0, totalPixels - gap * Math.max(0, count - 1));
+    const safeWeights = Array.from({ length: count }, (_, index) =>
+      Math.max(1, weights[index] ?? 1),
+    );
+    const totalWeight = safeWeights.reduce((sum, weight) => sum + weight, 0);
+    return safeWeights.map((weight) =>
+      totalWeight > 0 ? (usable * weight) / totalWeight : usable / Math.max(1, count),
+    );
+  }
+
+  private trackIndexAt(position: number, sizes: readonly number[], gap: number): number {
+    let cursor = 0;
+    for (let index = 0; index < sizes.length; index += 1) {
+      const end = cursor + (sizes[index] ?? 0);
+      const threshold = end + (index < sizes.length - 1 ? gap / 2 : 0);
+      if (position < threshold) return index;
+      cursor = end + gap;
+    }
+    return Math.max(0, sizes.length - 1);
+  }
+
   protected changeColumns(delta: number): void {
     this.setGrid(this.columns() + delta, this.rows());
   }
@@ -1948,6 +2800,8 @@ export class LayoutManager implements OnInit {
   }
 
   private setGrid(nextColumns: number, nextRows: number): void {
+    this.releasePointerDrag();
+    this.pendingCreate.set(null);
     const columns = clamp(nextColumns, 1, 8);
     const rows = clamp(nextRows, 1, 8);
     const keys = this.keys();
@@ -2092,28 +2946,39 @@ export class LayoutManager implements OnInit {
     this.addAt(space.row, space.column, kind);
   }
 
-  protected addAt(row: number, column: number, kind: AddKind): void {
-    if (
-      this.placedItems().some((item) =>
-        rectanglesOverlap(this.placementOf(item.key), { column, row, columnSpan: 1, rowSpan: 1 }),
-      )
-    ) {
-      this.error.set('That cell is already occupied.');
-      return;
+  protected addAt(
+    row: number,
+    column: number,
+    kind: AddKind,
+    columnSpan = 1,
+    rowSpan = 1,
+  ): boolean {
+    const rect: GridRect = { row, column, columnSpan, rowSpan };
+    if (!this.rectFits(rect)) {
+      this.error.set('The tile must stay inside the grid.');
+      return false;
+    }
+    if (this.placedItems().some((item) => rectanglesOverlap(this.placementOf(item.key), rect))) {
+      this.error.set(
+        columnSpan === 1 && rowSpan === 1
+          ? 'That cell is already occupied.'
+          : 'That area is already occupied.',
+      );
+      return false;
     }
     const label =
       kind === 'controller'
-        ? `Controller ${this.controllerCount() + 1}`
+        ? this.nextDefaultLabel('Controller', this.controllerCount() + 1)
         : kind === 'swiper'
           ? this.swiperFeatureLabel('volume')
-          : `New key ${this.keySlotCount() + 1}`;
+          : this.nextDefaultLabel('New key', this.keySlotCount() + 1);
     const key: ProfileKey = {
       slot: row * this.columns() + column,
       actionId: null,
       label,
       icon: kind === 'key' ? null : 'volume-up',
       color: null,
-      placement: { column, row, columnSpan: 1, rowSpan: 1 },
+      placement: rect,
       ...(kind === 'controller'
         ? { role: 'controller' as KeyRoleDto }
         : kind === 'swiper'
@@ -2128,6 +2993,15 @@ export class LayoutManager implements OnInit {
     this.selectedSpace.set(null);
     this.error.set(null);
     this.note.set(null);
+    return true;
+  }
+
+  /** Next default `prefix N` label that isn't already used by a tile. */
+  private nextDefaultLabel(prefix: string, start: number): string {
+    const taken = new Set(this.keys().map((key) => (key.label ?? '').trim().toLocaleLowerCase()));
+    let index = Math.max(1, start);
+    while (taken.has(`${prefix} ${index}`.toLocaleLowerCase())) index += 1;
+    return `${prefix} ${index}`;
   }
 
   protected setName(event: Event): void {

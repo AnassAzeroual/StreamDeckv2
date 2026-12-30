@@ -117,6 +117,40 @@ describe('LayoutManager', () => {
     return fixture;
   }
 
+  function prepareGrid(root: HTMLElement, width = 300, height = 200): void {
+    const canvas = root.querySelector<HTMLElement>('[data-testid="layout-canvas"]')!;
+    canvas.style.padding = '0px';
+    canvas.style.border = '0px';
+    canvas.style.columnGap = '0px';
+    canvas.style.rowGap = '0px';
+    canvas.getBoundingClientRect = () =>
+      ({
+        left: 0,
+        top: 0,
+        right: width,
+        bottom: height,
+        width,
+        height,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      }) as DOMRect;
+  }
+
+  function pointer(target: EventTarget, type: string, x: number, y: number, pointerId = 1): void {
+    target.dispatchEvent(
+      new PointerEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        pointerId,
+        pointerType: 'mouse',
+        button: 0,
+        clientX: x,
+        clientY: y,
+      }),
+    );
+  }
+
   it('shows the dynamic grid and adds, names, and saves a controller', async () => {
     const fixture = await create();
     const root = fixture.nativeElement as HTMLElement;
@@ -153,6 +187,26 @@ describe('LayoutManager', () => {
     expect(payload.keys.find((key) => key.slot === 2)?.label).toBe('Fader 1');
     expect(store.refresh).toHaveBeenCalledWith(true);
     expect(router.navigateByUrl).toHaveBeenCalledWith('/deck');
+  });
+
+  it('skips default tile names that are already in use', async () => {
+    const fixture = await create();
+    const root = fixture.nativeElement as HTMLElement;
+
+    root.querySelector<HTMLButtonElement>('[data-testid="layout-cell-2"]')!.click();
+    fixture.detectChanges();
+    const existing = root.querySelector<HTMLInputElement>('[data-testid="layout-name"]')!;
+    existing.value = 'Controller 2';
+    existing.dispatchEvent(new Event('input', { bubbles: true }));
+    fixture.detectChanges();
+
+    root.querySelector<HTMLButtonElement>('[data-testid="layout-cell-1"]')!.click();
+    fixture.detectChanges();
+    root.querySelector<HTMLButtonElement>('[data-testid="layout-add-controller"]')!.click();
+    fixture.detectChanges();
+    expect(root.querySelector<HTMLInputElement>('[data-testid="layout-name"]')?.value).toBe(
+      'Controller 3',
+    );
   });
 
   it('saves the layout before opening the key editor and returns to the manager page', async () => {
@@ -385,6 +439,138 @@ describe('LayoutManager', () => {
     for (const slot of [0, 3, 4]) {
       expect(payload.keys.find((key) => key.slot === slot)?.icon).toBe('fader');
     }
+  });
+
+  it('creates a merged controller tile by dragging across empty cells', async () => {
+    const fixture = await create();
+    const root = fixture.nativeElement as HTMLElement;
+    prepareGrid(root);
+    const canvas = root.querySelector<HTMLElement>('[data-testid="layout-canvas"]')!;
+    const start = root.querySelector<HTMLButtonElement>('[data-testid="layout-cell-1"]')!;
+
+    // Start at row 0 / column 1 and drag down one cell: a 1 × 2 selection.
+    pointer(start, 'pointerdown', 150, 50);
+    pointer(canvas, 'pointermove', 150, 150);
+    fixture.detectChanges();
+    expect(root.querySelector('[data-testid="layout-drag-preview"]')?.textContent).toContain(
+      '1 × 2',
+    );
+    pointer(canvas, 'pointerup', 150, 150);
+    fixture.detectChanges();
+
+    const dialog = root.querySelector<HTMLElement>('[data-testid="layout-create-dialog"]')!;
+    expect(dialog).not.toBeNull();
+    expect(dialog.textContent).toContain('New 1 × 2 tile');
+    expect(dialog.querySelector('[data-testid="layout-create-key"]')).not.toBeNull();
+    expect(dialog.querySelector('[data-testid="layout-create-controller"]')).not.toBeNull();
+    expect(dialog.querySelector('[data-testid="layout-create-swiper"]')).not.toBeNull();
+
+    dialog.querySelector<HTMLButtonElement>('[data-testid="layout-create-controller"]')!.click();
+    fixture.detectChanges();
+
+    expect(root.querySelector('[data-testid="layout-create-dialog"]')).toBeNull();
+    expect(root.querySelector<HTMLInputElement>('[data-testid="layout-name"]')?.value).toBe(
+      'Controller 2',
+    );
+    const merged = root.querySelector<HTMLButtonElement>('[data-testid="layout-cell-1"]')!;
+    expect(merged.getAttribute('aria-label')).toContain(
+      'controller, column 2, row 1, 1 by 2 cells',
+    );
+    expect(root.querySelector('[data-testid="layout-counts"]')?.textContent).toContain(
+      '2 controllers',
+    );
+
+    root.querySelector<HTMLButtonElement>('[data-testid="layout-save"]')!.click();
+    await fixture.whenStable();
+    const created = saved[0]!.keys.find((key) => key.label === 'Controller 2')!;
+    expect(created).toMatchObject({
+      slot: 1,
+      role: 'controller',
+      placement: { column: 1, row: 0, columnSpan: 1, rowSpan: 2 },
+    });
+  });
+
+  it('creates a merged key slot from a drag and lets you choose its kind', async () => {
+    const fixture = await create();
+    const root = fixture.nativeElement as HTMLElement;
+    prepareGrid(root);
+    const canvas = root.querySelector<HTMLElement>('[data-testid="layout-canvas"]')!;
+    const start = root.querySelector<HTMLButtonElement>('[data-testid="layout-cell-3"]')!;
+
+    // Row 1 / column 0 → row 1 / column 1: a 2 × 1 selection.
+    pointer(start, 'pointerdown', 50, 150);
+    pointer(canvas, 'pointermove', 150, 150);
+    pointer(canvas, 'pointerup', 150, 150);
+    fixture.detectChanges();
+    root.querySelector<HTMLButtonElement>('[data-testid="layout-create-key"]')!.click();
+    fixture.detectChanges();
+
+    expect(root.querySelector<HTMLInputElement>('[data-testid="layout-name"]')?.value).toBe(
+      'New key 1',
+    );
+    expect(root.querySelector('[data-testid="layout-counts"]')?.textContent).toContain('2 keys');
+    root.querySelector<HTMLButtonElement>('[data-testid="layout-save"]')!.click();
+    await fixture.whenStable();
+    const created = saved[0]!.keys.find((key) => key.label === 'New key 1')!;
+    expect(created).toMatchObject({
+      slot: 3,
+      actionId: null,
+      placement: { column: 0, row: 1, columnSpan: 2, rowSpan: 1 },
+    });
+    expect(created.role).toBeUndefined();
+  });
+
+  it('resizes a tile by dragging its corner handle', async () => {
+    const fixture = await create();
+    const root = fixture.nativeElement as HTMLElement;
+    prepareGrid(root);
+    const canvas = root.querySelector<HTMLElement>('[data-testid="layout-canvas"]')!;
+    const corner = root.querySelector<HTMLElement>('[data-testid="layout-resize-0-se"]')!;
+
+    pointer(corner, 'pointerdown', 50, 50);
+    pointer(canvas, 'pointermove', 150, 150);
+    fixture.detectChanges();
+    expect(root.querySelector('[data-testid="layout-drag-preview"]')?.textContent).toContain(
+      '2 × 2',
+    );
+    pointer(canvas, 'pointerup', 150, 150);
+    fixture.detectChanges();
+    expect(
+      root
+        .querySelector<HTMLButtonElement>('[data-testid="layout-cell-0"]')
+        ?.getAttribute('aria-label'),
+    ).toContain('2 by 2 cells');
+
+    root.querySelector<HTMLButtonElement>('[data-testid="layout-save"]')!.click();
+    await fixture.whenStable();
+    const hello = saved[0]!.keys.find((key) => key.label === 'Hello')!;
+    expect(hello.placement).toEqual({ column: 0, row: 0, columnSpan: 2, rowSpan: 2 });
+  });
+
+  it('moves a tile to another grid cell by dragging it', async () => {
+    const fixture = await create();
+    const root = fixture.nativeElement as HTMLElement;
+    prepareGrid(root);
+    const canvas = root.querySelector<HTMLElement>('[data-testid="layout-canvas"]')!;
+    const tile = root.querySelector<HTMLButtonElement>('[data-testid="layout-cell-0"]')!;
+
+    pointer(tile, 'pointerdown', 50, 50);
+    pointer(canvas, 'pointermove', 150, 150);
+    pointer(canvas, 'pointerup', 150, 150);
+    fixture.detectChanges();
+    expect(root.querySelector<HTMLInputElement>('[data-testid="layout-name"]')?.value).toBe(
+      'Hello',
+    );
+    const moved = root.querySelector<HTMLButtonElement>('[data-testid="layout-cell-4"]')!;
+    expect(moved.getAttribute('aria-label')).toContain('column 2, row 2, 1 by 1 cells');
+
+    root.querySelector<HTMLButtonElement>('[data-testid="layout-save"]')!.click();
+    await fixture.whenStable();
+    const hello = saved[0]!.keys.find((key) => key.label === 'Hello')!;
+    expect(hello).toMatchObject({
+      slot: 4,
+      placement: { column: 1, row: 1, columnSpan: 1, rowSpan: 1 },
+    });
   });
 
   it('applies the RØDECaster-style studio template with spans and weighted rows', async () => {
