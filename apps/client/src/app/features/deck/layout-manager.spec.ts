@@ -520,6 +520,32 @@ describe('LayoutManager', () => {
     expect(created.role).toBeUndefined();
   });
 
+  it('rejects a drag selection that would overlap an occupied tile', async () => {
+    const fixture = await create();
+    const root = fixture.nativeElement as HTMLElement;
+    prepareGrid(root);
+    const canvas = root.querySelector<HTMLElement>('[data-testid="layout-canvas"]')!;
+    const start = root.querySelector<HTMLButtonElement>('[data-testid="layout-cell-1"]')!;
+
+    // Start on an empty cell and drag over the controller at row 0 / column 2.
+    pointer(start, 'pointerdown', 150, 50);
+    pointer(canvas, 'pointermove', 250, 50);
+    fixture.detectChanges();
+    expect(root.querySelector('[data-testid="layout-drag-preview"]')?.classList).toContain(
+      'invalid',
+    );
+    pointer(canvas, 'pointerup', 250, 50);
+    fixture.detectChanges();
+
+    expect(root.querySelector('[data-testid="layout-create-dialog"]')).toBeNull();
+    expect(root.querySelector('.layout-error')?.textContent).toContain('overlaps');
+    expect(root.querySelector('[data-testid="layout-counts"]')?.textContent).toContain('1 keys');
+    expect(root.querySelector('[data-testid="layout-counts"]')?.textContent).toContain(
+      '1 controllers',
+    );
+    expect(root.querySelectorAll('.layout-cell.occupied')).toHaveLength(2);
+  });
+
   it('resizes a tile by dragging its corner handle', async () => {
     const fixture = await create();
     const root = fixture.nativeElement as HTMLElement;
