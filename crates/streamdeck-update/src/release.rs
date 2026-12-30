@@ -4,11 +4,15 @@
 //! macOS system curl. Both paths feed the same parsing, version validation and
 //! asset allowlist.
 
+use std::time::{SystemTime, UNIX_EPOCH};
+
 use crate::{is_valid_version, normalize_version, ps_quote, run_powershell};
 
 /// GitHub API endpoint for the latest public release.
 const LATEST_RELEASE_URL: &str =
     "https://api.github.com/repos/AnassAzeroual/StreamDeckv2/releases/latest";
+/// Public redirect page for the latest release.
+const LATEST_RELEASE_PAGE: &str = "https://github.com/AnassAzeroual/StreamDeckv2/releases/latest";
 /// Base URL for release downloads (checksums and assets).
 pub const RELEASES_DOWNLOAD_BASE: &str =
     "https://github.com/AnassAzeroual/StreamDeckv2/releases/download";
@@ -166,12 +170,11 @@ pub fn fetch_latest_release_conditional(
 /// Returns a human-readable message when PowerShell fails, the redirect is
 /// missing/malformed, or the tag is not a valid version.
 pub fn fetch_latest_version_public(user_agent: &str) -> Result<LatestVersionInfo, String> {
-    const LATEST_RELEASE_PAGE: &str =
-        "https://github.com/AnassAzeroual/StreamDeckv2/releases/latest";
     #[cfg(windows)]
     {
+        let latest_page_url = public_latest_page_url();
         let script = PUBLIC_CHECK_SCRIPT
-            .replace("__URL__", &ps_quote(LATEST_RELEASE_PAGE))
+            .replace("__URL__", &ps_quote(&latest_page_url))
             .replace("__USER_AGENT__", &ps_quote(user_agent));
         let output = run_powershell(&script, &[]).map_err(|error| error.to_string())?;
         parse_latest_version_location(&output)
@@ -179,7 +182,7 @@ pub fn fetch_latest_version_public(user_agent: &str) -> Result<LatestVersionInfo
     #[cfg(target_os = "macos")]
     {
         let location =
-            crate::macos::fetch_latest_version_location(LATEST_RELEASE_PAGE, user_agent)?;
+            crate::macos::fetch_latest_version_location(&public_latest_page_url(), user_agent)?;
         parse_latest_version_location(&location)
     }
     #[cfg(not(any(windows, target_os = "macos")))]
@@ -187,6 +190,20 @@ pub fn fetch_latest_version_public(user_agent: &str) -> Result<LatestVersionInfo
         let _ = (LATEST_RELEASE_PAGE, user_agent);
         Err("Automatic updates are supported on Windows and macOS only".to_owned())
     }
+}
+
+/// Public latest-release URL with a cache-busting query.
+///
+/// GitHub's `/releases/latest` HTML redirect can keep serving the previous tag
+/// from its edge cache for several minutes after a release is published. A
+/// unique query string bypasses that cached response, so update checks see a
+/// new release immediately.
+#[must_use]
+fn public_latest_page_url() -> String {
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_millis());
+    format!("{LATEST_RELEASE_PAGE}?cb={stamp}")
 }
 
 fn parse_latest_version_location(location: &str) -> Result<LatestVersionInfo, String> {
@@ -458,6 +475,18 @@ mod tests {
                 "https://github.com/AnassAzeroual/StreamDeckv2/releases/tag/nope"
             )
             .is_err()
+        );
+    }
+
+    #[test]
+    fn public_latest_page_url_bypasses_the_redirect_cache() {
+        let url = public_latest_page_url();
+        assert!(
+            url.starts_with("https://github.com/AnassAzeroual/StreamDeckv2/releases/latest?cb=")
+        );
+        assert!(
+            url.split_once("?cb=")
+                .is_some_and(|(_, stamp)| !stamp.is_empty())
         );
     }
 

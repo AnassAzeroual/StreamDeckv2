@@ -1,6 +1,20 @@
 # StreamDeck v0.4.43
 
-Maintenance rebuild of v0.4.42 — same features, protocol v10, and app behavior.
+Maintenance rebuild of v0.4.42 — same features and protocol v10 — plus a
+cache-busting fix for the built-in updater.
+
+## Updater fix
+
+- GitHub's public `/releases/latest` web redirect kept serving the previous
+  tag (v0.4.42) from its edge cache for several minutes after v0.4.43 was
+  published, even though the GitHub API already reported v0.4.43.
+- The public latest-release lookup now appends a cache-busting `?cb=<timestamp>`
+  query before requesting the redirect. The redirect parser ignores the query,
+  and no packages or dependencies are added.
+- This applies to the macOS client/server-app path (`/usr/bin/curl`) and the
+  Windows PowerShell public-check path. Existing v0.4.42 apps still rely on
+  GitHub's cache refresh for this release; v0.4.43 and newer carry the fix for
+  all future releases.
 
 ## Why this release exists
 
@@ -50,9 +64,9 @@ Maintenance rebuild of v0.4.42 — same features, protocol v10, and app behavior
 ### SHA-256
 
 ```text
-8aecc9239d49d748ea4b7d7ed207b06c99a047f61f7724f11602fe0a4cc5a555  streamDeckv2-client-macos-64-0.4.43.dmg
-defa844fdef3a864ec1ca4b02056e182ca83ddd0e8e3b88c4bd25748dfd834d9  streamDeckv2-server-macos-64-0.4.43.dmg
-16ad51f692ffe95f936e86164c3b56c8ccd97437e8fcfdba9e60387883664b75  streamDeckv2-client-windows-64-0.4.43.exe
-5cfabfa28741cb9f0d612c9e313b77c2701d9ac744d2d73154809f739e06ab44  streamDeckv2-server-windows-64-0.4.43.exe
+ee6f13c299fd7f73e516847639f3ac3c86ca95d11f1d396dfc09427a8b94ffc1  streamDeckv2-client-macos-64-0.4.43.dmg
+324c69e267c21d5661fb193b8e33abd20ee905f8241ab7259974771ad799545f  streamDeckv2-server-macos-64-0.4.43.dmg
+1f032d75db090fcf10bf0aaa99f37e61addb35af390a8ca8100430ac86f3ae5d  streamDeckv2-client-windows-64-0.4.43.exe
+2540401d7f37f2200ae9c15abd605c715aafe8ede7a185665243a941da7c0f98  streamDeckv2-server-windows-64-0.4.43.exe
 5f356b40fafe6a56c9cb44589e4cbd7d51cd8ff949190951a5102e98774e3016  streamDeckv2-android-0.4.43.apk
 ```

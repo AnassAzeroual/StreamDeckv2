@@ -39,7 +39,10 @@ releases are public.
 
 ## What's new in v0.4.43
 
-- **Maintenance rebuild of v0.4.42** — same features, protocol v10, and app behavior.
+- **Maintenance rebuild of v0.4.42** — same features and protocol v10.
+- **Updater reliability fix:** the public latest-release lookup now sends a
+  cache-busting query so GitHub's cached `/releases/latest` redirect can't keep
+  serving the previous tag after a release is published. No extra packages.
 - Published to exercise the existing built-in updater: installed **0.4.42** clients
   and server apps can update to **0.4.43** using their own update buttons, with no
   extra packages or dependencies.
