@@ -33,15 +33,34 @@ Prebuilt downloads are attached to the latest GitHub Release:
 | **Linux** | build from source | See [docs/configuration.md](docs/configuration.md) and the quickstart below. |
 
 Each release also includes `SHA256SUMS.txt` and a macOS `.dmg.sha256`. This
-Current builds speak **protocol v7, v8 and v9** so older clients can reconnect and update.
+Current builds speak **protocol v8, v9 and v10** so older clients can reconnect and update.
 Download matching or newer compatible versions together. The repository and
 releases are public.
 
+## What's new in v0.4.42
+
+- **Layout manager page:** arrange the deck on a custom grid — columns/rows
+  (1–8), column/row weights, cell gap, spans, positions, and empty spacer cells.
+  The RØDECaster-style studio template preserves existing keys and adds
+  controller placeholders. See [docs/release-v0.4.42.md](docs/release-v0.4.42.md).
+- **Interactive swipers:** Volume and Brightness controllers can be dragged
+  vertically or horizontally. macOS volume uses native media keys so the system
+  volume HUD appears; brightness uses the macOS brightness keys (Accessibility).
+  Windows and Linux targets are supported as well.
+- **Controllers, key slots & naming:** decorative controllers ignore taps
+  (long-press/right-click edits), key slots open the action chooser, and
+  swipers are automatically named **Volume** / **Brightness**.
+- **New Fader icon:** selectable in the controller icon picker, used by the
+  studio template faders; a detailed SVG illustration is in `docs/icons/`.
+- **Protocol v10:** key placement/role/layout options and the `SetSwiper`
+  control RPC. v8/v9 clients still connect and receive a compatible view;
+  update all devices together to use layout/swiper features.
+
 ## What's new in v0.4.32
 
-- **Rolling protocol compatibility (v7 + v8 + v9):** the client and server
-  speak v7, v8 and v9. The server advertises legacy v7 and v8 mDNS aliases beside
-  its normal v9 advertisement, so older clients can reconnect and receive the
+- **Rolling protocol compatibility (v8 + v9 + v10):** the client and server
+  speak v8, v9 and v10. The server advertises legacy v8 and v9 mDNS aliases beside
+  its normal v10 advertisement, so older clients can reconnect and receive the
   update hint instead of getting stuck at protocol mismatch. Older clients get a
   compatible view: fields they cannot decode are omitted or downgraded, and
   server-owned repeat/animation/appearance/None choices are preserved when
