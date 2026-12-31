@@ -137,13 +137,20 @@ describe('LayoutManager', () => {
       }) as DOMRect;
   }
 
-  function pointer(target: EventTarget, type: string, x: number, y: number, pointerId = 1): void {
+  function pointer(
+    target: EventTarget,
+    type: string,
+    x: number,
+    y: number,
+    pointerId = 1,
+    pointerType = 'mouse',
+  ): void {
     target.dispatchEvent(
       new PointerEvent(type, {
         bubbles: true,
         cancelable: true,
         pointerId,
-        pointerType: 'mouse',
+        pointerType,
         button: 0,
         clientX: x,
         clientY: y,
@@ -597,6 +604,35 @@ describe('LayoutManager', () => {
       slot: 4,
       placement: { column: 1, row: 1, columnSpan: 1, rowSpan: 1 },
     });
+  });
+
+  it('leaves vertical touch swipes for scrolling while horizontal touch drags still work', async () => {
+    const fixture = await create();
+    const root = fixture.nativeElement as HTMLElement;
+    prepareGrid(root);
+    const canvas = root.querySelector<HTMLElement>('[data-testid="layout-canvas"]')!;
+    const tile = root.querySelector<HTMLButtonElement>('[data-testid="layout-cell-0"]')!;
+
+    // A vertical touch swipe must not start a tile move or show a drag preview.
+    pointer(tile, 'pointerdown', 50, 50, 1, 'touch');
+    pointer(canvas, 'pointermove', 50, 150, 1, 'touch');
+    fixture.detectChanges();
+    expect(root.querySelector('[data-testid="layout-drag-preview"]')).toBeNull();
+    pointer(canvas, 'pointerup', 50, 150, 1, 'touch');
+    fixture.detectChanges();
+    expect(root.querySelector('[data-testid="layout-cell-0"]')).not.toBeNull();
+    expect(root.querySelector('[data-testid="layout-name"]')).toBeNull();
+
+    // A clearly horizontal touch drag still moves the tile.
+    pointer(tile, 'pointerdown', 50, 50, 2, 'touch');
+    pointer(canvas, 'pointermove', 150, 50, 2, 'touch');
+    fixture.detectChanges();
+    expect(root.querySelector('[data-testid="layout-drag-preview"]')?.textContent).toContain(
+      '1 × 1',
+    );
+    pointer(canvas, 'pointerup', 150, 50, 2, 'touch');
+    fixture.detectChanges();
+    expect(root.querySelector('[data-testid="layout-cell-1"]')).not.toBeNull();
   });
 
   it('applies the RØDECaster-style studio template with spans and weighted rows', async () => {

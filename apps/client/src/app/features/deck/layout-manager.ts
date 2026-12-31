@@ -130,6 +130,7 @@ const STUDIO_ROWS = 7;
 const STUDIO_ROW_HEIGHTS = [2, 2, 2, 1, 3, 3, 2];
 const STUDIO_GAP = 8;
 const DRAG_THRESHOLD_PX = 5;
+const TOUCH_DRAG_THRESHOLD_PX = 9;
 
 const STUDIO_DEFS: readonly StudioDef[] = [
   {
@@ -2057,7 +2058,7 @@ function rectanglesOverlap(left: KeyPlacementDto, right: KeyPlacementDto): boole
       gap: 8px;
     }
 
-    @media (max-width: 800px) {
+    @media (max-width: 900px), (pointer: coarse) {
       .layout-panel {
         height: 100%;
       }
@@ -2077,24 +2078,31 @@ function rectanglesOverlap(left: KeyPlacementDto, right: KeyPlacementDto): boole
       }
 
       .layout-body {
-        grid-template-columns: minmax(0, 1fr);
-        grid-template-rows: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
         padding: 10px calc(14px + var(--safe-right)) 10px calc(14px + var(--safe-left));
         overflow: auto;
       }
 
       .layout-canvas-wrap {
+        flex: 0 0 auto;
         align-items: flex-start;
         overflow: visible;
+        min-height: 0;
       }
 
       .layout-canvas {
         height: auto;
-        min-height: 320px;
-        max-height: 65vh;
+        min-height: 0;
+        max-height: none;
+        grid-template-rows: none;
+        grid-auto-rows: minmax(56px, auto);
+        align-content: start;
       }
 
       .layout-inspector {
+        flex: 0 0 auto;
         max-height: none;
       }
 
@@ -2106,6 +2114,29 @@ function rectanglesOverlap(left: KeyPlacementDto, right: KeyPlacementDto): boole
       .layout-foot {
         padding: 8px calc(14px + var(--safe-right)) calc(12px + var(--safe-bottom))
           calc(14px + var(--safe-left));
+      }
+    }
+
+    /* Touch screens: vertical swipes on the grid scroll the page instead of
+       dragging a tile. Mouse drag-to-merge/move/resize stays available on
+       pointer-fine desktops; touch users edit spans via the inspector steppers. */
+    @media (pointer: coarse) {
+      .layout-cell {
+        touch-action: pan-y;
+        cursor: pointer;
+      }
+
+      .layout-cell.empty {
+        cursor: pointer;
+      }
+
+      .resize-handle {
+        display: none !important;
+      }
+
+      .layout-body {
+        -webkit-overflow-scrolling: touch;
+        overscroll-behavior: contain;
       }
     }
 
@@ -2393,7 +2424,9 @@ export class LayoutManager implements OnInit {
 
   protected onEmptyPointerDown(event: PointerEvent, space: { row: number; column: number }): void {
     if (this.saving() || (event.pointerType === 'mouse' && event.button !== 0)) return;
-    this.selectSpace(space);
+    // Touch selection happens on tap (click), not pointerdown, so scrolling a
+    // grid starting on a cell does not change the inspector selection.
+    if (event.pointerType !== 'touch') this.selectSpace(space);
     const origin = event.currentTarget as HTMLElement;
     this.beginPointerDrag(origin, event);
     this.pointerDrag = {
@@ -2412,7 +2445,7 @@ export class LayoutManager implements OnInit {
 
   protected onTilePointerDown(event: PointerEvent, item: PlacedItem): void {
     if (this.saving() || (event.pointerType === 'mouse' && event.button !== 0)) return;
-    this.selectItem(item.key.slot);
+    if (event.pointerType !== 'touch') this.selectItem(item.key.slot);
     const origin = event.currentTarget as HTMLElement;
     this.beginPointerDrag(origin, event);
     const point = this.gridCellAtPoint(event.clientX, event.clientY);
@@ -2465,6 +2498,13 @@ export class LayoutManager implements OnInit {
       Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) < DRAG_THRESHOLD_PX
     ) {
       return;
+    }
+    if (!drag.moved && event.pointerType === 'touch' && drag.mode !== 'resize') {
+      // Leave vertical swipes to the browser so the page scrolls; only a
+      // clearly horizontal drag starts a touch move/merge gesture.
+      const dx = Math.abs(event.clientX - drag.startX);
+      const dy = Math.abs(event.clientY - drag.startY);
+      if (dx <= dy || Math.hypot(dx, dy) < TOUCH_DRAG_THRESHOLD_PX) return;
     }
     drag.moved = true;
     event.preventDefault();
