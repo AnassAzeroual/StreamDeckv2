@@ -136,8 +136,16 @@ import { Icon } from './icon';
     }
 
     .page-header.has-header-search {
+      align-items: center;
       flex-wrap: wrap;
       row-gap: 10px;
+    }
+
+    .page-header.has-header-search .page-close {
+      align-self: center;
+      width: 48px;
+      height: 48px;
+      min-height: 48px;
     }
 
     @media (max-width: 640px) {
