@@ -119,6 +119,23 @@ export class SettingsPage {
     this.keyFeedback.preview(sound);
   }
 
+  protected onThemeSelect(event: Event): void {
+    const id = (event.target as HTMLSelectElement).value as AppThemeId;
+    if (this.themes.some((theme) => theme.id === id)) this.selectTheme(id);
+  }
+
+  protected onSoundSelect(event: Event): void {
+    const id = (event.target as HTMLSelectElement).value;
+    const sound = this.clickSounds.find((entry) => entry.id === id);
+    if (sound) this.selectSound(sound);
+  }
+
+  protected previewSelectedSound(): void {
+    const sound =
+      this.clickSounds.find((entry) => entry.id === this.selectedSoundId()) ?? this.clickSounds[0];
+    if (sound) this.previewSound(sound);
+  }
+
   protected back(): void {
     if (window.history.length > 1) {
       this.location.back();

@@ -161,9 +161,20 @@ import { Icon } from './icon';
 
     @media (max-width: 560px) {
       .page-header {
-        padding-top: calc(14px + var(--safe-top));
+        padding-top: calc(10px + var(--safe-top));
+        padding-bottom: 10px;
         padding-left: calc(14px + var(--safe-left));
         padding-right: calc(14px + var(--safe-right));
+        gap: 10px;
+      }
+
+      h1 {
+        font-size: 1.22rem;
+      }
+
+      .page-subtitle {
+        margin-top: 2px;
+        font-size: 0.82rem;
       }
 
       .page-body {

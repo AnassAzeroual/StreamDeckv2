@@ -14,6 +14,20 @@
             Choose how StreamDeck looks across the app. Changes apply immediately and are saved on
             this device.
           </p>
+          <label class="mobile-picker" data-testid="mobile-theme-picker">
+            <span class="mobile-picker-label">Theme</span>
+            <select
+              class="mobile-picker-select"
+              data-testid="mobile-theme-select"
+              (change)="onThemeSelect($event)"
+            >
+              @for (theme of themes; track theme.id) {
+                <option [value]="theme.id" [selected]="selectedTheme() === theme.id">
+                  {{ theme.label }}
+                </option>
+              }
+            </select>
+          </label>
           <div class="theme-options" role="radiogroup" aria-label="App theme">
             @for (theme of themes; track theme.id) {
               <label
@@ -194,6 +208,30 @@
             Choose the sound played when you press a deck key. Preview any sound first, then select
             it.
           </p>
+          <div class="mobile-picker" data-testid="mobile-sound-picker">
+            <span class="mobile-picker-label">Sound</span>
+            <div class="mobile-picker-row">
+              <select
+                class="mobile-picker-select"
+                data-testid="mobile-sound-select"
+                (change)="onSoundSelect($event)"
+              >
+                @for (sound of clickSounds; track sound.id) {
+                  <option [value]="sound.id" [selected]="selectedSoundId() === sound.id">
+                    {{ sound.label }}
+                  </option>
+                }
+              </select>
+              <button
+                type="button"
+                class="sound-preview mobile-sound-preview"
+                data-testid="mobile-sound-preview"
+                (click)="previewSelectedSound()"
+              >
+                <app-icon name="play" [size]="12" /> Preview
+              </button>
+            </div>
+          </div>
           <div class="sound-list" role="radiogroup" aria-label="Key click sound">
             @for (sound of clickSounds; track sound.id) {
               <div class="sound-row" [class.sound-selected]="selectedSoundId() === sound.id">
