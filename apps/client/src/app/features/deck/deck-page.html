@@ -1,4 +1,9 @@
-<div class="deck-screen" [class.immersive]="headerHidden()">
+<div
+  class="deck-screen"
+  [class.immersive]="headerHidden()"
+  [class.compact-layout]="compactLayout()"
+  [attr.data-layout]="compactLayout() ? 'compact' : 'grid'"
+>
   @if (!headerHidden()) {
     <header class="deck-header">
       <div class="deck-brand" aria-hidden="true">
@@ -202,7 +207,7 @@
               @if (tile.swiper; as swiper) {
                 <div
                   [class]="tile.classes"
-                  [class.key-swiper-horizontal]="swiper.axis === 'horizontal'"
+                  [class.key-swiper-horizontal]="swiper.axis === 'horizontal' || compactLayout()"
                   [style.grid-column]="gridColumn(tile, v.customLayout)"
                   [style.grid-row]="gridRow(tile, v.customLayout)"
                   [style.--key-accent]="tile.key.color"
@@ -210,14 +215,23 @@
                   role="slider"
                   tabindex="0"
                   [attr.aria-label]="
-                    tile.key.label + ' swiper, ' + swiper.target + ', ' + swiper.axis
+                    tile.key.label +
+                    ' swiper, ' +
+                    swiper.target +
+                    ', ' +
+                    effectiveSwiperAxis(swiper.axis)
                   "
                   aria-valuemin="0"
                   aria-valuemax="100"
                   [attr.aria-valuenow]="swiperValue(swiper.target)"
                   [attr.aria-valuetext]="swiperValue(swiper.target) + '%'"
                   [attr.data-testid]="'swiper-' + tile.key.slot"
-                  [title]="tile.title"
+                  [title]="
+                    'Swiper — drag ' +
+                    (effectiveSwiperAxis(swiper.axis) === 'horizontal' ? 'left/right' : 'up/down') +
+                    ' to adjust ' +
+                    swiper.target
+                  "
                   (pointerdown)="onSwiperPointerDown($event, swiper)"
                   (pointermove)="onSwiperPointerMove($event, swiper)"
                   (pointerup)="onSwiperPointerUp($event, swiper)"

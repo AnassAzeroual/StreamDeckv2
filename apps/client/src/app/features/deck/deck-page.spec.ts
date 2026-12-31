@@ -310,6 +310,80 @@ describe('DeckPage', () => {
     expect(feedbackPlay).not.toHaveBeenCalled();
   });
 
+  it('turns a vertical swiper into a horizontal card in compact phone layout', async () => {
+    const snapshot = makeSnapshot();
+    const swiper: DeckKey = {
+      ...key(0, 'action-placeholder', 'Volume'),
+      actionId: null,
+      label: 'Volume',
+      icon: 'volume-up',
+      executable: false,
+      unavailableReason: 'placeholder',
+      role: 'swiper',
+      swiper: { target: 'volume', axis: 'vertical' },
+    };
+    store.snapshot.set({
+      ...snapshot,
+      deck: {
+        ...deck('main', 'Main', [swiper]),
+        layout: { columns: 2, rows: 1 },
+        layoutOptions: { rowHeights: [1], columnWidths: [1, 1], gap: 8 },
+      },
+    });
+    const fixture = TestBed.createComponent(DeckPage);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const control = root.querySelector<HTMLElement>('[data-testid="swiper-0"]')!;
+
+    (
+      fixture.componentInstance as unknown as { compactLayout: { set(value: boolean): void } }
+    ).compactLayout.set(true);
+    fixture.detectChanges();
+    expect(root.querySelector('.deck-screen')?.classList).toContain('compact-layout');
+    expect(root.querySelector('.deck-screen')?.getAttribute('data-layout')).toBe('compact');
+    expect(control.classList).toContain('key-swiper-horizontal');
+    expect(control.getAttribute('aria-label')).toContain('horizontal');
+    expect(control.getAttribute('title')).toContain('left/right');
+
+    control.getBoundingClientRect = () =>
+      ({
+        left: 0,
+        top: 0,
+        width: 100,
+        height: 100,
+        right: 100,
+        bottom: 100,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      }) as DOMRect;
+    control.dispatchEvent(
+      new PointerEvent('pointerdown', {
+        pointerId: 1,
+        pointerType: 'touch',
+        button: 0,
+        clientX: 25,
+        clientY: 50,
+        bubbles: true,
+      }),
+    );
+    fixture.detectChanges();
+    expect(control.getAttribute('aria-valuenow')).toBe('25');
+    control.dispatchEvent(
+      new PointerEvent('pointerup', {
+        pointerId: 1,
+        pointerType: 'touch',
+        button: 0,
+        clientX: 25,
+        clientY: 50,
+        bubbles: true,
+      }),
+    );
+    fixture.detectChanges();
+    expect(api.setSwiperValue).toHaveBeenLastCalledWith('volume', 25);
+  });
+
   it('renders ring and bar wait presentations from countdown metadata', async () => {
     const snapshot = makeSnapshot();
     const timer: DeckKey = {

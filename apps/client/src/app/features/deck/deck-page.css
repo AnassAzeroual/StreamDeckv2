@@ -1544,3 +1544,191 @@ button.key-tile.key-placeholder.key-controller:hover {
     animation: none !important;
   }
 }
+
+/* --------------------------------------------------------------------------
+   Phone / touch layout.
+
+   The desktop grid is intentionally pixel-faithful to the profile template.
+   On phones that grid becomes too cramped for icons-above-labels, so compact
+   mode reflows occupied keys into comfortable cards (icon left, label right)
+   and turns swipers into full-width horizontal sliders. Empty spacer cells
+   are hidden; the desktop layout is never affected because this section only
+   applies while DeckPage's compactLayout() signal is true.
+   -------------------------------------------------------------------------- */
+.deck-screen.compact-layout .deck-main {
+  align-items: stretch;
+  padding: 6px 10px 16px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+.deck-screen.compact-layout .deck-grid,
+.deck-screen.compact-layout .deck-grid.custom-layout {
+  display: grid;
+  flex: 0 0 auto;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  grid-template-rows: none;
+  grid-auto-rows: auto;
+  align-content: start;
+  align-items: stretch;
+  align-self: stretch;
+  gap: 8px;
+  width: 100%;
+  max-width: none;
+  height: auto;
+  min-height: 0;
+  max-height: none;
+  aspect-ratio: auto;
+  margin: 0;
+}
+
+.deck-screen.compact-layout .deck-grid .key-empty,
+.deck-screen.compact-layout .deck-grid .key-space {
+  display: none !important;
+}
+
+.deck-screen.compact-layout .deck-grid .key-tile {
+  grid-column: auto !important;
+  grid-row: auto !important;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  width: 100%;
+  height: auto;
+  min-height: 62px;
+  padding: 10px 13px;
+  border-radius: 15px;
+  text-align: left;
+  box-shadow:
+    0 2px 0 -1px var(--key-edge),
+    0 6px 16px -14px var(--key-drop),
+    inset 0 1px 0 var(--key-highlight);
+}
+
+.deck-screen.compact-layout .deck-grid .key-tile .key-icon {
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--key-accent, var(--key-accent-default)) 13%, transparent);
+  filter: none;
+}
+
+.deck-screen.compact-layout .deck-grid .key-tile .key-icon app-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.deck-screen.compact-layout .deck-grid .key-tile .key-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 0.94rem;
+  line-height: 1.22;
+  font-weight: 650;
+  letter-spacing: 0;
+  text-align: left;
+}
+
+.deck-screen.compact-layout .deck-grid .key-tile .key-badge {
+  position: static;
+  flex: 0 0 auto;
+  align-self: center;
+  max-width: 42%;
+  margin-left: auto;
+}
+
+.deck-screen.compact-layout .deck-grid .key-tile .key-pulse {
+  top: 5px;
+  left: 5px;
+}
+
+.deck-screen.compact-layout button.key-tile:not(.key-empty):not([aria-disabled='true']):hover {
+  transform: none;
+}
+
+.deck-screen.compact-layout button.key-tile:active {
+  transform: scale(0.985);
+  filter: brightness(1.06);
+}
+
+.deck-screen.compact-layout button.key-tile[aria-disabled='true']:active {
+  transform: none;
+}
+
+/* Swiper cards: icon + label + value on top, full-width horizontal track below. */
+.deck-screen.compact-layout .deck-grid .key-tile.key-swiper {
+  grid-column: 1 / -1 !important;
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  grid-template-areas:
+    'icon label value'
+    'track track track';
+  align-items: center;
+  gap: 7px 10px;
+  min-height: 66px;
+  padding: 11px 14px 13px;
+  text-align: left;
+  cursor: ew-resize;
+}
+
+.deck-screen.compact-layout .deck-grid .key-tile.key-swiper .swiper-top {
+  display: contents;
+}
+
+.deck-screen.compact-layout .deck-grid .key-tile.key-swiper .swiper-top app-icon {
+  grid-area: icon;
+  align-self: center;
+  justify-self: center;
+  width: 24px;
+  height: 24px;
+  color: var(--key-accent-default);
+}
+
+.deck-screen.compact-layout .deck-grid .key-tile.key-swiper .swiper-label {
+  grid-area: label;
+  align-self: center;
+  width: auto;
+  text-align: left;
+  font-size: 0.92rem;
+  font-weight: 650;
+  line-height: 1.2;
+  color: var(--key-ink);
+}
+
+.deck-screen.compact-layout .deck-grid .key-tile.key-swiper .swiper-value {
+  grid-area: value;
+  align-self: center;
+  font-size: 0.82rem;
+}
+
+.deck-screen.compact-layout .deck-grid .key-tile.key-swiper .swiper-track {
+  grid-area: track;
+  width: 100%;
+  height: 10px;
+  min-height: 10px;
+  margin: 2px 0 0;
+  flex: none;
+}
+
+@media (max-width: 560px) {
+  .deck-server-row {
+    padding-right: 202px;
+  }
+
+  .deck-client-version,
+  .deck-header .chip-rtt {
+    display: none;
+  }
+
+  .deck-actions .icon-button[aria-label='Ping PC'] {
+    display: none;
+  }
+}

@@ -21,6 +21,7 @@ import { ClientApi } from '../../core/api/client-api';
 import { errorMessage } from '../../core/api/api-error';
 import type {
   DeckKeyDto_Serialize as DeckKey,
+  SwiperAxisDto,
   SwiperConfigDto_Serialize as SwiperConfig,
   SwiperTargetDto,
 } from '../../core/api/bindings';
@@ -41,6 +42,9 @@ import { StatusDot } from '../../core/ui/status-dot';
 import { ToastService } from '../../core/ui/toast';
 import { buildDeckView, type DeckCellView } from './deck-view';
 import { LongPressGate } from './long-press';
+
+/** Narrow or touch-first viewports use the phone card list instead of the desktop grid. */
+const COMPACT_LAYOUT_MEDIA = '(max-width: 760px), (pointer: coarse)';
 
 @Component({
   selector: 'app-deck-page',
@@ -71,6 +75,11 @@ export class DeckPage {
   protected readonly pingBusy = signal(false);
   /** Hide the header and give the deck the whole window. */
   protected readonly headerHidden = signal(false);
+  /**
+   * Phone-friendly card layout. Enabled for narrow windows and touch-first
+   * devices; desktop mouse/trackpad windows keep the pixel-faithful grid.
+   */
+  protected readonly compactLayout = signal(false);
   /** Active main profile, whose Layout manager page can be opened. */
   protected readonly layoutProfileId = computed(() => {
     const view = this.view();
@@ -147,6 +156,15 @@ export class DeckPage {
   private lastUpdatePhase: ClientUpdatePhase | null = null;
 
   constructor() {
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      const media = window.matchMedia(COMPACT_LAYOUT_MEDIA);
+      this.compactLayout.set(media.matches);
+      const onMediaChange = (event: MediaQueryListEvent): void => {
+        this.compactLayout.set(event.matches);
+      };
+      media.addEventListener('change', onMediaChange);
+      this.destroyRef.onDestroy(() => media.removeEventListener('change', onMediaChange));
+    }
     effect(() => {
       const status = this.update.status();
       if (!status || status.phase === this.lastUpdatePhase) return;
@@ -317,6 +335,10 @@ export class DeckPage {
     return this.swiperValues()[target] ?? 50;
   }
 
+  protected effectiveSwiperAxis(axis: SwiperAxisDto): SwiperAxisDto {
+    return this.compactLayout() ? 'horizontal' : axis;
+  }
+
   protected onSwiperPointerDown(event: PointerEvent, config: SwiperConfig): void {
     if (event.pointerType === 'mouse' && event.button !== 0) return;
     event.preventDefault();
@@ -379,7 +401,7 @@ export class DeckPage {
     const rect = element.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
     const fraction =
-      config.axis === 'horizontal'
+      this.effectiveSwiperAxis(config.axis) === 'horizontal'
         ? (event.clientX - rect.left) / rect.width
         : 1 - (event.clientY - rect.top) / rect.height;
     const value = Math.max(0, Math.min(100, Math.round(fraction * 100)));
