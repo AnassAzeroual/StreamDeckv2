@@ -164,6 +164,7 @@ describe('LayoutManager', () => {
 
     expect(root.querySelector('.layout-head')).toBeNull();
     expect(root.querySelector('[data-testid="layout-close"]')).toBeNull();
+    expect(root.querySelector('.layout-foot')?.textContent).not.toContain('Tip:');
     expect(root.querySelector('.layout-panel')?.getAttribute('aria-label')).toBe(
       'Layout manager — Main',
     );

@@ -1143,10 +1143,6 @@ function rectanglesOverlap(left: KeyPlacementDto, right: KeyPlacementDto): boole
           </div>
 
           <footer class="layout-foot">
-            <p class="hint">
-              Tip: drag across empty cells to merge them into one tile — then pick key, controller
-              or swiper. Drag a tile to move it, or grab its edge/corner to resize.
-            </p>
             <div class="foot-actions">
               <button type="button" class="ghost-button" [disabled]="saving()" (click)="close()">
                 Cancel
@@ -2088,17 +2084,11 @@ function rectanglesOverlap(left: KeyPlacementDto, right: KeyPlacementDto): boole
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      justify-content: space-between;
+      justify-content: flex-end;
       gap: 10px;
       padding: 8px calc(20px + var(--safe-right)) calc(11px + var(--safe-bottom))
         calc(20px + var(--safe-left));
       border-top: 1px solid var(--border);
-    }
-
-    .layout-foot .hint {
-      margin: 0;
-      flex: 1;
-      min-width: 180px;
     }
 
     .foot-actions {
