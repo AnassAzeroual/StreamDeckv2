@@ -166,7 +166,12 @@ describe('ClientStore', () => {
     ];
     api.getAppSnapshot.mockResolvedValue(withApps);
     api.getApplicationIcons.mockResolvedValue([
-      { name: 'Notepad', path: 'C:\\Windows\\notepad.exe', args: [], icon: 'data:image/png;base64,AA' },
+      {
+        name: 'Notepad',
+        path: 'C:\\Windows\\notepad.exe',
+        args: [],
+        icon: 'data:image/png;base64,AA',
+      },
     ]);
     const store = TestBed.inject(ClientStore);
 
@@ -201,9 +206,7 @@ describe('ClientStore', () => {
   it('ignores an older snapshot that resolves after a newer request', async () => {
     const first = deferred<AppSnapshot>();
     const second = deferred<AppSnapshot>();
-    api.getAppSnapshot
-      .mockReturnValueOnce(first.promise)
-      .mockReturnValueOnce(second.promise);
+    api.getAppSnapshot.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
     const store = TestBed.inject(ClientStore);
 
     const older = store.refresh(true);
@@ -241,7 +244,7 @@ describe('ClientStore', () => {
     expect(store.syncError()).toBeNull();
   });
 
-  it('maps action feedback to toast messages', async () => {
+  it('shows a toast only when action feedback fails', async () => {
     api.getAppSnapshot.mockResolvedValue(connected());
     let feedback: ((payload: FeedbackPayload) => void) | undefined;
     events.subscribe.mockImplementation(
@@ -254,14 +257,14 @@ describe('ClientStore', () => {
     const toasts = TestBed.inject(ToastService);
     await store.start();
 
-    feedback?.({ actionId: 'a1', outcome: { status: 'failed', message: 'boom' }, durationMs: 2 });
-    expect(toasts.toast()).toMatchObject({ kind: 'error', text: 'boom' });
-
     feedback?.({ actionId: 'a1', outcome: { status: 'succeeded' }, durationMs: 2 });
-    expect(toasts.toast()).toMatchObject({ kind: 'success', text: 'Action completed.' });
+    expect(toasts.toast()).toBeNull();
 
     feedback?.({ actionId: 'a1', outcome: { status: 'cancelled' }, durationMs: 2 });
-    expect(toasts.toast()).toMatchObject({ kind: 'info', text: 'Action cancelled.' });
+    expect(toasts.toast()).toBeNull();
+
+    feedback?.({ actionId: 'a1', outcome: { status: 'failed', message: 'boom' }, durationMs: 2 });
+    expect(toasts.toast()).toMatchObject({ kind: 'error', text: 'boom' });
   });
 
   it('stops delivering events after stop()', async () => {

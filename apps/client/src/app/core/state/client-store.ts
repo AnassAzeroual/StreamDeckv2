@@ -6,13 +6,7 @@
 // debounce, and every request has a sequence number so a slow older response
 // can never overwrite newer state.
 
-import {
-  DestroyRef,
-  Injectable,
-  computed,
-  inject,
-  signal,
-} from '@angular/core';
+import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import type {
   AppSnapshotDto_Serialize as AppSnapshot,
   ScriptLanguageDto,
@@ -39,16 +33,10 @@ export class ClientStore {
   readonly liveUpdatesError = signal<string | null>(null);
 
   readonly connection = computed(() => this.snapshot()?.connection ?? null);
-  readonly phase = computed(
-    () => this.snapshot()?.connection.phase ?? 'disconnected',
-  );
+  readonly phase = computed(() => this.snapshot()?.connection.phase ?? 'disconnected');
   readonly isConnected = computed(() => this.phase() === 'connected');
-  readonly serverName = computed(
-    () => this.connection()?.serverName ?? null,
-  );
-  readonly selectedServerId = computed(
-    () => this.connection()?.serverId ?? null,
-  );
+  readonly serverName = computed(() => this.connection()?.serverName ?? null);
+  readonly selectedServerId = computed(() => this.connection()?.serverId ?? null);
   readonly pairing = computed(() => this.snapshot()?.pairing ?? null);
   readonly servers = computed(() => this.snapshot()?.servers ?? []);
   /** OS of the connected server, used for platform-appropriate defaults/labels. */
@@ -69,24 +57,16 @@ export class ClientStore {
   readonly profiles = computed(() => this.snapshot()?.profiles ?? []);
   readonly customActions = computed(() => this.snapshot()?.customActions ?? []);
   /** Older cached pages preserved for an explicit one-time import offer. */
-  readonly importOffer = computed(
-    () => this.snapshot()?.pendingProfileImport ?? null,
-  );
+  readonly importOffer = computed(() => this.snapshot()?.pendingProfileImport ?? null);
   readonly applications = computed(() => this.snapshot()?.applications ?? []);
-  readonly systemActions = computed(
-    () => this.snapshot()?.systemActions ?? [],
-  );
-  readonly userAccounts = computed(
-    () => this.snapshot()?.userAccounts ?? [],
-  );
+  readonly systemActions = computed(() => this.snapshot()?.systemActions ?? []);
+  readonly userAccounts = computed(() => this.snapshot()?.userAccounts ?? []);
   /**
    * Application identity -> PNG data URL, loaded once per application set via
    * the separate `get_application_icons` command (kept out of snapshot refreshes).
    */
   readonly applicationIcons = signal<ReadonlyMap<string, string>>(new Map());
-  readonly activeProfileId = computed(
-    () => this.snapshot()?.activeProfileId ?? null,
-  );
+  readonly activeProfileId = computed(() => this.snapshot()?.activeProfileId ?? null);
 
   private started = false;
   private unlisten: Unlisten | null = null;
@@ -111,9 +91,7 @@ export class ClientStore {
       this.liveUpdatesError.set(null);
     } catch (error) {
       console.warn('event subscription failed', error);
-      this.liveUpdatesError.set(
-        'Live updates are unavailable; actions still refresh manually.',
-      );
+      this.liveUpdatesError.set('Live updates are unavailable; actions still refresh manually.');
     }
     await this.refresh(false);
   }
@@ -207,12 +185,9 @@ export class ClientStore {
   private onFeedback(feedback: FeedbackPayload): void {
     if (feedback.outcome.status === 'failed') {
       this.toasts.show('error', feedback.outcome.message);
-    } else if (feedback.outcome.status === 'succeeded') {
-      this.toasts.show('success', 'Action completed.');
-    } else {
-      this.toasts.show('info', 'Action cancelled.');
     }
-    // The snapshot event emitted alongside feedback schedules the refresh.
+    // Successful and cancelled key presses stay silent; only failures surface
+    // a toast. The snapshot event emitted alongside feedback schedules refresh.
   }
 
   /** Replace the fresh server's empty Home with older cached pages/actions. */
