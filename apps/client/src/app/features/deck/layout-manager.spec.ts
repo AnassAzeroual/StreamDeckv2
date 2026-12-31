@@ -177,6 +177,29 @@ describe('LayoutManager', () => {
     expect(router.navigateByUrl).toHaveBeenCalledWith('/deck');
   });
 
+  it('collapses and reopens the layout options from the toggle', async () => {
+    const fixture = await create();
+    const root = fixture.nativeElement as HTMLElement;
+    const toggle = root.querySelector<HTMLButtonElement>('[data-testid="layout-controls-toggle"]')!;
+    const controls = root.querySelector<HTMLElement>('.layout-controls')!;
+
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(controls.classList.contains('controls-collapsed')).toBe(false);
+    expect(root.querySelector('[data-testid="layout-controls-meta"]')?.textContent).toContain(
+      '3 × 2',
+    );
+
+    toggle.click();
+    fixture.detectChanges();
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(controls.classList.contains('controls-collapsed')).toBe(true);
+
+    toggle.click();
+    fixture.detectChanges();
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(controls.classList.contains('controls-collapsed')).toBe(false);
+  });
+
   it('shows the dynamic grid and adds, names, and saves a controller', async () => {
     const fixture = await create();
     const root = fixture.nativeElement as HTMLElement;

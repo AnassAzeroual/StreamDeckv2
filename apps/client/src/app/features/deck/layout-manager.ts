@@ -328,117 +328,138 @@ function rectanglesOverlap(left: KeyPlacementDto, right: KeyPlacementDto): boole
         @if (loading()) {
           <div class="layout-loading"><app-spinner [size]="24" /> Loading profile…</div>
         } @else {
-          <div class="layout-toolbar">
-            <div class="grid-stepper">
-              <span class="stepper-label">Columns</span>
-              <button
-                type="button"
-                class="step-btn"
-                aria-label="Remove a column"
-                [disabled]="columns() <= 1"
-                (click)="changeColumns(-1)"
-              >
-                −
-              </button>
-              <strong data-testid="layout-columns">{{ columns() }}</strong>
-              <button
-                type="button"
-                class="step-btn"
-                aria-label="Add a column"
-                [disabled]="columns() >= 8"
-                (click)="changeColumns(1)"
-              >
-                +
-              </button>
-            </div>
-            <div class="grid-stepper">
-              <span class="stepper-label">Rows</span>
-              <button
-                type="button"
-                class="step-btn"
-                aria-label="Remove a row"
-                [disabled]="rows() <= 1"
-                (click)="changeRows(-1)"
-              >
-                −
-              </button>
-              <strong data-testid="layout-rows">{{ rows() }}</strong>
-              <button
-                type="button"
-                class="step-btn"
-                aria-label="Add a row"
-                [disabled]="rows() >= 8"
-                (click)="changeRows(1)"
-              >
-                +
-              </button>
-            </div>
-            <div class="grid-stepper">
-              <span class="stepper-label">Gap</span>
-              <button
-                type="button"
-                class="step-btn"
-                aria-label="Reduce gap"
-                [disabled]="gap() <= 0"
-                (click)="changeGap(-1)"
-              >
-                −
-              </button>
-              <strong data-testid="layout-gap">{{ gap() }}px</strong>
-              <button
-                type="button"
-                class="step-btn"
-                aria-label="Increase gap"
-                [disabled]="gap() >= 32"
-                (click)="changeGap(1)"
-              >
-                +
-              </button>
-            </div>
-            <div class="layout-presets" aria-label="Grid presets">
-              @for (preset of presets; track preset.label) {
+          <div class="layout-controls" [class.controls-collapsed]="!controlsOpen()">
+            <button
+              type="button"
+              class="layout-controls-toggle"
+              data-testid="layout-controls-toggle"
+              aria-controls="layout-controls-panel"
+              [attr.aria-expanded]="controlsOpen()"
+              (click)="toggleControls()"
+            >
+              <span class="layout-controls-summary">
+                <app-icon name="layout-grid" [size]="14" />
+                <span class="layout-controls-title">Layout options</span>
+                <span class="layout-controls-meta" data-testid="layout-controls-meta">
+                  {{ columns() }} × {{ rows() }} ·
+                  {{ keyCount() + controllerCount() + swiperCount() }}
+                  tiles
+                </span>
+              </span>
+              <app-icon class="layout-controls-chevron" name="chevron-down" [size]="16" />
+            </button>
+            <div class="layout-toolbar" id="layout-controls-panel">
+              <div class="grid-stepper">
+                <span class="stepper-label">Columns</span>
                 <button
                   type="button"
-                  class="preset"
-                  [class.active]="columns() === preset.columns && rows() === preset.rows"
-                  (click)="applyPreset(preset)"
+                  class="step-btn"
+                  aria-label="Remove a column"
+                  [disabled]="columns() <= 1"
+                  (click)="changeColumns(-1)"
                 >
-                  {{ preset.label }}
+                  −
                 </button>
-              }
-            </div>
-            <div class="toolbar-actions">
-              <button
-                type="button"
-                class="ghost-button small"
-                data-testid="layout-studio-template"
-                title="Arrange your existing keys into the studio layout — nothing is deleted."
-                (click)="applyStudioTemplate()"
-              >
-                <app-icon name="layout-grid" [size]="14" /> Use studio template
-              </button>
-              <button
-                type="button"
-                class="ghost-button small"
-                data-testid="layout-reset-sizes"
-                (click)="resetSizing()"
-              >
-                Reset sizes
-              </button>
-            </div>
-            <div class="layout-counts" data-testid="layout-counts">
-              <span
-                ><strong>{{ keyCount() }}</strong> keys</span
-              >
-              <span
-                ><strong>{{ controllerCount() }}</strong> controllers</span
-              >
-              <span
-                ><strong>{{ swiperCount() }}</strong> swipers</span
-              >
-              <span
-                ><strong>{{ spaceCount() }}</strong> spaces</span
-              >
+                <strong data-testid="layout-columns">{{ columns() }}</strong>
+                <button
+                  type="button"
+                  class="step-btn"
+                  aria-label="Add a column"
+                  [disabled]="columns() >= 8"
+                  (click)="changeColumns(1)"
+                >
+                  +
+                </button>
+              </div>
+              <div class="grid-stepper">
+                <span class="stepper-label">Rows</span>
+                <button
+                  type="button"
+                  class="step-btn"
+                  aria-label="Remove a row"
+                  [disabled]="rows() <= 1"
+                  (click)="changeRows(-1)"
+                >
+                  −
+                </button>
+                <strong data-testid="layout-rows">{{ rows() }}</strong>
+                <button
+                  type="button"
+                  class="step-btn"
+                  aria-label="Add a row"
+                  [disabled]="rows() >= 8"
+                  (click)="changeRows(1)"
+                >
+                  +
+                </button>
+              </div>
+              <div class="grid-stepper">
+                <span class="stepper-label">Gap</span>
+                <button
+                  type="button"
+                  class="step-btn"
+                  aria-label="Reduce gap"
+                  [disabled]="gap() <= 0"
+                  (click)="changeGap(-1)"
+                >
+                  −
+                </button>
+                <strong data-testid="layout-gap">{{ gap() }}px</strong>
+                <button
+                  type="button"
+                  class="step-btn"
+                  aria-label="Increase gap"
+                  [disabled]="gap() >= 32"
+                  (click)="changeGap(1)"
+                >
+                  +
+                </button>
+              </div>
+              <div class="layout-presets" aria-label="Grid presets">
+                @for (preset of presets; track preset.label) {
+                  <button
+                    type="button"
+                    class="preset"
+                    [class.active]="columns() === preset.columns && rows() === preset.rows"
+                    (click)="applyPreset(preset)"
+                  >
+                    {{ preset.label }}
+                  </button>
+                }
+              </div>
+              <div class="toolbar-actions">
+                <button
+                  type="button"
+                  class="ghost-button small"
+                  data-testid="layout-studio-template"
+                  title="Arrange your existing keys into the studio layout — nothing is deleted."
+                  (click)="applyStudioTemplate()"
+                >
+                  <app-icon name="layout-grid" [size]="14" /> Use studio template
+                </button>
+                <button
+                  type="button"
+                  class="ghost-button small"
+                  data-testid="layout-reset-sizes"
+                  (click)="resetSizing()"
+                >
+                  Reset sizes
+                </button>
+              </div>
+              <div class="layout-counts" data-testid="layout-counts">
+                <span
+                  ><strong>{{ keyCount() }}</strong> keys</span
+                >
+                <span
+                  ><strong>{{ controllerCount() }}</strong> controllers</span
+                >
+                <span
+                  ><strong>{{ swiperCount() }}</strong> swipers</span
+                >
+                <span
+                  ><strong>{{ spaceCount() }}</strong> spaces</span
+                >
+              </div>
             </div>
           </div>
 
@@ -1217,6 +1238,57 @@ function rectanglesOverlap(left: KeyPlacementDto, right: KeyPlacementDto): boole
       padding: calc(10px + var(--safe-top)) calc(20px + var(--safe-right)) 8px
         calc(20px + var(--safe-left));
       border-bottom: 1px solid var(--border);
+    }
+
+    .layout-controls-toggle {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      width: 100%;
+      border: 0;
+      background: transparent;
+      color: var(--text);
+      font: inherit;
+      text-align: left;
+      cursor: pointer;
+    }
+
+    .layout-controls-toggle:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: -2px;
+    }
+
+    .layout-controls-summary {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+    }
+
+    .layout-controls-title {
+      font-size: 0.78rem;
+      font-weight: 650;
+      white-space: nowrap;
+    }
+
+    .layout-controls-meta {
+      overflow: hidden;
+      color: var(--muted);
+      font-size: 0.68rem;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+
+    .layout-controls-chevron {
+      flex: 0 0 auto;
+      color: var(--muted);
+      transition: transform 0.16s ease;
+    }
+
+    .layout-controls.controls-collapsed .layout-controls-chevron {
+      transform: rotate(-90deg);
     }
 
     .toolbar-actions {
@@ -2039,10 +2111,24 @@ function rectanglesOverlap(left: KeyPlacementDto, right: KeyPlacementDto): boole
         height: 100%;
       }
 
-      .layout-toolbar {
-        gap: 7px 10px;
+      .layout-controls-toggle {
+        display: flex;
         padding: calc(10px + var(--safe-top)) calc(14px + var(--safe-right)) 8px
           calc(14px + var(--safe-left));
+      }
+
+      .layout-controls.controls-collapsed .layout-controls-toggle {
+        padding-bottom: 10px;
+        border-bottom: 1px solid var(--border);
+      }
+
+      .layout-controls.controls-collapsed .layout-toolbar {
+        display: none;
+      }
+
+      .layout-toolbar {
+        gap: 7px 10px;
+        padding: 8px calc(14px + var(--safe-right)) 8px calc(14px + var(--safe-left));
       }
 
       .layout-counts {
@@ -2142,6 +2228,7 @@ export class LayoutManager implements OnInit {
   protected readonly iconLabels = ICON_LABELS;
 
   protected readonly loading = signal(true);
+  protected readonly controlsOpen = signal(true);
   protected readonly saving = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly note = signal<string | null>(null);
@@ -2331,6 +2418,10 @@ export class LayoutManager implements OnInit {
   protected close(): void {
     if (this.saving()) return;
     void this.router.navigateByUrl('/deck');
+  }
+
+  protected toggleControls(): void {
+    this.controlsOpen.update((open) => !open);
   }
 
   protected iconName(key: ProfileKey): ProtocolIconName {
