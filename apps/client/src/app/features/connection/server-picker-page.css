@@ -351,17 +351,6 @@
       white-space: nowrap;
     }
 
-    .picker-footer {
-      margin-top: 18px;
-      padding-top: 12px;
-      border-top: 1px solid var(--border);
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      color: var(--muted);
-      font-size: 0.84rem;
-    }
-
     .pc-rename-form {
       display: flex;
       align-items: flex-end;

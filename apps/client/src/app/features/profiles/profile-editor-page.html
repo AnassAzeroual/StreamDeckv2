@@ -160,13 +160,6 @@
                       </div>
                     }
                   </div>
-                  <p class="action-chooser-note user-account-note">
-                    Only accounts already signed in to Windows are listed. Switching uses Windows
-                    session switching — both sessions stay signed in, apps keep running and the
-                    current user is never signed out. No password is needed or stored. If the other
-                    account isn't signed in, sign in to it in Windows once first (there is no
-                    password auto-login).
-                  </p>
                 </div>
               }
             </section>
@@ -253,11 +246,6 @@
                       </button>
                     }
                   </div>
-                  <p class="action-chooser-note os-actions-note">
-                    Timer uses a 5-minute editable countdown. Brightness steps the PC display by 10%
-                    (best effort by OS); Sleep uses the PC's system action. Nothing runs until you
-                    press the bound key.
-                  </p>
                 </div>
               }
             </section>
@@ -303,10 +291,6 @@
                       </button>
                     }
                   </div>
-                  <p class="action-chooser-note os-actions-note">
-                    Creates a Launch key for the connected PC's OS. Nothing runs until you press the
-                    key.
-                  </p>
                 </div>
               }
             </section>
@@ -561,7 +545,6 @@
             <section class="key-editor-hero" aria-label="Key summary">
               <div class="key-editor-hero-copy">
                 <span class="key-editor-overline">Live key preview</span>
-                <p class="key-editor-hero-text">{{ previewHint() }}</p>
                 @if (focusAction()) {
                   <div class="key-editor-chips">
                     <span class="chip">{{
@@ -597,7 +580,6 @@
               <div class="key-editor-section-head">
                 <div>
                   <h2>Action</h2>
-                  <p>Choose what this key does and adjust its configuration.</p>
                 </div>
               </div>
 
@@ -626,7 +608,6 @@
                 <div class="key-editor-section-head">
                   <div>
                     <h2>Key appearance</h2>
-                    <p>Override the action’s default icon, color, background and typography.</p>
                   </div>
                   @if (focusKeyHasAppearance()) {
                     <button
@@ -645,7 +626,6 @@
                   <div class="key-appearance-field">
                     <div class="key-appearance-label">
                       <span class="field-label">Icon</span>
-                      <span class="key-appearance-hint">Choose the symbol shown on the key.</span>
                     </div>
                     <app-key-icon-picker
                       [selected]="key.icon"
@@ -657,9 +637,6 @@
                   <div class="key-appearance-field">
                     <div class="key-appearance-label">
                       <span class="field-label">Color</span>
-                      <span class="key-appearance-hint"
-                        >Pick a preset or choose any custom color.</span
-                      >
                     </div>
                     <app-key-color-picker
                       [selected]="key.color"
@@ -676,11 +653,6 @@
               <section class="key-editor-danger" aria-label="Remove or delete">
                 <div class="key-editor-danger-copy">
                   <h2>Remove or delete</h2>
-                  <p>
-                    <strong>Remove key</strong> clears this slot only.
-                    <strong>Delete action</strong>
-                    removes the custom action from the deck and its other keys.
-                  </p>
                 </div>
 
                 <div class="key-editor-actions">
@@ -811,9 +783,6 @@
       <div class="editor-layout-grid">
         <div class="editor-grid-pane">
           <h3 class="section-title">Keys</h3>
-          <p class="hint editor-drag-hint">
-            Hold and drag a key to move or swap it. Tap a slot to edit it.
-          </p>
           <div
             #editorGrid
             class="editor-grid"

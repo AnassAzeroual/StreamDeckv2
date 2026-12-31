@@ -119,13 +119,6 @@
   font-size: 0.84rem;
 }
 
-.settings-help {
-  margin: 0;
-  color: var(--muted);
-  font-size: 0.8rem;
-  line-height: 1.5;
-}
-
 .settings-error {
   margin: 0;
   color: var(--danger-text);

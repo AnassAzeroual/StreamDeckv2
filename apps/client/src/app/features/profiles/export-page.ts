@@ -64,10 +64,6 @@ import { ToastService } from '../../core/ui/toast';
               (focus)="selectAll($event)"
             ></textarea>
           </label>
-          <p class="hint">
-            On Android, choose a destination in the system file picker. If the save fails, select the
-            JSON above and paste it into any file or note.
-          </p>
         }
         <div class="dialog-actions right">
           <button type="button" class="ghost-button" (click)="back()">Close</button>

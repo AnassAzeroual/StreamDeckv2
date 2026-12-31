@@ -105,13 +105,6 @@ import { ToastService } from '../../core/ui/toast';
           </div>
         </form>
 
-        <p class="hint">
-          On Android, file pickers return content URIs; the app tries the file-system plugin first,
-          then a direct path, and finally this paste box. Imported custom actions and inline scripts
-          are installed on the connected PC and run when their key is pressed (nothing runs
-          automatically on import). Bundles carry no tokens or server settings — only import bundles
-          you trust.
-        </p>
       </div>
     </app-page-frame>
   `,

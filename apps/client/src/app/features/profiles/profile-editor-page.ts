@@ -577,15 +577,6 @@ export class ProfileEditorPage implements OnDestroy {
   );
   protected readonly previewLit = signal(false);
   protected readonly previewFlashing = signal(false);
-  protected readonly previewHint = computed(() => {
-    if (!this.focusAction()) return 'This is how the key will look on your deck.';
-    if (this.previewFeedback() === 'none') {
-      return 'No feedback is selected — the key will not flash, show a badge, or stay lit.';
-    }
-    return this.previewFeedback() === 'toggle'
-      ? 'Toggle (stays lit) is selected — press the preview to switch its lit state.'
-      : 'Momentary (flash only) is selected — press the preview to replay the flash.';
-  });
   protected readonly previewAriaLabel = computed(() => {
     const name = this.focusAction()?.name ?? 'Unassigned key';
     const animation = this.previewAnimationMeta().label;

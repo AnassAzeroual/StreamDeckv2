@@ -29,7 +29,6 @@ import {
       <section class="style-section" aria-labelledby="key-background-heading">
         <div class="style-section-head">
           <h3 id="key-background-heading">Background</h3>
-          <p>Pick a color or artwork, then give it motion.</p>
         </div>
 
         <div class="style-field">
@@ -99,7 +98,6 @@ import {
       <section class="style-section" aria-labelledby="key-text-heading">
         <div class="style-section-head">
           <h3 id="key-text-heading">Text</h3>
-          <p>Set the label’s color, font, size, and position.</p>
         </div>
 
         <div class="style-field">

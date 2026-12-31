@@ -35,7 +35,7 @@ describe('HotkeyRecorder', () => {
     fixture.destroy();
   });
 
-  it('shows macOS labels and hints when the target server is macOS', async () => {
+  it('shows macOS labels when the target server is macOS', async () => {
     const fixture = TestBed.createComponent(HotkeyRecorder);
     fixture.componentRef.setInput('platform', 'macos');
     fixture.detectChanges();
@@ -43,8 +43,6 @@ describe('HotkeyRecorder', () => {
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
 
-    expect(root.textContent).toContain('Cmd+Tab');
-    expect(root.textContent).not.toContain('Win+L');
     window.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'w', code: 'KeyW', metaKey: true, bubbles: true }),
     );

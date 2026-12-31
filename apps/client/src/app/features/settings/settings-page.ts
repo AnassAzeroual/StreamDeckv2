@@ -94,13 +94,6 @@ export class SettingsPage {
     return `v${server.protocolVersion} · pairing ${server.pairing === 'disabled' ? 'disabled' : 'PIN'}`;
   });
 
-  protected readonly keepScreenHelp = computed(() => {
-    if (!this.isAndroid()) return 'Available on Android only.';
-    return this.native.keepScreenOn()
-      ? 'The display stays awake while the deck is in the foreground. Leaving or exiting restores the normal timeout; the power button still turns the screen off.'
-      : 'The display follows the normal screen timeout while the deck is open.';
-  });
-
   constructor() {
     // Refresh the native keep-screen value when Settings opens.
     this.native.refreshKeepScreenOn();

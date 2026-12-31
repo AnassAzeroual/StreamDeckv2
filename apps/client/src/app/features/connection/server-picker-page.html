@@ -81,16 +81,6 @@
             <app-icon name="radio" [size]="34" />
           </div>
           <h2>Looking for StreamDeck PCs…</h2>
-          <p>
-            Make sure the StreamDeck server is running on your PC, both devices are on the same
-            Wi‑Fi network, and your router does not isolate clients (AP isolation).
-          </p>
-          @if (discovery()?.wifiOnly) {
-            <p class="hint">
-              On Android 17 and newer, allow <strong>Nearby devices</strong> when the system asks.
-              Without it, the app cannot discover or reach PCs on your local network.
-            </p>
-          }
           <button type="button" class="primary-button" (click)="refresh()" [disabled]="busy()">
             @if (busy()) {
               <app-spinner [size]="16" />
@@ -272,14 +262,4 @@
         </section>
       }
 
-      <footer class="picker-footer">
-        <p>
-          First time on a PC? Tap it, then enter the 6‑digit PIN shown in the server window. You
-          approve the phone on the PC.
-        </p>
-        <p class="hint">
-          Android 17+: allow <strong>Nearby devices</strong> for local network access. Local
-          discovery needs Wi‑Fi and does not cross VPNs or guest networks.
-        </p>
-      </footer>
     </div>

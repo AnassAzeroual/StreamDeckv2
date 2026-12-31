@@ -101,13 +101,6 @@ import { parsePairingQr } from './pairing-qr';
         </div>
       }
 
-      <p class="hint pairing-hint">
-        <app-icon name="smartphone" [size]="14" />
-        <span>
-          The PIN is shown on the PC and changes every couple of minutes. The phone never stores
-          or displays the pairing token.
-        </span>
-      </p>
       <button
         type="button"
         class="ghost-button"

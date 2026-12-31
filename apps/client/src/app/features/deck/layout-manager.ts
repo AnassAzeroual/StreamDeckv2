@@ -651,7 +651,6 @@ function rectanglesOverlap(left: KeyPlacementDto, right: KeyPlacementDto): boole
                       </span>
                       <span class="create-option-text">
                         <strong>Action key</strong>
-                        <small>Tap it on the deck to choose an action.</small>
                       </span>
                     </button>
                     <button
@@ -665,7 +664,6 @@ function rectanglesOverlap(left: KeyPlacementDto, right: KeyPlacementDto): boole
                       </span>
                       <span class="create-option-text">
                         <strong>Controller</strong>
-                        <small>Decorative tile — long-press or right-click to edit.</small>
                       </span>
                     </button>
                     <button
@@ -679,13 +677,9 @@ function rectanglesOverlap(left: KeyPlacementDto, right: KeyPlacementDto): boole
                       </span>
                       <span class="create-option-text">
                         <strong>Swiper</strong>
-                        <small>Drag on the deck to set volume or brightness.</small>
                       </span>
                     </button>
                   </div>
-                  <p class="hint create-hint">
-                    You can change the name, icon, kind and size in the panel afterwards.
-                  </p>
                 </section>
               </div>
             }
@@ -780,11 +774,6 @@ function rectanglesOverlap(left: KeyPlacementDto, right: KeyPlacementDto): boole
                       }
                     </select>
                   </label>
-                } @else {
-                  <p class="hint">
-                    Bound action: <code>{{ item.key.actionId }}</code>. Rename it here or open the
-                    key editor for its action and appearance.
-                  </p>
                 }
                 @if (item.key.role === 'swiper') {
                   <div class="swiper-config" data-testid="layout-swiper-config">
@@ -830,9 +819,6 @@ function rectanglesOverlap(left: KeyPlacementDto, right: KeyPlacementDto): boole
                         Horizontal
                       </button>
                     </div>
-                    <p class="hint">
-                      Drag this tile on the deck to set {{ item.key.swiper?.target ?? 'volume' }}.
-                    </p>
                   </div>
                 }
 
@@ -991,11 +977,6 @@ function rectanglesOverlap(left: KeyPlacementDto, right: KeyPlacementDto): boole
                     </div>
                   </div>
                 </div>
-                <p class="hint gesture-hint">
-                  Drag the tile on the grid to move it, or drag its right, bottom, or corner edge to
-                  resize.
-                </p>
-
                 @if (selectedNameMissing()) {
                   <p class="layout-error" role="alert">Give this tile a name before saving.</p>
                 }
@@ -1019,11 +1000,6 @@ function rectanglesOverlap(left: KeyPlacementDto, right: KeyPlacementDto): boole
               } @else if (selectedSpace(); as space) {
                 <p class="eyebrow">Empty space</p>
                 <h3>Column {{ space.column + 1 }} · Row {{ space.row + 1 }}</h3>
-                <p class="hint">
-                  This cell is spacing. Add a key slot or controller here, resize its row/column, or
-                  leave it empty. To create a merged tile, press here and drag across the empty
-                  cells you want to combine.
-                </p>
                 @if (activeRow() !== null && activeColumn() !== null) {
                   <div class="inspector-section size-section">
                     <p class="eyebrow">Row &amp; column size</p>
@@ -1107,11 +1083,6 @@ function rectanglesOverlap(left: KeyPlacementDto, right: KeyPlacementDto): boole
               } @else {
                 <p class="eyebrow">Build your deck</p>
                 <h3>Select a cell or tile</h3>
-                <p class="hint">
-                  Drag across empty cells to create a merged tile and choose whether it is a key,
-                  controller or swiper. Drag a tile to move it, or pull its edge or corner to
-                  resize.
-                </p>
                 <div class="inspector-actions">
                   <button
                     type="button"

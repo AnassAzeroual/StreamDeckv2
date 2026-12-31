@@ -2,7 +2,7 @@
 // Navigation is router-driven; the close output is wired by each page to a
 // route/back action so hardware and browser back behave consistently.
 
-import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input, output, signal } from '@angular/core';
 import { Icon } from './icon';
 
 @Component({
@@ -12,13 +12,26 @@ import { Icon } from './icon';
   template: `
     <div class="page-screen">
       @if (!headerInline()) {
-        <header class="page-header">
-          <div class="page-heading">
+        <header class="page-header" [class.header-collapsed]="!headerOpen()">
+          <div class="page-heading" id="page-header-content">
             <h1 class="wrap-anywhere">{{ title() }}</h1>
             @if (subtitle()) {
               <p class="page-subtitle">{{ subtitle() }}</p>
             }
           </div>
+          <button
+            type="button"
+            class="icon-button page-collapse-toggle"
+            data-testid="page-header-toggle"
+            data-recorder-control
+            aria-controls="page-header-content"
+            [attr.aria-expanded]="headerOpen()"
+            [attr.aria-label]="headerOpen() ? 'Collapse page header' : 'Expand page header'"
+            [attr.title]="headerOpen() ? 'Collapse header' : 'Expand header'"
+            (click)="toggleHeader()"
+          >
+            <app-icon class="page-collapse-chevron" name="chevron-down" [size]="18" />
+          </button>
           <button
             type="button"
             class="icon-button page-close"
@@ -32,8 +45,12 @@ import { Icon } from './icon';
       }
       <div class="page-body" [class.page-body-inline]="headerInline()">
         @if (headerInline()) {
-          <header class="page-header page-header-inline" [class.has-header-search]="headerSearch()">
-            <div class="page-heading">
+          <header
+            class="page-header page-header-inline"
+            [class.has-header-search]="headerSearch()"
+            [class.header-collapsed]="!headerOpen()"
+          >
+            <div class="page-heading" id="page-header-content">
               <h1 class="wrap-anywhere">{{ title() }}</h1>
               @if (subtitle()) {
                 <p class="page-subtitle">{{ subtitle() }}</p>
@@ -44,6 +61,19 @@ import { Icon } from './icon';
                 <ng-content select="[pageHeaderSearch]" />
               </div>
             }
+            <button
+              type="button"
+              class="icon-button page-collapse-toggle"
+              data-testid="page-header-toggle"
+              data-recorder-control
+              aria-controls="page-header-content"
+              [attr.aria-expanded]="headerOpen()"
+              [attr.aria-label]="headerOpen() ? 'Collapse page header' : 'Expand page header'"
+              [attr.title]="headerOpen() ? 'Collapse header' : 'Expand header'"
+              (click)="toggleHeader()"
+            >
+              <app-icon class="page-collapse-chevron" name="chevron-down" [size]="18" />
+            </button>
             <button
               type="button"
               class="icon-button page-close"
@@ -107,6 +137,19 @@ import { Icon } from './icon';
       flex: 0 0 auto;
     }
 
+    .page-collapse-toggle {
+      display: none;
+      align-self: center;
+    }
+
+    .page-collapse-chevron {
+      transition: transform 0.16s ease;
+    }
+
+    .page-header.header-collapsed .page-collapse-chevron {
+      transform: rotate(-90deg);
+    }
+
     .page-body {
       flex: 1 1 auto;
       min-height: 0;
@@ -157,6 +200,29 @@ import { Icon } from './icon';
       .page-header.has-header-search .page-close {
         order: 2;
       }
+
+      .page-header.has-header-search .page-collapse-toggle {
+        order: 1;
+      }
+    }
+
+    @media (max-width: 900px), (pointer: coarse) {
+      .page-collapse-toggle {
+        display: inline-flex;
+        margin-left: auto;
+      }
+
+      .page-header.header-collapsed {
+        align-items: center;
+        gap: 8px;
+        padding-top: calc(8px + var(--safe-top));
+        padding-bottom: 8px;
+      }
+
+      .page-header.header-collapsed .page-subtitle,
+      .page-header.header-collapsed .page-header-search {
+        display: none;
+      }
     }
 
     @media (max-width: 560px) {
@@ -190,4 +256,10 @@ export class PageFrame {
   readonly headerInline = input(false);
   readonly headerSearch = input(false);
   readonly close = output<void>();
+
+  protected readonly headerOpen = signal(true);
+
+  protected toggleHeader(): void {
+    this.headerOpen.update((open) => !open);
+  }
 }

@@ -179,17 +179,6 @@
                   the code matches the selected language.
                 </p>
               }
-              @if (isMacos() && script.language === 'powershell') {
-                <p class="hint">
-                  PowerShell on macOS uses PowerShell 7 (<code>pwsh</code>) when installed.
-                </p>
-              }
-              @if (isMacos() && script.language === 'python') {
-                <p class="hint">
-                  Python on macOS uses <code>python3</code>; install Xcode Command Line Tools or
-                  Python 3 if it is not available.
-                </p>
-              }
             </div>
           }
           @case ('hotkey') {
@@ -392,10 +381,6 @@
                   </button>
                 }
               </div>
-              <p class="wait-hint">
-                Ring and Number show the remaining seconds in the middle; Bar keeps the icon and
-                drains a line; Pulse animates the icon. Presets only change the duration.
-              </p>
             </div>
           }
           @case ('switch_profile') {
@@ -500,9 +485,5 @@
         (blur)="normalizeRepeatAfter()"
       />
     </label>
-    <p class="hint repeat-card-hint">
-      After the action completes, wait this long (with a countdown on the key), then run it again.
-      Press the key again while it is repeating to stop it.
-    </p>
   }
 </ng-template>

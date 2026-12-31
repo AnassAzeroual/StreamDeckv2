@@ -72,18 +72,6 @@ import {
         @if (error(); as message) {
           <p class="form-error">{{ message }}</p>
         }
-        <p class="hint">
-          Click <strong>Save</strong> when done — the Save click is not recorded as part of the
-          combination. Press <kbd>Esc</kbd> to cancel. Click the listening area then press again to
-          replace the combination.
-          @if (isMacos()) {
-            Combinations reserved by macOS (for example Cmd+Tab or Cmd+Space) cannot be captured;
-            use a hardware keyboard on Android.
-          } @else {
-            Combinations reserved by the OS (for example Alt+Tab or Win+L) cannot be captured; use
-            a hardware keyboard on Android.
-          }
-        </p>
         <div class="dialog-actions right">
           <button
             type="button"
@@ -263,7 +251,6 @@ export class HotkeyRecorder {
   readonly cancel = output<void>();
   readonly saveChord = output<string>();
 
-  protected readonly isMacos = computed(() => this.platform() === 'macos');
   protected readonly captured = signal<{ chord: string; label: string } | null>(null);
   protected readonly held = signal<readonly string[]>([]);
   protected readonly error = signal<string | null>(null);

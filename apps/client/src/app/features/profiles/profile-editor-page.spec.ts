@@ -772,7 +772,6 @@ describe('ProfileEditorPage', () => {
 
     expect(preview.classList.contains('is-lit')).toBe(false);
     expect(preview.getAttribute('aria-label')).toContain('Momentary feedback');
-    expect(root.textContent).toContain('Momentary (flash only) is selected');
 
     root.querySelector<HTMLButtonElement>('[data-testid="action-feedback"]')!.click();
     fixture.detectChanges();
@@ -783,7 +782,6 @@ describe('ProfileEditorPage', () => {
     expect(preview.classList.contains('is-flashing')).toBe(true);
     expect(preview.textContent).toContain('LIT');
     expect(preview.getAttribute('aria-label')).toContain('Toggle feedback');
-    expect(root.textContent).toContain('Toggle (stays lit) is selected');
 
     preview.click();
     fixture.detectChanges();
@@ -842,7 +840,6 @@ describe('ProfileEditorPage', () => {
     expect(preview.classList.contains('is-lit')).toBe(false);
     expect(preview.classList.contains('is-flashing')).toBe(false);
     expect(preview.getAttribute('aria-label')).toContain('no feedback');
-    expect(root.textContent).toContain('No feedback is selected');
     expect(root.querySelector('.chip-active')?.textContent).toContain('No feedback');
 
     preview.click();
