@@ -87,6 +87,7 @@ import {
   buildEditorCells,
   buildResolvedActionMap,
   buildVisibleApplications,
+  chooserSearchMatches,
   clearLabelsForAction,
   displayProfileForEditor,
   folderProfileId,
@@ -335,14 +336,17 @@ export class ProfileEditorPage implements OnDestroy {
   protected readonly dirty = signal(false);
   protected readonly pendingDiscard = signal(false);
   protected readonly collapsedSections = signal<ReadonlySet<string>>(new Set());
-  protected readonly appSearch = signal('');
+  protected readonly chooserSearch = signal('');
+  protected readonly chooserSearchActive = computed(() => this.chooserSearch().trim().length > 0);
+  private readonly chooserMatches = (...values: readonly (string | null | undefined)[]): boolean =>
+    chooserSearchMatches(this.chooserSearch(), ...values);
   private readonly collapsedStorageKey = 'streamdeck.keyChooser.collapsedSections';
 
   /** Installed apps filtered by the chooser search, with monogram + tone data. */
   protected readonly visibleApplications = computed<AppChoiceView[]>(() =>
     buildVisibleApplications(
       this.applications(),
-      this.appSearch(),
+      this.chooserSearch(),
       (application) => this.store.applicationIcons().get(applicationIconKey(application)) ?? null,
     ),
   );
@@ -364,14 +368,40 @@ export class ProfileEditorPage implements OnDestroy {
   protected readonly streamDeckBrightnessDown = computed(
     () => this.systemActions().find((action) => action.id === 'os.brightness_down') ?? null,
   );
+  protected readonly visibleStreamDeckTimer = computed(() =>
+    this.chooserMatches('Timer', 'Countdown timer', '5 minutes', 'Wait step'),
+  );
+  protected readonly visibleStreamDeckBrightnessUp = computed(() =>
+    this.matchingStreamDeckAction(this.streamDeckBrightnessUp(), 'brightness up'),
+  );
+  protected readonly visibleStreamDeckBrightnessDown = computed(() =>
+    this.matchingStreamDeckAction(this.streamDeckBrightnessDown(), 'brightness down'),
+  );
+  protected readonly visibleStreamDeckSleep = computed(() =>
+    this.matchingStreamDeckAction(this.streamDeckSleep(), 'sleep'),
+  );
   protected readonly streamDeckChoiceCount = computed(
     () =>
-      1 +
-      (this.streamDeckBrightnessUp() ? 1 : 0) +
-      (this.streamDeckBrightnessDown() ? 1 : 0) +
-      (this.streamDeckSleep() ? 1 : 0),
+      (this.visibleStreamDeckTimer() ? 1 : 0) +
+      (this.visibleStreamDeckBrightnessUp() ? 1 : 0) +
+      (this.visibleStreamDeckBrightnessDown() ? 1 : 0) +
+      (this.visibleStreamDeckSleep() ? 1 : 0),
   );
   protected readonly userAccounts = this.store.userAccounts;
+  protected readonly visibleUserAccounts = computed(() =>
+    this.userAccounts().filter((account) =>
+      this.chooserMatches(account.name, account.sessionState, 'user account', 'signed in'),
+    ),
+  );
+  protected readonly visibleSwitchUserToggle = computed(
+    () =>
+      this.userAccounts().length >= 2 &&
+      this.chooserMatches(
+        'Switch user',
+        'One key — switches to the other signed-in account and back',
+        'toggle',
+      ),
+  );
 
   protected readonly isFolderPage = computed(() =>
     folderProfileIds(this.store.customActions()).has(this.profileId()),
@@ -405,6 +435,55 @@ export class ProfileEditorPage implements OnDestroy {
   );
 
   protected readonly customList = computed(() => sortedCustomActions(this.customActionById()));
+
+  protected readonly visibleSystemActions = computed(() =>
+    this.systemActions().filter((action) =>
+      this.chooserMatches(action.name, action.description, action.id),
+    ),
+  );
+  protected readonly visibleCustomActions = computed(() =>
+    this.customList().filter((action) =>
+      this.chooserMatches(action.name, action.description, action.id),
+    ),
+  );
+  protected readonly visibleServerActions = computed(() =>
+    this.serverActions().filter((action) =>
+      this.chooserMatches(action.name, action.description, action.id),
+    ),
+  );
+  protected readonly visibleCreateGroups = computed(() =>
+    CREATE_GROUPS.map((group) => ({
+      label: group.label,
+      options: group.options.filter((option) =>
+        this.chooserMatches(group.label, option.label, option.kind),
+      ),
+    })).filter((group) => group.options.length > 0),
+  );
+  protected readonly chooserSearchResultCount = computed(() => {
+    if (!this.chooserSearchActive()) return 0;
+    return (
+      this.visibleUserAccounts().length +
+      (this.visibleSwitchUserToggle() ? 1 : 0) +
+      this.streamDeckChoiceCount() +
+      this.visibleSystemActions().length +
+      this.visibleApplications().length +
+      this.visibleCreateGroups().reduce((sum, group) => sum + group.options.length, 0) +
+      this.visibleCustomActions().length +
+      this.visibleServerActions().length
+    );
+  });
+  protected readonly chooserSearchCountLabel = computed(() => {
+    const count = this.chooserSearchResultCount();
+    return `${count} ${count === 1 ? 'match' : 'matches'}`;
+  });
+
+  private matchingStreamDeckAction<T extends { name: string; description?: string | null }>(
+    action: T | null,
+    ...extra: readonly string[]
+  ): T | null {
+    if (!action) return null;
+    return this.chooserMatches(action.name, action.description, ...extra) ? action : null;
+  }
 
   protected iconLabel(name: string | null | undefined): string {
     if (!name) return '';
@@ -561,6 +640,8 @@ export class ProfileEditorPage implements OnDestroy {
 
   protected readonly grid = viewChild<ElementRef<HTMLDivElement>>('editorGrid');
   private readonly previewKey = viewChild<ElementRef<HTMLButtonElement>>('previewKey');
+  private readonly chooserSearchInput =
+    viewChild<ElementRef<HTMLInputElement>>('chooserSearchInput');
 
   protected readonly cells = computed<readonly EditorCellView[]>(() =>
     buildEditorCells({
@@ -606,11 +687,24 @@ export class ProfileEditorPage implements OnDestroy {
       if (wanted !== this.selectedSlot()) this.selectedSlot.set(wanted);
     });
 
-    // A fresh chooser starts with the full app list.
+    // A fresh chooser starts with an empty search and the full option list.
     effect(() => {
-      if (this.effectiveKeyMode() !== 'chooser') {
-        this.appSearch.set('');
+      if (this.effectiveKeyMode() !== 'chooser' || !this.keyEditorOpen()) {
+        this.chooserSearch.set('');
       }
+    });
+
+    // On desktop, start typing in the header search as soon as New key opens.
+    // Touch devices skip this so the on-screen keyboard does not pop up.
+    effect((onCleanup) => {
+      if (this.effectiveKeyMode() !== 'chooser' || !this.keyEditorOpen()) return;
+      if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+      if (!window.matchMedia('(pointer: fine)').matches) return;
+      const timer = setTimeout(() => {
+        const input = this.chooserSearchInput()?.nativeElement;
+        if (input && document.activeElement !== input) input.focus();
+      }, 60);
+      onCleanup(() => clearTimeout(timer));
     });
 
     // A newly opened key starts from its effective feedback state. Feedback
@@ -904,19 +998,32 @@ export class ProfileEditorPage implements OnDestroy {
       : null;
   }
 
-  protected onAppSearch(event: Event): void {
-    this.appSearch.set((event.target as HTMLInputElement).value);
+  protected onChooserSearch(event: Event): void {
+    this.chooserSearch.set((event.target as HTMLInputElement).value);
   }
 
-  protected clearAppSearch(): void {
-    this.appSearch.set('');
+  protected clearChooserSearch(): void {
+    this.chooserSearch.set('');
+  }
+
+  protected onChooserSearchKeydown(event: KeyboardEvent): void {
+    if (event.key === 'Escape' && this.chooserSearch()) {
+      event.preventDefault();
+      event.stopPropagation();
+      this.clearChooserSearch();
+    }
   }
 
   protected isCollapsed(sectionId: string): boolean {
     return this.collapsedSections().has(sectionId);
   }
 
+  protected isChooserSectionOpen(sectionId: string): boolean {
+    return this.chooserSearchActive() || !this.isCollapsed(sectionId);
+  }
+
   protected toggleSection(sectionId: string): void {
+    if (this.chooserSearchActive()) return;
     this.collapsedSections.update((current) => {
       const next = toggleCollapsedSection(current, sectionId);
       this.persistCollapsedSections(next);

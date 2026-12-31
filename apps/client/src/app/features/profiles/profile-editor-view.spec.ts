@@ -12,6 +12,7 @@ import {
   buildEditorCells,
   buildResolvedActionMap,
   buildVisibleApplications,
+  chooserSearchMatches,
   clearLabelsForAction,
   displayProfileForEditor,
   folderProfileId,
@@ -322,5 +323,16 @@ describe('profile-editor-view', () => {
     expect(applicationInitials('My Script Tool')).toBe('MS');
     expect(applicationInitials('')).toBe('?');
     expect(applicationHue('same')).toBe(applicationHue('same'));
+  });
+
+  it('matches chooser search tokens across names, descriptions and paths', () => {
+    expect(chooserSearchMatches('', 'anything')).toBe(true);
+    expect(chooserSearchMatches('   ', 'anything')).toBe(true);
+    expect(chooserSearchMatches('volume up', 'Volume Up')).toBe(true);
+    expect(chooserSearchMatches('up volume', 'Volume Up')).toBe(true);
+    expect(chooserSearchMatches('volume sleep', 'Volume Up')).toBe(false);
+    expect(chooserSearchMatches('DEV', 'devtips')).toBe(true);
+    expect(chooserSearchMatches('notepad', 'Calculator', 'C:\\Windows\\notepad.exe')).toBe(true);
+    expect(chooserSearchMatches('edge', 'Notepad', null, undefined)).toBe(false);
   });
 });

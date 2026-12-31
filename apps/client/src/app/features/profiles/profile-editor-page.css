@@ -406,47 +406,44 @@
   gap: 8px;
 }
 
-/* Installed apps: searchable launcher grid with monogram tiles (the protocol
-   carries name/path/args only, not per-app icon bitmaps). */
-.apps-section-body {
-  padding: 0 2px 16px;
-}
-
-.apps-search-sticky {
-  position: sticky;
-  top: calc(var(--chooser-header-height) - var(--page-body-pad-top));
-  z-index: 4;
-  margin: 0 -2px;
-  padding: 10px 2px 8px;
-  background: var(--bg);
-}
-
-.apps-search-row {
+/* New key header search: one wide field for actions, apps, accounts and tile
+   types. It is projected into the page-frame header between title and close. */
+.chooser-search {
   display: flex;
   align-items: center;
-  gap: 8px;
-  height: 42px;
-  padding: 0 10px;
-  border: 1px solid var(--border);
-  border-radius: 11px;
-  background: var(--bg-elevated);
+  gap: 10px;
+  width: 100%;
+  max-width: 760px;
+  height: 48px;
+  padding: 0 10px 0 14px;
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--border));
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--field) 82%, var(--bg-elevated));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
   transition:
-    border-color 130ms ease,
-    box-shadow 130ms ease;
+    border-color 150ms ease,
+    background 150ms ease,
+    box-shadow 150ms ease;
 }
 
-.apps-search-row:focus-within {
-  border-color: color-mix(in srgb, var(--accent) 70%, transparent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent);
+.chooser-search:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 72%, transparent);
+  background: var(--field);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
 }
 
-.apps-search-icon {
+.chooser-search-icon {
   display: inline-flex;
   flex: 0 0 auto;
-  color: var(--faint);
+  color: var(--muted);
+  transition: color 150ms ease;
 }
 
-.apps-search-input {
+.chooser-search:focus-within .chooser-search-icon {
+  color: var(--accent);
+}
+
+.chooser-search-input {
   flex: 1 1 auto;
   min-width: 0;
   height: 100%;
@@ -456,56 +453,98 @@
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 0.88rem;
+  font-size: 1rem;
+  font-weight: 550;
 }
 
-.apps-search-input::placeholder {
+.chooser-search-input::placeholder {
   color: var(--faint);
+  font-weight: 500;
 }
 
-.apps-search-input::-webkit-search-cancel-button,
-.apps-search-input::-webkit-search-decoration {
+.chooser-search-input::-webkit-search-cancel-button,
+.chooser-search-input::-webkit-search-decoration {
   display: none;
   -webkit-appearance: none;
 }
 
-.apps-search-clear {
+.chooser-search-count {
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.chooser-search-clear {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex: 0 0 auto;
-  width: 26px;
-  height: 26px;
+  width: 30px;
+  height: 30px;
   padding: 0;
   border: 0;
   border-radius: 50%;
   background: color-mix(in srgb, var(--muted) 16%, transparent);
   color: var(--muted);
+  cursor: pointer;
+  transition:
+    background 130ms ease,
+    color 130ms ease;
 }
 
-.apps-search-clear:hover {
-  background: color-mix(in srgb, var(--muted) 26%, transparent);
+.chooser-search-clear:hover {
+  background: color-mix(in srgb, var(--muted) 28%, transparent);
   color: var(--text);
+}
+
+.chooser-search-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 9px;
+  margin-top: 8px;
+  padding: 46px 16px;
+  border: 1px dashed var(--border);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--well) 42%, transparent);
+  text-align: center;
+}
+
+.chooser-search-empty-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 54px;
+  height: 54px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--muted) 12%, transparent);
+  color: var(--faint);
+}
+
+.chooser-search-empty p {
+  margin: 0;
+  color: var(--text);
+  font-size: 0.92rem;
+}
+
+@media (max-width: 640px) {
+  .chooser-search {
+    max-width: none;
+  }
+}
+
+/* Installed apps: launcher grid with monogram tiles (the protocol carries
+   name/path/args only, not per-app icon bitmaps). */
+.apps-section-body {
+  padding: 0 2px 16px;
 }
 
 .apps-result-count {
   margin: 7px 2px 8px;
   color: var(--muted);
   font-size: 0.74rem;
-}
-
-.apps-no-results {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-  padding: 14px 4px;
-  color: var(--muted);
-  font-size: 0.84rem;
-}
-
-.apps-no-results p {
-  margin: 0;
 }
 
 .apps-chooser-grid {

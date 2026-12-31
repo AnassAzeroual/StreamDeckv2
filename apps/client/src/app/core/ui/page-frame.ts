@@ -32,13 +32,18 @@ import { Icon } from './icon';
       }
       <div class="page-body" [class.page-body-inline]="headerInline()">
         @if (headerInline()) {
-          <header class="page-header page-header-inline">
+          <header class="page-header page-header-inline" [class.has-header-search]="headerSearch()">
             <div class="page-heading">
               <h1 class="wrap-anywhere">{{ title() }}</h1>
               @if (subtitle()) {
                 <p class="page-subtitle">{{ subtitle() }}</p>
               }
             </div>
+            @if (headerSearch()) {
+              <div class="page-header-search">
+                <ng-content select="[pageHeaderSearch]" />
+              </div>
+            }
             <button
               type="button"
               class="icon-button page-close"
@@ -122,6 +127,30 @@ import { Icon } from './icon';
       border-bottom: 0;
     }
 
+    .page-header-search {
+      flex: 1 1 320px;
+      min-width: 0;
+      align-self: center;
+      display: flex;
+      justify-content: center;
+    }
+
+    .page-header.has-header-search {
+      flex-wrap: wrap;
+      row-gap: 10px;
+    }
+
+    @media (max-width: 640px) {
+      .page-header.has-header-search .page-header-search {
+        order: 3;
+        flex: 1 0 100%;
+      }
+
+      .page-header.has-header-search .page-close {
+        order: 2;
+      }
+    }
+
     @media (max-width: 560px) {
       .page-header {
         padding-top: calc(14px + var(--safe-top));
@@ -140,5 +169,6 @@ export class PageFrame {
   readonly title = input.required<string>();
   readonly subtitle = input<string | null>(null);
   readonly headerInline = input(false);
+  readonly headerSearch = input(false);
   readonly close = output<void>();
 }

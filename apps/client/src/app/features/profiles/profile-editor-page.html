@@ -24,8 +24,45 @@
     [title]="effectiveKeyMode() === 'chooser' ? 'New key' : 'Edit key'"
     [subtitle]="keyEditorSubtitle()"
     [headerInline]="true"
+    [headerSearch]="effectiveKeyMode() === 'chooser'"
     (close)="requestCloseKeyEditor()"
   >
+    @if (effectiveKeyMode() === 'chooser') {
+      <div pageHeaderSearch class="chooser-search">
+        <span class="chooser-search-icon" aria-hidden="true">
+          <app-icon name="search" [size]="18" />
+        </span>
+        <input
+          #chooserSearchInput
+          class="chooser-search-input"
+          type="search"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="Search actions, apps, and more…"
+          aria-label="Search actions, apps, and more"
+          data-testid="chooser-search"
+          [value]="chooserSearch()"
+          (input)="onChooserSearch($event)"
+          (keydown)="onChooserSearchKeydown($event)"
+        />
+        @if (chooserSearchActive()) {
+          <span class="chooser-search-count" data-testid="chooser-search-count" aria-live="polite">
+            {{ chooserSearchCountLabel() }}
+          </span>
+        }
+        @if (chooserSearch()) {
+          <button
+            type="button"
+            class="chooser-search-clear"
+            aria-label="Clear search"
+            data-testid="chooser-search-clear"
+            (click)="clearChooserSearch(); chooserSearchInput.focus()"
+          >
+            <app-icon name="x" [size]="16" />
+          </button>
+        }
+      </div>
+    }
     <div
       class="key-editor-page"
       [class.chooser-mode]="effectiveKeyMode() === 'chooser'"
@@ -37,27 +74,48 @@
 
       @if (effectiveKeyMode() === 'chooser') {
         <div class="action-chooser" data-testid="action-chooser">
-          @if (userAccounts().length > 0) {
+          @if (chooserSearchActive() && chooserSearchResultCount() === 0) {
+            <div class="chooser-search-empty" data-testid="chooser-search-empty">
+              <span class="chooser-search-empty-icon" aria-hidden="true">
+                <app-icon name="search" [size]="26" />
+              </span>
+              <p>No actions, apps, or tile types match “{{ chooserSearch() }}”.</p>
+              <button
+                type="button"
+                class="link-button"
+                data-testid="chooser-search-empty-clear"
+                (click)="clearChooserSearch()"
+              >
+                Clear search
+              </button>
+            </div>
+          }
+          @if (
+            userAccounts().length > 0 &&
+            (visibleUserAccounts().length > 0 || visibleSwitchUserToggle())
+          ) {
             <section class="action-chooser-section" data-testid="chooser-section-users">
               <button
                 type="button"
                 class="action-chooser-toggle"
                 data-testid="chooser-toggle-users"
                 aria-controls="chooser-users"
-                [attr.aria-expanded]="!isCollapsed('users')"
+                [attr.aria-expanded]="isChooserSectionOpen('users')"
                 (click)="toggleSection('users')"
               >
                 <app-icon
-                  [name]="isCollapsed('users') ? 'chevron-right' : 'chevron-down'"
+                  [name]="isChooserSectionOpen('users') ? 'chevron-down' : 'chevron-right'"
                   [size]="15"
                 />
                 <span class="action-chooser-title">User accounts</span>
-                <span class="action-chooser-count">{{ userAccounts().length }}</span>
+                <span class="action-chooser-count">{{
+                  visibleUserAccounts().length + (visibleSwitchUserToggle() ? 1 : 0)
+                }}</span>
               </button>
-              @if (!isCollapsed('users')) {
+              @if (isChooserSectionOpen('users')) {
                 <div class="action-chooser-section-body" id="chooser-users">
                   <div class="user-account-list">
-                    @if (userAccounts().length >= 2) {
+                    @if (visibleSwitchUserToggle()) {
                       <div
                         class="user-account-row user-account-row-toggle"
                         data-testid="user-account-toggle"
@@ -79,7 +137,7 @@
                         </button>
                       </div>
                     }
-                    @for (account of userAccounts(); track account.name) {
+                    @for (account of visibleUserAccounts(); track account.name) {
                       <div
                         class="user-account-row"
                         [attr.data-testid]="'user-account-' + account.name"
@@ -114,114 +172,118 @@
             </section>
           }
 
-          <section class="action-chooser-section" data-testid="chooser-section-streamdeck">
-            <button
-              type="button"
-              class="action-chooser-toggle"
-              data-testid="chooser-toggle-streamdeck"
-              aria-controls="chooser-streamdeck"
-              [attr.aria-expanded]="!isCollapsed('streamdeck')"
-              (click)="toggleSection('streamdeck')"
-            >
-              <app-icon
-                [name]="isCollapsed('streamdeck') ? 'chevron-right' : 'chevron-down'"
-                [size]="15"
-              />
-              <span class="action-chooser-title">Stream Deck</span>
-              <span class="action-chooser-count">{{ streamDeckChoiceCount() }}</span>
-            </button>
-            @if (!isCollapsed('streamdeck')) {
-              <div class="action-chooser-section-body" id="chooser-streamdeck">
-                <div class="action-chooser-grid">
-                  <button
-                    type="button"
-                    class="action-card system-action-card"
-                    data-testid="use-builtin-timer"
-                    title="Countdown timer — starts at 5 minutes; edit the Wait step to change it"
-                    [disabled]="!catalog() || busy()"
-                    (click)="chooseStreamDeckTimer()"
-                  >
-                    <span class="action-card-icon" aria-hidden="true">
-                      <app-icon name="bell" [size]="20" />
-                    </span>
-                    <span class="action-card-label">Timer</span>
-                  </button>
-                  @if (streamDeckBrightnessUp(); as action) {
-                    <button
-                      type="button"
-                      class="action-card system-action-card"
-                      data-testid="use-builtin-brightness-up"
-                      [title]="action.description ?? action.name"
-                      [disabled]="!catalog() || busy()"
-                      (click)="chooseSystemAction(action)"
-                    >
-                      <span class="action-card-icon" aria-hidden="true">
-                        <app-icon [name]="action.icon" [size]="20" />
-                      </span>
-                      <span class="action-card-label">Brightness up</span>
-                    </button>
-                  }
-                  @if (streamDeckBrightnessDown(); as action) {
-                    <button
-                      type="button"
-                      class="action-card system-action-card"
-                      data-testid="use-builtin-brightness-down"
-                      [title]="action.description ?? action.name"
-                      [disabled]="!catalog() || busy()"
-                      (click)="chooseSystemAction(action)"
-                    >
-                      <span class="action-card-icon" aria-hidden="true">
-                        <app-icon [name]="action.icon" [size]="20" />
-                      </span>
-                      <span class="action-card-label">Brightness down</span>
-                    </button>
-                  }
-                  @if (streamDeckSleep(); as action) {
-                    <button
-                      type="button"
-                      class="action-card system-action-card"
-                      data-testid="use-builtin-sleep"
-                      [title]="action.description ?? action.name"
-                      [disabled]="!catalog() || busy()"
-                      (click)="chooseSystemAction(action)"
-                    >
-                      <span class="action-card-icon" aria-hidden="true">
-                        <app-icon [name]="action.icon" [size]="20" />
-                      </span>
-                      <span class="action-card-label">Sleep</span>
-                    </button>
-                  }
+          @if (!chooserSearchActive() || streamDeckChoiceCount() > 0) {
+            <section class="action-chooser-section" data-testid="chooser-section-streamdeck">
+              <button
+                type="button"
+                class="action-chooser-toggle"
+                data-testid="chooser-toggle-streamdeck"
+                aria-controls="chooser-streamdeck"
+                [attr.aria-expanded]="isChooserSectionOpen('streamdeck')"
+                (click)="toggleSection('streamdeck')"
+              >
+                <app-icon
+                  [name]="isChooserSectionOpen('streamdeck') ? 'chevron-down' : 'chevron-right'"
+                  [size]="15"
+                />
+                <span class="action-chooser-title">Stream Deck</span>
+                <span class="action-chooser-count">{{ streamDeckChoiceCount() }}</span>
+              </button>
+              @if (isChooserSectionOpen('streamdeck')) {
+                <div class="action-chooser-section-body" id="chooser-streamdeck">
+                  <div class="action-chooser-grid">
+                    @if (visibleStreamDeckTimer()) {
+                      <button
+                        type="button"
+                        class="action-card system-action-card"
+                        data-testid="use-builtin-timer"
+                        title="Countdown timer — starts at 5 minutes; edit the Wait step to change it"
+                        [disabled]="!catalog() || busy()"
+                        (click)="chooseStreamDeckTimer()"
+                      >
+                        <span class="action-card-icon" aria-hidden="true">
+                          <app-icon name="bell" [size]="20" />
+                        </span>
+                        <span class="action-card-label">Timer</span>
+                      </button>
+                    }
+                    @if (visibleStreamDeckBrightnessUp(); as action) {
+                      <button
+                        type="button"
+                        class="action-card system-action-card"
+                        data-testid="use-builtin-brightness-up"
+                        [title]="action.description ?? action.name"
+                        [disabled]="!catalog() || busy()"
+                        (click)="chooseSystemAction(action)"
+                      >
+                        <span class="action-card-icon" aria-hidden="true">
+                          <app-icon [name]="action.icon" [size]="20" />
+                        </span>
+                        <span class="action-card-label">Brightness up</span>
+                      </button>
+                    }
+                    @if (visibleStreamDeckBrightnessDown(); as action) {
+                      <button
+                        type="button"
+                        class="action-card system-action-card"
+                        data-testid="use-builtin-brightness-down"
+                        [title]="action.description ?? action.name"
+                        [disabled]="!catalog() || busy()"
+                        (click)="chooseSystemAction(action)"
+                      >
+                        <span class="action-card-icon" aria-hidden="true">
+                          <app-icon [name]="action.icon" [size]="20" />
+                        </span>
+                        <span class="action-card-label">Brightness down</span>
+                      </button>
+                    }
+                    @if (visibleStreamDeckSleep(); as action) {
+                      <button
+                        type="button"
+                        class="action-card system-action-card"
+                        data-testid="use-builtin-sleep"
+                        [title]="action.description ?? action.name"
+                        [disabled]="!catalog() || busy()"
+                        (click)="chooseSystemAction(action)"
+                      >
+                        <span class="action-card-icon" aria-hidden="true">
+                          <app-icon [name]="action.icon" [size]="20" />
+                        </span>
+                        <span class="action-card-label">Sleep</span>
+                      </button>
+                    }
+                  </div>
+                  <p class="action-chooser-note os-actions-note">
+                    Timer uses a 5-minute editable countdown. Brightness steps the PC display by 10%
+                    (best effort by OS); Sleep uses the PC's system action. Nothing runs until you
+                    press the bound key.
+                  </p>
                 </div>
-                <p class="action-chooser-note os-actions-note">
-                  Timer uses a 5-minute editable countdown. Brightness steps the PC display by 10%
-                  (best effort by OS); Sleep uses the PC's system action. Nothing runs until you
-                  press the bound key.
-                </p>
-              </div>
-            }
-          </section>
+              }
+            </section>
+          }
 
-          @if (systemActions().length > 0) {
+          @if (visibleSystemActions().length > 0) {
             <section class="action-chooser-section" data-testid="chooser-section-os">
               <button
                 type="button"
                 class="action-chooser-toggle"
                 data-testid="chooser-toggle-os"
                 aria-controls="chooser-os"
-                [attr.aria-expanded]="!isCollapsed('os')"
+                [attr.aria-expanded]="isChooserSectionOpen('os')"
                 (click)="toggleSection('os')"
               >
                 <app-icon
-                  [name]="isCollapsed('os') ? 'chevron-right' : 'chevron-down'"
+                  [name]="isChooserSectionOpen('os') ? 'chevron-down' : 'chevron-right'"
                   [size]="15"
                 />
                 <span class="action-chooser-title">OS actions</span>
-                <span class="action-chooser-count">{{ systemActions().length }}</span>
+                <span class="action-chooser-count">{{ visibleSystemActions().length }}</span>
               </button>
-              @if (!isCollapsed('os')) {
+              @if (isChooserSectionOpen('os')) {
                 <div class="action-chooser-section-body" id="chooser-os">
                   <div class="action-chooser-grid">
-                    @for (action of systemActions(); track action.id) {
+                    @for (action of visibleSystemActions(); track action.id) {
                       <button
                         type="button"
                         class="action-card system-action-card"
@@ -250,73 +312,38 @@
             </section>
           }
 
-          <section class="action-chooser-section" data-testid="chooser-section-apps">
-            <button
-              type="button"
-              class="action-chooser-toggle"
-              data-testid="chooser-toggle-apps"
-              aria-controls="chooser-apps"
-              [attr.aria-expanded]="!isCollapsed('apps')"
-              (click)="toggleSection('apps')"
-            >
-              <app-icon
-                [name]="isCollapsed('apps') ? 'chevron-right' : 'chevron-down'"
-                [size]="15"
-              />
-              <span class="action-chooser-title">Installed apps</span>
-              <span class="action-chooser-count">{{ applications().length }}</span>
-            </button>
-            @if (!isCollapsed('apps')) {
-              <div class="action-chooser-section-body apps-section-body" id="chooser-apps">
-                @if (applications().length === 0) {
-                  <p class="action-chooser-empty">
-                    The PC did not report installed applications. Reconnect to refresh the scan, or
-                    use <strong>Web &amp; apps → Open application</strong> and type the application
-                    path manually.
-                  </p>
-                } @else {
-                  <div class="apps-search-sticky">
-                    <div class="apps-search-row">
-                      <span class="apps-search-icon" aria-hidden="true">
-                        <app-icon name="search" [size]="16" />
-                      </span>
-                      <input
-                        class="apps-search-input"
-                        type="search"
-                        autocomplete="off"
-                        spellcheck="false"
-                        placeholder="Search apps…"
-                        aria-label="Search installed apps"
-                        data-testid="apps-search"
-                        [value]="appSearch()"
-                        (input)="onAppSearch($event)"
-                      />
-                      @if (appSearch()) {
-                        <button
-                          type="button"
-                          class="apps-search-clear"
-                          aria-label="Clear app search"
-                          data-testid="apps-search-clear"
-                          (click)="clearAppSearch()"
-                        >
-                          <app-icon name="x" [size]="14" />
-                        </button>
-                      }
-                    </div>
-                  </div>
-                  @if (appSearch()) {
-                    <p class="apps-result-count" aria-live="polite">
-                      Showing {{ visibleApplications().length }} of {{ applications().length }} apps
+          @if (!chooserSearchActive() || visibleApplications().length > 0) {
+            <section class="action-chooser-section" data-testid="chooser-section-apps">
+              <button
+                type="button"
+                class="action-chooser-toggle"
+                data-testid="chooser-toggle-apps"
+                aria-controls="chooser-apps"
+                [attr.aria-expanded]="isChooserSectionOpen('apps')"
+                (click)="toggleSection('apps')"
+              >
+                <app-icon
+                  [name]="isChooserSectionOpen('apps') ? 'chevron-down' : 'chevron-right'"
+                  [size]="15"
+                />
+                <span class="action-chooser-title">Installed apps</span>
+                <span class="action-chooser-count">{{ visibleApplications().length }}</span>
+              </button>
+              @if (isChooserSectionOpen('apps')) {
+                <div class="action-chooser-section-body apps-section-body" id="chooser-apps">
+                  @if (applications().length === 0) {
+                    <p class="action-chooser-empty">
+                      The PC did not report installed applications. Reconnect to refresh the scan,
+                      or use <strong>Web &amp; apps → Open application</strong> and type the
+                      application path manually.
                     </p>
-                  }
-                  @if (visibleApplications().length === 0) {
-                    <div class="apps-no-results">
-                      <p>No installed apps match “{{ appSearch() }}”.</p>
-                      <button type="button" class="link-button" (click)="clearAppSearch()">
-                        Clear search
-                      </button>
-                    </div>
                   } @else {
+                    @if (chooserSearchActive()) {
+                      <p class="apps-result-count" aria-live="polite">
+                        Showing {{ visibleApplications().length }} of
+                        {{ applications().length }} apps
+                      </p>
+                    }
                     <div class="apps-chooser-grid">
                       @for (entry of visibleApplications(); track entry.trackKey) {
                         <button
@@ -350,29 +377,31 @@
                       }
                     </div>
                   }
-                }
-              </div>
-            }
-          </section>
+                </div>
+              }
+            </section>
+          }
 
-          @for (group of createGroups; track group.label) {
+          @for (group of visibleCreateGroups(); track group.label) {
             <section class="action-chooser-section">
               <button
                 type="button"
                 class="action-chooser-toggle"
                 [attr.data-testid]="'chooser-toggle-create-' + $index"
                 [attr.aria-controls]="'chooser-create-' + $index"
-                [attr.aria-expanded]="!isCollapsed('create-' + $index)"
+                [attr.aria-expanded]="isChooserSectionOpen('create-' + $index)"
                 (click)="toggleSection('create-' + $index)"
               >
                 <app-icon
-                  [name]="isCollapsed('create-' + $index) ? 'chevron-right' : 'chevron-down'"
+                  [name]="
+                    isChooserSectionOpen('create-' + $index) ? 'chevron-down' : 'chevron-right'
+                  "
                   [size]="15"
                 />
                 <span class="action-chooser-title">{{ group.label }}</span>
                 <span class="action-chooser-count">{{ group.options.length }}</span>
               </button>
-              @if (!isCollapsed('create-' + $index)) {
+              @if (isChooserSectionOpen('create-' + $index)) {
                 <div class="action-chooser-section-body" [id]="'chooser-create-' + $index">
                   <div class="action-chooser-grid">
                     @for (option of group.options; track option.kind) {
@@ -395,27 +424,27 @@
             </section>
           }
 
-          @if (customList().length > 0) {
+          @if (visibleCustomActions().length > 0) {
             <section class="action-chooser-section">
               <button
                 type="button"
                 class="action-chooser-toggle"
                 data-testid="chooser-toggle-custom"
                 aria-controls="chooser-custom"
-                [attr.aria-expanded]="!isCollapsed('custom')"
+                [attr.aria-expanded]="isChooserSectionOpen('custom')"
                 (click)="toggleSection('custom')"
               >
                 <app-icon
-                  [name]="isCollapsed('custom') ? 'chevron-right' : 'chevron-down'"
+                  [name]="isChooserSectionOpen('custom') ? 'chevron-down' : 'chevron-right'"
                   [size]="15"
                 />
                 <span class="action-chooser-title">Your actions</span>
-                <span class="action-chooser-count">{{ customList().length }}</span>
+                <span class="action-chooser-count">{{ visibleCustomActions().length }}</span>
               </button>
-              @if (!isCollapsed('custom')) {
+              @if (isChooserSectionOpen('custom')) {
                 <div class="action-chooser-section-body" id="chooser-custom">
                   <div class="action-chooser-grid">
-                    @for (action of customList(); track action.id) {
+                    @for (action of visibleCustomActions(); track action.id) {
                       <button
                         type="button"
                         class="action-card"
@@ -439,27 +468,27 @@
             </section>
           }
 
-          @if (serverActions().length > 0) {
+          @if (visibleServerActions().length > 0) {
             <section class="action-chooser-section">
               <button
                 type="button"
                 class="action-chooser-toggle"
                 data-testid="chooser-toggle-server"
                 aria-controls="chooser-server"
-                [attr.aria-expanded]="!isCollapsed('server')"
+                [attr.aria-expanded]="isChooserSectionOpen('server')"
                 (click)="toggleSection('server')"
               >
                 <app-icon
-                  [name]="isCollapsed('server') ? 'chevron-right' : 'chevron-down'"
+                  [name]="isChooserSectionOpen('server') ? 'chevron-down' : 'chevron-right'"
                   [size]="15"
                 />
                 <span class="action-chooser-title">PC actions</span>
-                <span class="action-chooser-count">{{ serverActions().length }}</span>
+                <span class="action-chooser-count">{{ visibleServerActions().length }}</span>
               </button>
-              @if (!isCollapsed('server')) {
+              @if (isChooserSectionOpen('server')) {
                 <div class="action-chooser-section-body" id="chooser-server">
                   <div class="action-chooser-grid">
-                    @for (action of serverActions(); track action.id) {
+                    @for (action of visibleServerActions(); track action.id) {
                       <button
                         type="button"
                         class="action-card"

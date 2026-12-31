@@ -507,7 +507,7 @@ describe('ProfileEditorPage', () => {
     expect(second.querySelector('.app-choice-tile')?.textContent?.trim()).toBe('NO');
   });
 
-  it('filters installed apps with the chooser search and shows monogram tiles', async () => {
+  it('filters installed apps from the header chooser search and shows monogram tiles', async () => {
     const fixture = await create({ slot: '1', mode: 'chooser', depth: '0' });
     const root = fixture.nativeElement as HTMLElement;
     const tiles = () =>
@@ -516,7 +516,7 @@ describe('ProfileEditorPage', () => {
     expect(tiles()).toEqual(['CA', 'NO']);
     expect(root.querySelectorAll('[data-testid^="use-app-"]').length).toBe(2);
 
-    const search = root.querySelector<HTMLInputElement>('[data-testid="apps-search"]')!;
+    const search = root.querySelector<HTMLInputElement>('[data-testid="chooser-search"]')!;
     search.value = 'note';
     search.dispatchEvent(new Event('input', { bubbles: true }));
     fixture.detectChanges();
@@ -524,6 +524,9 @@ describe('ProfileEditorPage', () => {
     expect(root.querySelectorAll('[data-testid^="use-app-"]').length).toBe(1);
     expect(root.textContent).toContain('Notepad');
     expect(root.textContent).toContain('Showing 1 of 2 apps');
+    expect(root.querySelector('[data-testid="chooser-search-count"]')?.textContent).toContain(
+      '1 match',
+    );
     expect(tiles()).toEqual(['NO']);
 
     // Matches the launch target too, not only the display name.
@@ -537,12 +540,111 @@ describe('ProfileEditorPage', () => {
     search.dispatchEvent(new Event('input', { bubbles: true }));
     fixture.detectChanges();
     expect(root.querySelectorAll('[data-testid^="use-app-"]').length).toBe(0);
-    expect(root.textContent).toContain('No installed apps match');
+    expect(root.querySelector('[data-testid="chooser-section-apps"]')).toBeNull();
+    expect(root.querySelector('[data-testid="chooser-search-empty"]')?.textContent).toContain(
+      'No actions, apps, or tile types match',
+    );
 
-    root.querySelector<HTMLButtonElement>('[data-testid="apps-search-clear"]')!.click();
+    root.querySelector<HTMLButtonElement>('[data-testid="chooser-search-empty-clear"]')!.click();
     fixture.detectChanges();
     expect(root.querySelectorAll('[data-testid^="use-app-"]').length).toBe(2);
     expect(search.value).toBe('');
+  });
+
+  it('puts a large search field in the New key header between the title and close button', async () => {
+    const fixture = await create({ slot: '0', mode: 'chooser', depth: '0' });
+    const root = fixture.nativeElement as HTMLElement;
+    const header = root.querySelector<HTMLElement>('.page-header-inline')!;
+    const title = header.querySelector('h1')!;
+    const search = header.querySelector<HTMLInputElement>('[data-testid="chooser-search"]')!;
+    const close = header.querySelector<HTMLButtonElement>('[aria-label="Close page"]')!;
+
+    expect(title.textContent).toContain('New key');
+    expect(search).not.toBeNull();
+    expect(search.getAttribute('placeholder')).toContain('Search actions, apps, and more');
+    expect(title.compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(search.compareDocumentPosition(close) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    fixture.componentRef.setInput('mode', 'edit');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(root.querySelector('[data-testid="chooser-search"]')).toBeNull();
+  });
+
+  it('searches actions, accounts and tile types from the header and auto-expands matches', async () => {
+    const fixture = await create({ slot: '1', mode: 'chooser', depth: '0' });
+    const root = fixture.nativeElement as HTMLElement;
+    const search = root.querySelector<HTMLInputElement>('[data-testid="chooser-search"]')!;
+    const type = (value: string) => {
+      search.value = value;
+      search.dispatchEvent(new Event('input', { bubbles: true }));
+      fixture.detectChanges();
+    };
+
+    // Collapse installed apps first; search must still reveal matching apps.
+    root.querySelector<HTMLButtonElement>('[data-testid="chooser-toggle-apps"]')!.click();
+    fixture.detectChanges();
+    expect(root.querySelector('[data-testid="use-app-0"]')).toBeNull();
+
+    type('note');
+    expect(root.querySelector('[data-testid="use-app-0"]')?.textContent).toContain('Notepad');
+    expect(
+      root.querySelector('[data-testid="chooser-toggle-apps"]')?.getAttribute('aria-expanded'),
+    ).toBe('true');
+    expect(root.querySelector('[data-testid="chooser-section-os"]')).toBeNull();
+
+    // Search a Stream Deck built-in and an OS action.
+    type('lock');
+    expect(root.querySelector('[data-testid="use-system-action-os.lock"]')).not.toBeNull();
+    expect(root.querySelector('[data-testid="chooser-section-streamdeck"]')).toBeNull();
+    expect(root.querySelector('[data-testid="chooser-section-users"]')).toBeNull();
+    expect(root.querySelector('[data-testid="chooser-search-count"]')?.textContent).toContain(
+      '1 match',
+    );
+
+    type('timer');
+    expect(root.querySelector('[data-testid="use-builtin-timer"]')).not.toBeNull();
+    expect(root.querySelector('[data-testid="use-system-action-os.lock"]')).toBeNull();
+
+    // Search tile types (create options).
+    type('volume');
+    expect(root.querySelector('[data-testid="create-action-volume_up"]')).not.toBeNull();
+    expect(root.querySelector('[data-testid="create-action-volume_down"]')).not.toBeNull();
+    expect(root.querySelector('[data-testid="create-action-hotkey"]')).toBeNull();
+    expect(root.querySelector('[data-testid="chooser-search-count"]')?.textContent).toContain(
+      '2 matches',
+    );
+
+    // Search a signed-in Windows account.
+    type('devtips');
+    expect(root.querySelector('[data-testid="use-user-account-devtips"]')).not.toBeNull();
+    expect(root.querySelector('[data-testid="use-user-account-KOCO"]')).toBeNull();
+
+    type('zzz-no-results');
+    expect(root.querySelector('[data-testid="chooser-search-empty"]')).not.toBeNull();
+    expect(root.querySelectorAll('.action-chooser-section').length).toBe(0);
+    expect(root.querySelector('[data-testid="chooser-search-count"]')?.textContent).toContain(
+      '0 matches',
+    );
+
+    // Escape clears the query and restores the user's prior collapsed state.
+    search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(search.value).toBe('');
+    expect(root.querySelector('[data-testid="chooser-search-empty"]')).toBeNull();
+    expect(root.querySelector('[data-testid="chooser-section-apps"]')).not.toBeNull();
+    expect(root.querySelector('[data-testid="use-app-0"]')).toBeNull();
+    expect(root.querySelector('[data-testid="use-builtin-timer"]')).not.toBeNull();
+
+    // The clear button also restores the full chooser.
+    type('note');
+    root.querySelector<HTMLButtonElement>('[data-testid="chooser-search-clear"]')!.click();
+    fixture.detectChanges();
+    expect(search.value).toBe('');
+    expect(root.querySelector('[data-testid="chooser-section-apps"]')).not.toBeNull();
+    expect(root.querySelector('[data-testid="use-app-0"]')).toBeNull();
+    expect(root.querySelector('[data-testid="use-builtin-timer"]')).not.toBeNull();
   });
 
   it('collapses and expands chooser categories and remembers the state', async () => {

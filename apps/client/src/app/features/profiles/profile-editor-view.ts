@@ -78,20 +78,36 @@ export function applicationHue(value: string): number {
   return hash % 360;
 }
 
+/**
+ * Case-insensitive, all-tokens search used by the New key chooser.
+ *
+ * Every whitespace-separated token must appear somewhere in the supplied
+ * fields, so “volume up” matches “Volume up” while “volume” keeps both volume
+ * keys. An empty/whitespace query matches everything.
+ */
+export function chooserSearchMatches(
+  search: string,
+  ...values: readonly (string | null | undefined)[]
+): boolean {
+  const tokens = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) return true;
+  const haystack = values
+    .filter((value): value is string => typeof value === 'string' && value.length > 0)
+    .join(' ')
+    .toLowerCase();
+  return tokens.every((token) => haystack.includes(token));
+}
+
 /** Build the filtered, searchable installed-app chooser entries. */
 export function buildVisibleApplications(
   applications: readonly ApplicationDto[],
   search: string,
   iconFor: (application: ApplicationDto) => string | null,
 ): AppChoiceView[] {
-  const query = search.trim().toLowerCase();
   return applications
-    .filter((application) => {
-      if (!query) return true;
-      const haystack =
-        `${application.name} ${application.path} ${application.args.join(' ')}`.toLowerCase();
-      return haystack.includes(query);
-    })
+    .filter((application) =>
+      chooserSearchMatches(search, application.name, application.path, ...application.args),
+    )
     .map((application, index) => ({
       application,
       trackKey: `${application.path}|${application.args.join('|')}|${index}`,
