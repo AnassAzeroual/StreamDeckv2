@@ -320,27 +320,11 @@ function rectanglesOverlap(left: KeyPlacementDto, right: KeyPlacementDto): boole
   imports: [Icon, Spinner],
   template: `
     <div class="layout-page">
-      <section class="layout-panel" role="region" aria-labelledby="layout-manager-title">
-        <header class="layout-head">
-          <div>
-            <p class="eyebrow">Layout manager</p>
-            <h2 id="layout-manager-title">{{ profile()?.name ?? 'Layout' }}</h2>
-            <p class="hint">
-              Drag across empty cells to merge them into one tile. Drag a tile to move it, or pull
-              its right, bottom, or corner edge to resize. Changes sync to every connected client.
-            </p>
-          </div>
-          <button
-            type="button"
-            class="icon-button"
-            aria-label="Close layout manager"
-            data-testid="layout-close"
-            (click)="close()"
-          >
-            <app-icon name="x" [size]="20" />
-          </button>
-        </header>
-
+      <section
+        class="layout-panel"
+        role="region"
+        [attr.aria-label]="'Layout manager — ' + (profile()?.name ?? 'Layout')"
+      >
         @if (loading()) {
           <div class="layout-loading"><app-spinner [size]="24" /> Loading profile…</div>
         } @else {
@@ -1189,16 +1173,6 @@ function rectanglesOverlap(left: KeyPlacementDto, right: KeyPlacementDto): boole
       overflow: hidden;
     }
 
-    .layout-head {
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 16px;
-      padding: calc(14px + var(--safe-top)) calc(20px + var(--safe-right)) 9px
-        calc(20px + var(--safe-left));
-      border-bottom: 1px solid var(--border);
-    }
-
     .eyebrow {
       margin: 0 0 4px;
       color: var(--accent-text-soft);
@@ -1240,7 +1214,8 @@ function rectanglesOverlap(left: KeyPlacementDto, right: KeyPlacementDto): boole
       flex-wrap: wrap;
       align-items: center;
       gap: 7px 12px;
-      padding: 8px calc(20px + var(--safe-right)) 8px calc(20px + var(--safe-left));
+      padding: calc(10px + var(--safe-top)) calc(20px + var(--safe-right)) 8px
+        calc(20px + var(--safe-left));
       border-bottom: 1px solid var(--border);
     }
 
@@ -2063,13 +2038,9 @@ function rectanglesOverlap(left: KeyPlacementDto, right: KeyPlacementDto): boole
         height: 100%;
       }
 
-      .layout-head {
-        padding: calc(12px + var(--safe-top)) calc(14px + var(--safe-right)) 8px
-          calc(14px + var(--safe-left));
-      }
-
       .layout-toolbar {
-        padding: 8px calc(14px + var(--safe-right)) 8px calc(14px + var(--safe-left));
+        padding: calc(10px + var(--safe-top)) calc(14px + var(--safe-right)) 8px
+          calc(14px + var(--safe-left));
       }
 
       .layout-counts {

@@ -158,6 +158,25 @@ describe('LayoutManager', () => {
     );
   }
 
+  it('omits the header and keeps Cancel as the way back to the deck', async () => {
+    const fixture = await create();
+    const root = fixture.nativeElement as HTMLElement;
+
+    expect(root.querySelector('.layout-head')).toBeNull();
+    expect(root.querySelector('[data-testid="layout-close"]')).toBeNull();
+    expect(root.querySelector('.layout-panel')?.getAttribute('aria-label')).toBe(
+      'Layout manager — Main',
+    );
+
+    const cancel = [...root.querySelectorAll<HTMLButtonElement>('button')].find(
+      (button) => button.textContent?.trim() === 'Cancel',
+    );
+    expect(cancel).not.toBeUndefined();
+    cancel!.click();
+    fixture.detectChanges();
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/deck');
+  });
+
   it('shows the dynamic grid and adds, names, and saves a controller', async () => {
     const fixture = await create();
     const root = fixture.nativeElement as HTMLElement;
