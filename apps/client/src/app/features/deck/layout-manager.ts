@@ -1287,6 +1287,7 @@ function rectanglesOverlap(left: KeyPlacementDto, right: KeyPlacementDto): boole
     }
 
     .layout-counts {
+      order: 4;
       margin-left: auto;
       display: inline-flex;
       gap: 10px;
@@ -2039,13 +2040,23 @@ function rectanglesOverlap(left: KeyPlacementDto, right: KeyPlacementDto): boole
       }
 
       .layout-toolbar {
+        gap: 7px 10px;
         padding: calc(10px + var(--safe-top)) calc(14px + var(--safe-right)) 8px
           calc(14px + var(--safe-left));
       }
 
       .layout-counts {
+        order: 1;
         margin-left: 0;
-        width: 100%;
+        width: auto;
+        flex-wrap: wrap;
+        gap: 2px 5px;
+        font-size: 0.66rem;
+      }
+
+      .layout-presets,
+      .toolbar-actions {
+        order: 2;
       }
 
       .layout-body {
