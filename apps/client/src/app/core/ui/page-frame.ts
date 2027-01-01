@@ -19,19 +19,21 @@ import { Icon } from './icon';
               <p class="page-subtitle">{{ subtitle() }}</p>
             }
           </div>
-          <button
-            type="button"
-            class="icon-button page-collapse-toggle"
-            data-testid="page-header-toggle"
-            data-recorder-control
-            aria-controls="page-header-content"
-            [attr.aria-expanded]="headerOpen()"
-            [attr.aria-label]="headerOpen() ? 'Collapse page header' : 'Expand page header'"
-            [attr.title]="headerOpen() ? 'Collapse header' : 'Expand header'"
-            (click)="toggleHeader()"
-          >
-            <app-icon class="page-collapse-chevron" name="chevron-down" [size]="18" />
-          </button>
+          @if (headerCollapsible()) {
+            <button
+              type="button"
+              class="icon-button page-collapse-toggle"
+              data-testid="page-header-toggle"
+              data-recorder-control
+              aria-controls="page-header-content"
+              [attr.aria-expanded]="headerOpen()"
+              [attr.aria-label]="headerOpen() ? 'Collapse page header' : 'Expand page header'"
+              [attr.title]="headerOpen() ? 'Collapse header' : 'Expand header'"
+              (click)="toggleHeader()"
+            >
+              <app-icon class="page-collapse-chevron" name="chevron-down" [size]="18" />
+            </button>
+          }
           <button
             type="button"
             class="icon-button page-close"
@@ -61,19 +63,21 @@ import { Icon } from './icon';
                 <ng-content select="[pageHeaderSearch]" />
               </div>
             }
-            <button
-              type="button"
-              class="icon-button page-collapse-toggle"
-              data-testid="page-header-toggle"
-              data-recorder-control
-              aria-controls="page-header-content"
-              [attr.aria-expanded]="headerOpen()"
-              [attr.aria-label]="headerOpen() ? 'Collapse page header' : 'Expand page header'"
-              [attr.title]="headerOpen() ? 'Collapse header' : 'Expand header'"
-              (click)="toggleHeader()"
-            >
-              <app-icon class="page-collapse-chevron" name="chevron-down" [size]="18" />
-            </button>
+            @if (headerCollapsible()) {
+              <button
+                type="button"
+                class="icon-button page-collapse-toggle"
+                data-testid="page-header-toggle"
+                data-recorder-control
+                aria-controls="page-header-content"
+                [attr.aria-expanded]="headerOpen()"
+                [attr.aria-label]="headerOpen() ? 'Collapse page header' : 'Expand page header'"
+                [attr.title]="headerOpen() ? 'Collapse header' : 'Expand header'"
+                (click)="toggleHeader()"
+              >
+                <app-icon class="page-collapse-chevron" name="chevron-down" [size]="18" />
+              </button>
+            }
             <button
               type="button"
               class="icon-button page-close"
@@ -255,6 +259,7 @@ export class PageFrame {
   readonly subtitle = input<string | null>(null);
   readonly headerInline = input(false);
   readonly headerSearch = input(false);
+  readonly headerCollapsible = input(true);
   readonly close = output<void>();
 
   protected readonly headerOpen = signal(true);

@@ -31,12 +31,22 @@ class SettingsHost {
 })
 class SearchHost {}
 
+@Component({
+  imports: [PageFrame],
+  template: `
+    <app-page-frame title="Settings" [headerCollapsible]="false">
+      <p data-testid="page-body">Settings content</p>
+    </app-page-frame>
+  `,
+})
+class FixedHeaderHost {}
+
 describe('PageFrame', () => {
   let fixture: ComponentFixture<SettingsHost>;
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [SettingsHost, SearchHost],
+      imports: [SettingsHost, SearchHost, FixedHeaderHost],
     }).compileComponents();
     fixture = TestBed.createComponent(SettingsHost);
     fixture.detectChanges();
@@ -99,5 +109,17 @@ describe('PageFrame', () => {
     expect(searchRoot.querySelector('[data-testid="page-body"]')?.textContent).toContain(
       'Chooser content',
     );
+  });
+
+  it('renders only the title and close button when the header is not collapsible', () => {
+    const fixedFixture = TestBed.createComponent(FixedHeaderHost);
+    fixedFixture.detectChanges();
+    const fixedRoot = fixedFixture.nativeElement as HTMLElement;
+    const header = fixedRoot.querySelector<HTMLElement>('.page-header')!;
+
+    expect(header.querySelector('h1')?.textContent).toContain('Settings');
+    expect(header.querySelector('.page-subtitle')).toBeNull();
+    expect(header.querySelector('[data-testid="page-header-toggle"]')).toBeNull();
+    expect(header.querySelector('.page-close')).not.toBeNull();
   });
 });
