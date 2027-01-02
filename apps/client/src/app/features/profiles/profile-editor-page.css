@@ -1488,8 +1488,11 @@
 
 @media (pointer: coarse) and (max-width: 400px) {
   .editor-grid {
-    grid-template-columns: repeat(var(--cols), minmax(44px, 1fr));
-    overflow-x: auto;
-    overscroll-behavior-x: contain;
+    /* Fit all 8 columns on a 384dp phone: 368px / 8 with 2px gaps = 44.25px cells. */
+    grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+    gap: 2px;
+    width: calc(100% + 12px);
+    margin-inline: -6px;
+    overflow-x: visible;
   }
 }
