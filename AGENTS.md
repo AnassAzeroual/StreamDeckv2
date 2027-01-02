@@ -1,0 +1,26 @@
+# StreamDeck agent rules
+
+## Mandatory UI/UX change rule
+
+Apply this after **every** task that changes UI/UX, layout, copy, or interaction (phone, desktop, server UI, or web).
+
+### 1. Final double-check before saying it's done
+
+- Inspect the rendered result on the real target when available: phone via ADB in **portrait and landscape**, plus desktop/web at the relevant width. Source and tests alone are not enough.
+- Review it as a modern app user would: hierarchy, legibility, spacing/alignment, contrast in the dark theme, touch targets, safe areas, clipping/truncation/overlap, unintended scroll, and clear close/cancel/back paths.
+- Check the affected states where relevant: empty, loading, error, offline, warning, long labels, keyboard focus/ARIA.
+- Run the relevant tests/build. Report only checks actually performed; say what was not verified.
+- Fix clear in-scope issues found during this pass, then re-check.
+- If something is still not good, or needs a larger redesign outside the request: **tell me plainly what is wrong and why, propose the improvement, and ask me whether to do it.** Do not hide it or claim it is finished.
+
+### 2. Always summarize
+
+- Keep every final reply short (aim for half a screen or less): what changed, what was checked, and any remaining issue/decision.
+- No long walkthroughs, raw logs, exhaustive test lists, or multi-page tables unless I ask.
+- Put any real problem or question I need to decide near the top.
+
+### 3. Project preferences
+
+- Keep the desktop / MacBook layout unchanged unless I ask for a desktop change.
+- Phone layouts should stay compact and avoid unnecessary scroll; keep close/cancel paths obvious.
+- Verify on the actual Samsung S25 when a phone change is involved; do not install on other ADB devices (e.g. the TV).
