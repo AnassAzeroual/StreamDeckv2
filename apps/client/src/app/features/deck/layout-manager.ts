@@ -493,6 +493,7 @@ function rectanglesOverlap(left: KeyPlacementDto, right: KeyPlacementDto): boole
                     class="layout-cell occupied"
                     [class.selected]="selectedSlot() === item.key.slot"
                     [class.is-controller]="item.key.role === 'controller'"
+                    [class.has-wide-label]="item.columnSpan > 1 || item.rowSpan > 1"
                     [style.grid-column]="item.column + 1 + ' / span ' + item.columnSpan"
                     [style.grid-row]="item.row + 1 + ' / span ' + item.rowSpan"
                     [attr.data-testid]="'layout-cell-' + (item.row * columns() + item.column)"
@@ -627,7 +628,7 @@ function rectanglesOverlap(left: KeyPlacementDto, right: KeyPlacementDto): boole
                       <p class="eyebrow">
                         New {{ pending.columnSpan }} × {{ pending.rowSpan }} tile
                       </p>
-                      <h3 id="layout-create-title">What should this tile be?</h3>
+                      <h2 id="layout-create-title">What should this tile be?</h2>
                     </div>
                     <button
                       type="button"
@@ -699,7 +700,7 @@ function rectanglesOverlap(left: KeyPlacementDto, right: KeyPlacementDto): boole
                               : 'Key slot'
                       }}
                     </p>
-                    <h3>{{ item.key.actionId ? 'Edit key' : 'Edit tile' }}</h3>
+                    <h2>{{ item.key.actionId ? 'Edit key' : 'Edit tile' }}</h2>
                   </div>
                   @if (item.key.actionId === null) {
                     <button
@@ -999,7 +1000,7 @@ function rectanglesOverlap(left: KeyPlacementDto, right: KeyPlacementDto): boole
                 }
               } @else if (selectedSpace(); as space) {
                 <p class="eyebrow">Empty space</p>
-                <h3>Column {{ space.column + 1 }} · Row {{ space.row + 1 }}</h3>
+                <h2>Column {{ space.column + 1 }} · Row {{ space.row + 1 }}</h2>
                 @if (activeRow() !== null && activeColumn() !== null) {
                   <div class="inspector-section size-section">
                     <p class="eyebrow">Row &amp; column size</p>
@@ -1082,7 +1083,7 @@ function rectanglesOverlap(left: KeyPlacementDto, right: KeyPlacementDto): boole
                 </div>
               } @else {
                 <p class="eyebrow">Build your deck</p>
-                <h3>Select a cell or tile</h3>
+                <h2>Select a cell or tile</h2>
                 <div class="inspector-actions">
                   <button
                     type="button"
@@ -1171,12 +1172,6 @@ function rectanglesOverlap(left: KeyPlacementDto, right: KeyPlacementDto): boole
     }
 
     h2 {
-      margin: 0;
-      font-size: 1.3rem;
-      letter-spacing: -0.02em;
-    }
-
-    h3 {
       margin: 0 0 8px;
       font-size: 1.02rem;
     }
@@ -1242,7 +1237,7 @@ function rectanglesOverlap(left: KeyPlacementDto, right: KeyPlacementDto): boole
     .layout-controls-meta {
       overflow: hidden;
       color: var(--muted);
-      font-size: 0.68rem;
+      font-size: 0.74rem;
       font-variant-numeric: tabular-nums;
       white-space: nowrap;
       text-overflow: ellipsis;
@@ -1622,7 +1617,7 @@ function rectanglesOverlap(left: KeyPlacementDto, right: KeyPlacementDto): boole
       gap: 12px;
     }
 
-    .create-head h3 {
+    .create-head h2 {
       margin: 3px 0 0;
       font-size: 1.08rem;
       line-height: 1.2;
@@ -1714,14 +1709,14 @@ function rectanglesOverlap(left: KeyPlacementDto, right: KeyPlacementDto): boole
     .layout-canvas.dense .cell-index {
       top: 2px;
       left: 4px;
-      font-size: 0.5rem;
+      font-size: 0.72rem;
     }
 
     .cell-index {
       position: absolute;
       top: 4px;
       left: 6px;
-      font-size: 0.58rem;
+      font-size: 0.72rem;
       font-weight: 700;
       color: var(--faint);
       font-variant-numeric: tabular-nums;
@@ -1731,7 +1726,7 @@ function rectanglesOverlap(left: KeyPlacementDto, right: KeyPlacementDto): boole
       position: absolute;
       top: 3px;
       right: 5px;
-      font-size: 0.54rem;
+      font-size: 0.72rem;
       font-weight: 700;
       color: var(--key-muted);
       background: color-mix(in srgb, var(--well) 70%, transparent);
@@ -1791,7 +1786,7 @@ function rectanglesOverlap(left: KeyPlacementDto, right: KeyPlacementDto): boole
       min-width: 0;
     }
 
-    .inspector-head h3 {
+    .inspector-head h2 {
       margin-bottom: 0;
     }
 
@@ -2098,7 +2093,7 @@ function rectanglesOverlap(left: KeyPlacementDto, right: KeyPlacementDto): boole
         width: auto;
         flex-wrap: wrap;
         gap: 2px 5px;
-        font-size: 0.66rem;
+        font-size: 0.72rem;
       }
 
       .layout-presets,
@@ -2110,7 +2105,7 @@ function rectanglesOverlap(left: KeyPlacementDto, right: KeyPlacementDto): boole
         display: flex;
         flex-direction: column;
         gap: 14px;
-        padding: 10px calc(14px + var(--safe-right)) 10px calc(14px + var(--safe-left));
+        padding: 10px calc(10px + var(--safe-right)) 10px calc(10px + var(--safe-left));
         overflow: auto;
       }
 
@@ -2125,6 +2120,7 @@ function rectanglesOverlap(left: KeyPlacementDto, right: KeyPlacementDto): boole
         height: auto;
         min-height: 0;
         max-height: none;
+        padding: 4px;
         grid-template-rows: none;
         grid-auto-rows: minmax(56px, auto);
         align-content: start;
@@ -2132,6 +2128,7 @@ function rectanglesOverlap(left: KeyPlacementDto, right: KeyPlacementDto): boole
 
       .layout-inspector {
         flex: 0 0 auto;
+        align-self: stretch;
         max-height: none;
       }
 
@@ -2150,6 +2147,40 @@ function rectanglesOverlap(left: KeyPlacementDto, right: KeyPlacementDto): boole
        dragging a tile. Mouse drag-to-merge/move/resize stays available on
        pointer-fine desktops; touch users edit spans via the inspector steppers. */
     @media (pointer: coarse) {
+      .eyebrow {
+        font-size: 0.74rem;
+      }
+
+      .step-btn,
+      .geom-row .step-btn,
+      .size-row .step-btn {
+        width: 44px;
+        height: 44px;
+        border-radius: 12px;
+      }
+
+      .preset {
+        min-height: 44px;
+        padding: 0 12px;
+        font-size: 0.74rem;
+      }
+
+      .cell-label {
+        display: none;
+      }
+
+      .layout-cell.has-wide-label .cell-label {
+        display: -webkit-box;
+        overflow: hidden;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        white-space: normal;
+        overflow-wrap: normal;
+        word-break: normal;
+        font-size: 0.72rem;
+        line-height: 1.15;
+      }
+
       .layout-cell {
         touch-action: pan-y;
         cursor: pointer;
@@ -2166,6 +2197,14 @@ function rectanglesOverlap(left: KeyPlacementDto, right: KeyPlacementDto): boole
       .layout-body {
         -webkit-overflow-scrolling: touch;
         overscroll-behavior: contain;
+      }
+    }
+
+    @media (pointer: coarse) and (max-width: 400px) {
+      .layout-canvas {
+        min-width: calc(
+          var(--cols) * 44px + (var(--cols) - 1) * var(--layout-gap, 8px) + 10px
+        );
       }
     }
 

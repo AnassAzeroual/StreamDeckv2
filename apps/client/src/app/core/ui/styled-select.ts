@@ -189,6 +189,12 @@ let nextSelectId = 0;
       font-size: 0.84rem;
     }
 
+    @media (pointer: coarse) {
+      .select-root.compact .select-trigger {
+        min-height: 44px;
+      }
+    }
+
     .select-menu {
       position: absolute;
       z-index: 100;

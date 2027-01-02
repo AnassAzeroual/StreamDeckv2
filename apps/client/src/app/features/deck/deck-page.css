@@ -393,6 +393,7 @@ button.key-tile[aria-disabled='true']:active {
   }
 }
 
+
 .key-label {
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -1865,5 +1866,12 @@ button.key-tile.key-placeholder.key-controller:hover {
 
   .deck-actions .icon-button[aria-label='Ping PC'] {
     display: none;
+  }
+}
+
+@media (pointer: coarse) {
+  .deck-actions .icon-button {
+    width: 44px;
+    min-height: 44px;
   }
 }

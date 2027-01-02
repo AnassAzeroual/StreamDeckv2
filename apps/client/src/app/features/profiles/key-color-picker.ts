@@ -256,6 +256,22 @@ import { COLOR_OPTIONS } from './action-model';
     .color-picker.compact .color-current {
       font-size: 0.73rem;
     }
+
+    @media (pointer: coarse) {
+      .color-option,
+      .color-picker.compact .color-option {
+        width: 44px;
+        height: 44px;
+      }
+
+      .color-custom-button {
+        min-height: 44px;
+      }
+
+      .color-option-default {
+        font-size: 0.75rem;
+      }
+    }
   `,
 })
 export class KeyColorPicker {

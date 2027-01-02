@@ -54,7 +54,7 @@ import {
 
         <div class="manager-columns">
           <div class="manager-column">
-            <h3 class="section-title"><app-icon name="layout-grid" [size]="16" /> Profiles</h3>
+            <h2 class="section-title"><app-icon name="layout-grid" [size]="16" /> Profiles</h2>
             <ul class="profile-list" aria-label="Local profiles">
               @for (profile of profiles(); track profile.id) {
                 <li class="profile-row" [class.profile-active]="profile.active">
@@ -116,7 +116,7 @@ import {
           </div>
 
           <div class="manager-column">
-            <h3 class="section-title"><app-icon name="plus" [size]="16" /> New profile</h3>
+            <h2 class="section-title"><app-icon name="plus" [size]="16" /> New profile</h2>
             <form class="create-profile" [formGroup]="createForm" (submit)="create($event)">
               <label class="field">
                 <span>Name</span>
@@ -383,6 +383,12 @@ import {
 
       .create-submit {
         align-self: stretch;
+      }
+    }
+
+    @media (pointer: coarse) {
+      .preset-button {
+        min-height: 44px;
       }
     }
   `,

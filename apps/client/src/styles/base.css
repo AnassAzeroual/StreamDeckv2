@@ -338,6 +338,12 @@ app-root {
   font-variant-numeric: tabular-nums;
 }
 
+.chip-active {
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
 .status-dot {
   width: 8px;
   height: 8px;
@@ -516,5 +522,12 @@ html[data-theme='moon-night'] body::before {
     animation-duration: 0.001ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
+  }
+}
+
+@media (pointer: coarse) {
+  .small {
+    min-width: 44px;
+    min-height: 44px;
   }
 }

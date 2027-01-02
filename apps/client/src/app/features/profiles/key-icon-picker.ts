@@ -134,6 +134,13 @@ import { ICON_LABELS, ICON_NAMES, type ProtocolIconName } from '../../core/ui/ic
       box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 15%, transparent);
     }
 
+    @media (pointer: coarse) {
+      .icon-search,
+      .icon-default-choice {
+        min-height: 44px;
+      }
+    }
+
     .icon-picker-count {
       align-self: flex-end;
       color: var(--faint);

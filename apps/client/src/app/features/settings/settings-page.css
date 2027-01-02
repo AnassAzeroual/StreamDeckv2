@@ -675,3 +675,10 @@ a.primary-button {
     font-size: 0.78rem;
   }
 }
+
+@media (pointer: coarse) {
+  .toggle-option {
+    min-height: 44px;
+    padding: 9px 16px;
+  }
+}

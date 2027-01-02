@@ -1024,7 +1024,18 @@ export class ProfileEditorPage implements OnDestroy {
 
   private loadCollapsedSections(): ReadonlySet<string> {
     try {
-      return parseCollapsedSections(localStorage.getItem(this.collapsedStorageKey));
+      const stored = localStorage.getItem(this.collapsedStorageKey);
+      if (stored !== null) return parseCollapsedSections(stored);
+      // A long installed-app list makes the phone chooser enormous. Start it
+      // collapsed there; search and the section toggle still reveal apps.
+      if (
+        this.applications().length > 20 &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(pointer: coarse)').matches
+      ) {
+        return new Set(['apps']);
+      }
+      return new Set();
     } catch {
       // Private mode / storage unavailable: start with all categories open.
       return new Set();

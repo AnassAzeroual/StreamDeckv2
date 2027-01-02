@@ -358,6 +358,22 @@ import {
       line-height: 1;
     }
 
+    @media (pointer: coarse) {
+      .size-options {
+        height: auto;
+        min-height: 48px;
+      }
+
+      .size-option {
+        width: 44px;
+        height: 44px;
+      }
+
+      .position-option {
+        height: 44px;
+      }
+    }
+
     .size-mark.size-small {
       font-size: 0.65rem;
     }
@@ -412,6 +428,21 @@ import {
       background: color-mix(in srgb, var(--accent) 18%, transparent);
       color: var(--accent-text);
       box-shadow: 0 0 16px -8px color-mix(in srgb, var(--accent) 80%, transparent);
+    }
+
+    @media (pointer: coarse) {
+      .position-option {
+        height: 44px;
+      }
+
+      .style-label {
+        font-size: 0.75rem;
+      }
+
+      .art-choice,
+      .size-mark.size-small {
+        font-size: 0.75rem;
+      }
     }
   `,
 })

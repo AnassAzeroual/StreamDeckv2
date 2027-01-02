@@ -148,6 +148,7 @@
     [class.deck-empty]="view() !== null && !view()!.deck && !view()!.folderMissing"
     [attr.data-testid]="view()?.folderId ? 'folder-view' : null"
   >
+    <h1 class="sr-only">Deck — {{ serverName() ?? 'StreamDeck' }}</h1>
     @if (view(); as v) {
       @if (v.folderMissing) {
         <div class="folder-missing">
