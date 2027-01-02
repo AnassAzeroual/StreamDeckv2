@@ -43,3 +43,6 @@ pnpm-debug.log*
 .DS_Store
 Thumbs.db
 *.swp
+
+# Fold-screens QA tour output (wiped on every run)
+/fold-screens/

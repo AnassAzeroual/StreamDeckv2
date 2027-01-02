@@ -5,6 +5,7 @@ package com.streamdeck.client
 import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.content.pm.Signature
@@ -700,6 +701,13 @@ class MainActivity : TauriActivity() {
 
     override fun onWebViewCreate(webView: WebView) {
         super.onWebViewCreate(webView)
+        // Local QA automation uses Chrome DevTools Protocol to drive and audit the
+        // WebView through ADB. Only expose it while ADB debugging is enabled.
+        val debuggable = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        val adbEnabled = Settings.Global.getInt(contentResolver, Settings.Global.ADB_ENABLED, 0) == 1
+        if (debuggable || adbEnabled) {
+            WebView.setWebContentsDebuggingEnabled(true)
+        }
         webView.addJavascriptInterface(KeepScreenBridge(), "StreamDeckNative")
     }
 

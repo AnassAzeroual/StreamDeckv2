@@ -12,6 +12,7 @@ Apply this after **every** task that changes UI/UX, layout, copy, or interaction
 - Run the relevant tests/build. Report only checks actually performed; say what was not verified.
 - Fix clear in-scope issues found during this pass, then re-check.
 - If something is still not good, or needs a larger redesign outside the request: **tell me plainly what is wrong and why, propose the improvement, and ask me whether to do it.** Do not hide it or claim it is finished.
+- Final UI check: run `node scripts/fold-screens.mjs` (wipes and recreates `fold-screens/`, S25 by default, all pages in portrait+landscape with scroll shots). Then inspect the screens. Use `--page <name> --orientation portrait --no-scroll` for a single-screen check.
 
 ### 2. Always summarize
 

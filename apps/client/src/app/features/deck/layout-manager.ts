@@ -2201,7 +2201,16 @@ function rectanglesOverlap(left: KeyPlacementDto, right: KeyPlacementDto): boole
     }
 
     @media (pointer: coarse) and (max-width: 400px) {
+      .layout-canvas-wrap {
+        justify-content: flex-start;
+        overflow-x: auto;
+        overflow-y: hidden;
+        overscroll-behavior-x: contain;
+        -webkit-overflow-scrolling: touch;
+      }
+
       .layout-canvas {
+        flex: 0 0 auto;
         min-width: calc(
           var(--cols) * 44px + (var(--cols) - 1) * var(--layout-gap, 8px) + 10px
         );
