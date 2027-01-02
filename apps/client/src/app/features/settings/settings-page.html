@@ -197,6 +197,7 @@
               <select
                 class="mobile-picker-select"
                 data-testid="mobile-sound-select"
+                aria-label="Key click sound"
                 (change)="onSoundSelect($event)"
               >
                 @for (sound of clickSounds; track sound.id) {

@@ -62,6 +62,7 @@ describe('PageFrame', () => {
     const toggle = root.querySelector<HTMLButtonElement>('[data-testid="page-header-toggle"]')!;
 
     expect(header.classList.contains('header-collapsed')).toBe(false);
+    expect(root.querySelector('main.page-body')).not.toBeNull();
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
     expect(toggle.getAttribute('aria-label')).toBe('Collapse page header');
     expect(root.querySelector('h1')?.textContent).toContain('Settings');

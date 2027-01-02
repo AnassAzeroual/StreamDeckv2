@@ -320,11 +320,11 @@ function rectanglesOverlap(left: KeyPlacementDto, right: KeyPlacementDto): boole
   imports: [Icon, Spinner],
   template: `
     <div class="layout-page">
-      <section
+      <main
         class="layout-panel"
-        role="region"
         [attr.aria-label]="'Layout manager — ' + (profile()?.name ?? 'Layout')"
       >
+        <h1 class="sr-only">Layout manager — {{ profile()?.name ?? 'Layout' }}</h1>
         @if (loading()) {
           <div class="layout-loading"><app-spinner [size]="24" /> Loading profile…</div>
         } @else {
@@ -684,7 +684,7 @@ function rectanglesOverlap(left: KeyPlacementDto, right: KeyPlacementDto): boole
               </div>
             }
 
-            <aside class="layout-inspector" aria-live="polite">
+            <section class="layout-inspector" aria-label="Layout inspector" aria-live="polite">
               @if (selectedItem(); as item) {
                 <div class="inspector-head">
                   <div>
@@ -1110,7 +1110,7 @@ function rectanglesOverlap(left: KeyPlacementDto, right: KeyPlacementDto): boole
                   </button>
                 </div>
               }
-            </aside>
+            </section>
           </div>
 
           <footer class="layout-foot">
@@ -1130,7 +1130,7 @@ function rectanglesOverlap(left: KeyPlacementDto, right: KeyPlacementDto): boole
             </div>
           </footer>
         }
-      </section>
+      </main>
     </div>
   `,
   styles: `

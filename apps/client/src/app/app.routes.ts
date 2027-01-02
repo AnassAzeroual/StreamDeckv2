@@ -61,7 +61,7 @@ export const routes: Routes = [
     loadComponent: () => import('./features/profiles/export-page').then((m) => m.ExportPage),
   },
   {
-    path: 'profiles/delete/:profileId',
+    path: 'profiles/:profileId/delete',
     title: 'Delete profile — StreamDeck',
     canActivate: [liveDeckGuard],
     loadComponent: () =>

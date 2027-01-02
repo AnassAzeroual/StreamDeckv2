@@ -632,7 +632,7 @@ a.primary-button {
   display: none;
 }
 
-@media (max-width: 560px) {
+@media (max-width: 560px), (pointer: coarse) {
   .theme-options,
   .sound-list {
     display: none;

@@ -45,7 +45,7 @@ import { Icon } from './icon';
           </button>
         </header>
       }
-      <div class="page-body" [class.page-body-inline]="headerInline()">
+      <main class="page-body" [class.page-body-inline]="headerInline()">
         @if (headerInline()) {
           <header
             class="page-header page-header-inline"
@@ -90,7 +90,7 @@ import { Icon } from './icon';
           </header>
         }
         <ng-content />
-      </div>
+      </main>
     </div>
   `,
   styles: `
