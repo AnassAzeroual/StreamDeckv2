@@ -24,3 +24,4 @@ Apply this after **every** task that changes UI/UX, layout, copy, or interaction
 - Keep the desktop / MacBook layout unchanged unless I ask for a desktop change.
 - Phone layouts should stay compact and avoid unnecessary scroll; keep close/cancel paths obvious.
 - Verify on the actual Samsung S25 when a phone change is involved; do not install on other ADB devices (e.g. the TV).
+- A headless Android 17 emulator AVD `StreamDeck_API37` (usually `emulator-5554`) is installed for full-control automated checks. Target devices explicitly per command (`-s emulator-5554` or `-s R5CY42DCQAX`); never install or send input to the TV at `192.168.1.23:5555`.
