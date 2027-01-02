@@ -15,9 +15,9 @@ Apply this after **every** task that changes UI/UX, layout, copy, or interaction
 
 ### 2. Always summarize
 
-- Keep every final reply short (aim for half a screen or less): what changed, what was checked, and any remaining issue/decision.
-- No long walkthroughs, raw logs, exhaustive test lists, or multi-page tables unless I ask.
-- Put any real problem or question I need to decide near the top.
+- **Hard cap: 5 short bullets or ~8 lines per final reply.** No section headers, tables, exhaustive test lists, or walkthroughs unless I ask for a detailed report.
+- Cover only: what changed, what was checked, and any remaining issue/decision.
+- Put the one thing I must decide or act on first.
 
 ### 3. Project preferences
 
